@@ -18,7 +18,11 @@ enum AppAuthConfiguration {
     static let client: OAuthClientConfiguration = {
         switch Backend.current {
         case .localStack:
-            return .loopback(redirectURI: URL(string: "http://127.0.0.1/oauth/callback")!)
+            // Declares the account-migration scope so a step-up can ask for it.
+            return .loopback(
+                redirectURI: URL(string: "http://127.0.0.1/oauth/callback")!,
+                declaredScope: OAuthClientConfiguration.accountMigrationScope
+            )
         case .devServer:
             return OAuthClientConfiguration(
                 clientID: "https://openreel.zackmurry.com/oauth/ios-client-metadata.json",

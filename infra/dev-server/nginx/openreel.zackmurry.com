@@ -55,7 +55,7 @@ server {
     location = /oauth/ios-client-metadata.json {
         default_type application/json;
         add_header Cache-Control "public, max-age=300";
-        return 200 '{"client_id":"https://openreel.zackmurry.com/oauth/ios-client-metadata.json","client_name":"OpenReel for iOS (dev server)","client_uri":"https://openreel.zackmurry.com","application_type":"native","redirect_uris":["com.zackmurry.openreel:/oauth/callback"],"scope":"atproto transition:generic","grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none","dpop_bound_access_tokens":true}';
+        return 200 '{"client_id":"https://openreel.zackmurry.com/oauth/ios-client-metadata.json","client_name":"OpenReel for iOS (dev server)","client_uri":"https://openreel.zackmurry.com","application_type":"native","redirect_uris":["com.zackmurry.openreel:/oauth/callback"],"scope":"atproto transition:generic identity:*","grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none","dpop_bound_access_tokens":true}';
     }
 
     # PDS: XRPC, OAuth, /.well-known, and the subscribeRepos WebSocket.

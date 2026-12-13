@@ -10,6 +10,8 @@ public struct PendingAuthorization: Sendable {
     /// The account the user asked for, when the flow started from a handle or
     /// DID. `nil` when the user typed a server and picks the account there.
     public let expectedIdentity: ResolvedIdentity?
+    /// Scope requested in the pushed authorization request.
+    public let scope: String
     let state: String
     let pkce: PKCE
     let server: AuthorizationServerMetadata
@@ -113,16 +115,22 @@ public actor ATProtoSessionManager {
     /// `redirectURI` overrides the client's configured redirect for this one
     /// flow; loopback development clients use it to pass the ephemeral port
     /// their listener happened to bind.
-    public func beginSignIn(identifier rawIdentifier: String, redirectURI: String? = nil) async throws -> PendingAuthorization {
+    ///
+    /// `scope` overrides the client's default scope for this one flow, for a
+    /// step-up such as `OAuthClientConfiguration.accountMigrationScope`. It
+    /// must still be declared in the client's metadata document.
+    public func beginSignIn(identifier rawIdentifier: String, redirectURI: String? = nil,
+                            scope: String? = nil) async throws -> PendingAuthorization {
         let input = try SignInInput.parse(rawIdentifier, allowInsecureLocalhost: client.allowInsecureLocalhost)
         let redirectURI = redirectURI ?? client.redirectURI
+        let scope = scope ?? client.scope
 
         let expectedIdentity: ResolvedIdentity?
         let server: AuthorizationServerMetadata
         var parameters: [String: String] = [
             "response_type": "code",
             "redirect_uri": redirectURI,
-            "scope": client.scope,
+            "scope": scope,
             "code_challenge_method": PKCE.codeChallengeMethod,
         ]
         switch input {
@@ -153,6 +161,7 @@ public actor ATProtoSessionManager {
             authorizationURL: authorizationURL,
             redirectURI: redirectURI,
             expectedIdentity: expectedIdentity,
+            scope: scope,
             state: state,
             pkce: pkce,
             server: server,
@@ -213,13 +222,19 @@ public actor ATProtoSessionManager {
             accessToken: token.accessToken,
             refreshToken: token.refreshToken,
             expiresAt: nil,
-            scope: token.scope ?? client.scope,
+            scope: token.scope ?? pending.scope,
             dpopKey: pending.dpopKey,
             createdAt: now()
         )
         newSession.apply(token, at: now())
+        let replaced = session
         try store.save(newSession)
         session = newSession
+        // A step-up (signing in again while signed in) supersedes the old
+        // grant; revoke it rather than leave a live refresh token behind.
+        if let replaced {
+            await revokeBestEffort(replaced)
+        }
         return newSession
     }
 
@@ -232,13 +247,18 @@ public actor ATProtoSessionManager {
         session = nil
         resourceNonces = [:]
         try? store.clear()
-        guard let current, let key = try? keyFactory.key(from: current.dpopKey) else { return }
+        guard let current else { return }
+        await revokeBestEffort(current)
+        authorizationServerNonce = nil
+    }
+
+    private func revokeBestEffort(_ old: OAuthSession) async {
+        guard let key = try? keyFactory.key(from: old.dpopKey) else { return }
         let tokenClient = OAuthTokenClient(
-            metadata: current.authorizationServer, client: client, key: key,
+            metadata: old.authorizationServer, client: client, key: key,
             transport: transport, nonce: authorizationServerNonce
         )
-        try? await tokenClient.revoke(token: current.refreshToken ?? current.accessToken)
-        authorizationServerNonce = nil
+        try? await tokenClient.revoke(token: old.refreshToken ?? old.accessToken)
     }
 
     /// Re-reads the account's DID document so handle changes and PDS moves show
@@ -251,6 +271,20 @@ public actor ATProtoSessionManager {
         try store.save(current)
         session = current
         return identity
+    }
+
+    /// The PDS the account's DID document names now, when it is no longer the
+    /// one this session talks to; `nil` when it has not moved. An account
+    /// moved from another device (or by an operator) still has a working
+    /// session on its old PDS, whose writes nobody reads any more, so the app
+    /// should sign in again rather than keep using it.
+    public func movedPDS() async throws -> URL? {
+        guard let current = session else { throw ATProtoError.notSignedIn }
+        let document = try await identityResolver.resolveDIDDocument(current.did)
+        guard let endpoint = document.pdsEndpoint else {
+            throw ATProtoError.didResolutionFailed(did: current.did.rawValue, detail: "no #atproto_pds service")
+        }
+        return endpoint.origin == current.pdsURL.origin ? nil : endpoint
     }
 
     // MARK: - Authenticated requests

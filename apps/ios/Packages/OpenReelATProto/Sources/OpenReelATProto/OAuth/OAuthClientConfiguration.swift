@@ -18,6 +18,16 @@ public struct OAuthClientConfiguration: Sendable, Equatable {
 
     public static let defaultScope = "atproto transition:generic"
 
+    /// Lets a token ask the PDS to sign a change to the account's DID
+    /// document (`requestPlcOperationSignature`, `signPlcOperation`,
+    /// `submitPlcOperation`). `transition:generic` does not include it.
+    public static let identityScope = "identity:*"
+
+    /// Requested only when the user starts moving their account to another
+    /// PDS (ADR-0011), never at ordinary sign-in. Every metadata document the
+    /// app uses must declare it.
+    public static let accountMigrationScope = "\(defaultScope) \(identityScope)"
+
     public init(clientID: String, redirectURI: String, scope: String = OAuthClientConfiguration.defaultScope, allowInsecureLocalhost: Bool = false) {
         self.clientID = clientID
         self.redirectURI = redirectURI
@@ -29,13 +39,18 @@ public struct OAuthClientConfiguration: Sendable, Equatable {
     /// `http://localhost` with the redirect URI and scope carried as query
     /// parameters. Servers ignore the port in the redirect, so the listener
     /// can bind an ephemeral one.
-    public static func loopback(redirectURI: URL, scope: String = OAuthClientConfiguration.defaultScope) -> OAuthClientConfiguration {
+    ///
+    /// `declaredScope` is what the `client_id` declares, when that is wider
+    /// than the `scope` an ordinary sign-in requests: a step-up may only ask
+    /// for scopes the client declared.
+    public static func loopback(redirectURI: URL, scope: String = OAuthClientConfiguration.defaultScope,
+                                declaredScope: String? = nil) -> OAuthClientConfiguration {
         var declared = URLComponents(url: redirectURI, resolvingAgainstBaseURL: false) ?? URLComponents()
         declared.port = nil
         var components = URLComponents(string: "http://localhost")!
         components.queryItems = [
             URLQueryItem(name: "redirect_uri", value: declared.string ?? redirectURI.absoluteString),
-            URLQueryItem(name: "scope", value: scope),
+            URLQueryItem(name: "scope", value: declaredScope ?? scope),
         ]
         return OAuthClientConfiguration(
             clientID: components.string ?? "http://localhost",

@@ -21,11 +21,14 @@ final class AuthController {
     private(set) var phase: Phase = .restoring
 
     let manager: ATProtoSessionManager
+    /// A move to another PDS in progress on this device (ADR-0011).
+    let migrationStore: any AccountMigrationStore
     private let presenter = WebAuthenticationPresenter()
     private var signInTask: Task<Void, Never>?
 
-    init(manager: ATProtoSessionManager) {
+    init(manager: ATProtoSessionManager, migrationStore: any AccountMigrationStore = KeychainAccountMigrationStore()) {
         self.manager = manager
+        self.migrationStore = migrationStore
     }
 
     convenience init() {
@@ -51,6 +54,7 @@ final class AuthController {
         do {
             if let session = try await manager.restore() {
                 phase = .signedIn(session)
+                await signOutIfMoved(session)
             } else {
                 phase = .signedOut(message: nil)
             }
@@ -92,15 +96,50 @@ final class AuthController {
         phase = .signedOut(message: nil)
     }
 
+    // MARK: - Account migration
+
+    /// Asks the user's server to approve `identity:*` on top of the usual
+    /// scope, which moving the account needs (ADR-0011). The session is
+    /// replaced only when the server grants it, so a cancelled or refused
+    /// request leaves the user signed in as before.
+    func authorizeAccountMigration() async throws {
+        guard let current = session else { throw ATProtoError.notSignedIn }
+        let upgraded = try await performSignIn(
+            identifier: current.did.rawValue,
+            scope: OAuthClientConfiguration.accountMigrationScope
+        )
+        phase = .signedIn(upgraded)
+    }
+
+    /// After a move: drop the session on the old PDS (it still works there,
+    /// but nothing reads that PDS for this account any more) and sign in to
+    /// the new one by DID, which now resolves to it.
+    func signInAfterMigration(did: DID) async {
+        await manager.signOut()
+        phase = .signedOut(message: nil)
+        signIn(identifier: did.rawValue)
+    }
+
     // MARK: - Private
 
-    private func performSignIn(identifier: String) async throws -> OAuthSession {
+    /// An account moved from another device, or by an operator, keeps a
+    /// working session on its old PDS, whose writes no one reads any more.
+    /// Sign out so the next sign-in goes to the new one. A move in progress
+    /// on this device is left alone; Account finishes it.
+    private func signOutIfMoved(_ session: OAuthSession) async {
+        guard let moved = try? await manager.movedPDS() else { return }
+        if let pending = try? migrationStore.load(), pending.did == session.did { return }
+        await manager.signOut()
+        phase = .signedOut(message: "Your account moved to \(moved.host() ?? moved.absoluteString). Sign in again to continue.")
+    }
+
+    private func performSignIn(identifier: String, scope: String? = nil) async throws -> OAuthSession {
         #if DEBUG
         if AppAuthConfiguration.client.isLoopbackClient {
-            return try await performLoopbackSignIn(identifier: identifier)
+            return try await performLoopbackSignIn(identifier: identifier, scope: scope)
         }
         #endif
-        let pending = try await manager.beginSignIn(identifier: identifier)
+        let pending = try await manager.beginSignIn(identifier: identifier, scope: scope)
         let callbackURL = try await presenter.authenticate(
             url: pending.authorizationURL,
             callbackURLScheme: AppAuthConfiguration.callbackURLScheme
@@ -112,13 +151,14 @@ final class AuthController {
     /// Loopback flow: the browser cannot deliver an `http://127.0.0.1` redirect
     /// to the app, so a one-shot local listener receives it and the browser
     /// sheet is dismissed programmatically.
-    private func performLoopbackSignIn(identifier: String) async throws -> OAuthSession {
+    private func performLoopbackSignIn(identifier: String, scope: String?) async throws -> OAuthSession {
         let listener = try LoopbackRedirectListener(path: AppAuthConfiguration.callbackPath)
         defer { listener.stop() }
         let port = try await listener.start()
         let pending = try await manager.beginSignIn(
             identifier: identifier,
-            redirectURI: "http://127.0.0.1:\(port)\(AppAuthConfiguration.callbackPath)"
+            redirectURI: "http://127.0.0.1:\(port)\(AppAuthConfiguration.callbackPath)",
+            scope: scope
         )
 
         let presenter = self.presenter

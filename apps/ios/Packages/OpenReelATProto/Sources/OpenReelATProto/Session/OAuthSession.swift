@@ -31,6 +31,12 @@ public struct OAuthSession: Codable, Equatable, Sendable {
     public var handle: Handle? { identity.handle }
     public var pdsURL: URL { identity.pdsURL }
 
+    /// Whether the authorization server granted `scope` (one space-free
+    /// scope value) to these tokens.
+    public func grants(_ scope: String) -> Bool {
+        self.scope.split(separator: " ").contains { $0 == scope }
+    }
+
     /// True once the access token is within `leeway` of expiring. Tokens are
     /// short-lived (minutes), so refreshing a little early avoids a wasted
     /// round trip that would fail with `invalid_token` anyway.
