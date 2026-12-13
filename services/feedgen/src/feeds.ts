@@ -10,12 +10,24 @@ export interface SkeletonPage {
 
 /** A feed this generator serves, keyed by its generator record's rkey. */
 export interface Feed {
-  /** Returns one page; `cursor` is whatever the previous page returned. */
-  page(db: Kysely<Database>, limit: number, cursor: string | undefined): Promise<SkeletonPage>
+  /**
+   * Returns one page; `cursor` is whatever the previous page returned.
+   * `viewer` is the requesting account's DID when the request carried valid
+   * service auth.
+   */
+  page(
+    db: Kysely<Database>,
+    limit: number,
+    cursor: string | undefined,
+    viewer?: string,
+  ): Promise<SkeletonPage>
 }
 
 /** Thrown for a cursor this generator did not issue. */
 export class InvalidCursorError extends Error {}
+
+/** Thrown by a feed that depends on who is asking when the request is anonymous. */
+export class ViewerRequiredError extends Error {}
 
 /**
  * Cursor for (sort_at, uri) keyset paging: `<epoch ms>::<uri>`. The URI breaks
@@ -65,6 +77,54 @@ export const chronological: Feed = {
     return {
       feed: rows.map((row) => ({ post: row.uri })),
       // A short page is the end of the feed.
+      ...(last !== undefined && rows.length === limit
+        ? { cursor: encodeCursor(last.sort_at, last.uri) }
+        : {}),
+    }
+  },
+}
+
+/**
+ * Newest first among the accounts the viewer follows (`app.bsky.graph.follow`
+ * records the AppView indexed): plan tier 1, ranked by time alone. The
+ * viewer's own posts are not included. Pages by the same keyset as
+ * {@link chronological}.
+ */
+export const following: Feed = {
+  async page(db, limit, cursor, viewer) {
+    if (viewer === undefined) {
+      throw new ViewerRequiredError('sign in to see videos from accounts you follow')
+    }
+    let query = db
+      .selectFrom('video_post as p')
+      .innerJoin('video_media as m', (join) =>
+        join.onRef('m.author_did', '=', 'p.author_did').onRef('m.video_cid', '=', 'p.video_cid'),
+      )
+      .select(['p.uri', 'p.sort_at'])
+      .where('m.status', '=', 'ready')
+      .where('p.author_did', 'in', (eb) =>
+        eb.selectFrom('follow as f').select('f.subject_did').where('f.actor_did', '=', viewer),
+      )
+      .orderBy('p.sort_at', 'desc')
+      .orderBy('p.uri', 'desc')
+      .limit(limit)
+
+    if (cursor !== undefined) {
+      const after = decodeCursor(cursor)
+      query = query.where((eb) =>
+        eb.or([
+          eb('p.sort_at', '<', after.sortAt),
+          eb.and([eb('p.sort_at', '=', after.sortAt), eb('p.uri', '<', after.uri)]),
+        ]),
+      )
+    }
+
+    const rows = await purpose('Select playable posts by accounts the viewer follows', () =>
+      query.execute(),
+    )
+    const last = rows.at(-1)
+    return {
+      feed: rows.map((row) => ({ post: row.uri })),
       ...(last !== undefined && rows.length === limit
         ? { cursor: encodeCursor(last.sort_at, last.uri) }
         : {}),
@@ -185,9 +245,15 @@ export function weighted(weights: SignalWeight[]): Feed {
 /** Builds each configured feed, keyed by ID (the generator record's rkey). */
 export function buildFeeds(definitions: FeedDefinition[]): Record<string, Feed> {
   return Object.fromEntries(
-    definitions.map((def) => [
-      def.id,
-      def.ranking.type === 'chronological' ? chronological : weighted(def.ranking.weights),
-    ]),
+    definitions.map((def) => {
+      switch (def.ranking.type) {
+        case 'chronological':
+          return [def.id, chronological]
+        case 'following':
+          return [def.id, following]
+        case 'weighted':
+          return [def.id, weighted(def.ranking.weights)]
+      }
+    }),
   )
 }

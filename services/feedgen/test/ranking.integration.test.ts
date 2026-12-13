@@ -1,20 +1,17 @@
 import { sql, type Kysely } from 'kysely'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { closeDb, createDb, migrateToLatest, type Database } from '@openreel/db'
+import type { Database } from '@openreel/db'
 
 import type { SignalWeight } from '../src/config.ts'
 import { loadFeeds } from '../src/config.ts'
 import { weighted } from '../src/feeds.ts'
+import { freshDatabase, hasDb } from './db.ts'
 
 /**
  * Runs the weighted scoring SQL against a real Postgres when TEST_DATABASE_URL
- * is set (see packages/db/test/integration.test.ts). The suite works in its own
- * database beside that one, recreated per run, so it cannot race other
- * packages' database suites when turbo runs them in parallel.
+ * is set (see ./db.ts).
  */
-const testDatabaseUrl = process.env['TEST_DATABASE_URL'] ?? ''
-const hasDb = testDatabaseUrl !== ''
 
 const AUTHOR = 'did:plc:rankingtest00000000000001'
 const HOUR = 3_600_000
@@ -158,24 +155,3 @@ describe.skipIf(!hasDb)('weighted ranking against Postgres', () => {
     expect(await rank(trending.ranking.weights)).toEqual(['loved', 'fresh', 'skipped'])
   })
 })
-
-/** Same as services/appview/test/db.ts: a database of its own, migrated to the latest. */
-async function freshDatabase(
-  name: string,
-): Promise<{ db: Kysely<Database>; drop: () => Promise<void> }> {
-  const admin = createDb(testDatabaseUrl)
-  await sql`drop database if exists ${sql.id(name)}`.execute(admin)
-  await sql`create database ${sql.id(name)}`.execute(admin)
-  const url = new URL(testDatabaseUrl)
-  url.pathname = `/${name}`
-  const db = createDb(url.toString())
-  await migrateToLatest(db)
-  return {
-    db,
-    drop: async () => {
-      await closeDb(db)
-      await sql`drop database if exists ${sql.id(name)}`.execute(admin)
-      await closeDb(admin)
-    },
-  }
-}

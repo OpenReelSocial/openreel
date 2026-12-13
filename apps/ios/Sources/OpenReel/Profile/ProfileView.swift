@@ -4,9 +4,10 @@ import SwiftUI
 /// The signed-in user's profile: avatar, name, counts, actions, and a grid of
 /// their videos.
 ///
-/// There is no profile record or social graph yet, so the name comes from the
-/// handle, follow counts are zero, and the videos are the user's posts among
-/// those the feed has loaded. Account details and sign-out open as a sheet.
+/// There is no profile record yet, so the name comes from the handle. Follow
+/// counts come from the AppView (`FollowStore`), and the videos are the
+/// user's posts among those the feed has loaded. Account details and sign-out
+/// open as a sheet.
 struct ProfileView: View {
     let auth: AuthController
     let session: OAuthSession
@@ -14,6 +15,7 @@ struct ProfileView: View {
     let unavailability: ServerUnavailability?
     let reels: [Reel]
     let moderation: ModerationController
+    let follows: FollowStore
 
     @State private var section: ContentTab = .videos
     @State private var isShowingAccount = false
@@ -56,6 +58,8 @@ struct ProfileView: View {
         .scrollIndicators(.hidden)
         .background(MonoTheme.background)
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
+        // Counts change as follows are indexed; reload them on each visit.
+        .task { await follows.refreshProfile() }
         .sheet(isPresented: $isShowingAccount) {
             AccountView(auth: auth, session: session, unavailability: unavailability, moderation: moderation)
                 .preferredColorScheme(.dark)
@@ -142,9 +146,9 @@ struct ProfileView: View {
         HStack(spacing: 0) {
             stat(reels.count, "Videos")
             divider
-            stat(0, "Following")
+            stat(follows.followsCount, "Following")
             divider
-            stat(0, "Followers")
+            stat(follows.followersCount, "Followers")
         }
         .fixedSize()
     }

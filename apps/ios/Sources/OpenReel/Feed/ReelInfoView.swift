@@ -5,17 +5,25 @@ struct ReelInfoView: View {
     let reel: Reel
     /// Labels to show without blurring, such as misinformation or spam.
     var badges: [ReelBadge] = []
+    /// Whether the viewer follows the author; `nil` hides the button (signed
+    /// out, the viewer's own reel, or not known yet).
+    var isFollowing: Bool?
+    var onToggleFollow: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Text(reel.authorHandle)
                     .font(.headline)
-                Button("Follow") {}
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .frame(height: 28)
-                    .overlay(Capsule().stroke(MonoTheme.primary.opacity(0.6)))
+                if let isFollowing {
+                    Button(isFollowing ? "Following" : "Follow", action: onToggleFollow)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isFollowing ? MonoTheme.overlayText : MonoTheme.primary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 28)
+                        .overlay(Capsule().stroke(MonoTheme.primary.opacity(isFollowing ? 0.3 : 0.6)))
+                        .accessibilityLabel(isFollowing ? "Unfollow \(reel.authorHandle)" : "Follow \(reel.authorHandle)")
+                }
             }
 
             if !reel.caption.isEmpty {

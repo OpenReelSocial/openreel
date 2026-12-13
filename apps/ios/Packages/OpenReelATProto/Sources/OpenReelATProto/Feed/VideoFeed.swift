@@ -205,8 +205,9 @@ public struct VideoFeedPage: Decodable, Sendable, Equatable {
     }
 }
 
-/// Unauthenticated reads from an OpenReel AppView. `getFeed` is public data,
-/// so it does not go through the session manager.
+/// Reads from an OpenReel AppView. They are public data, so they do not go
+/// through the session manager; a feed that depends on who is asking gets a
+/// service-auth token for its generator instead (see `getFeed`).
 public struct AppViewClient: Sendable {
     public static let getFeedNSID = "social.openreel.feed.getFeed"
     public static let getSuggestedFeedsNSID = "social.openreel.feed.getSuggestedFeeds"
@@ -222,8 +223,14 @@ public struct AppViewClient: Sendable {
 
     /// A read that carries `atproto-accept-labelers`, so the AppView attaches
     /// the subscribed labelers' labels.
-    func query<Output: Decodable>(_ nsid: String, parameters: [String: String], as type: Output.Type) async throws -> Output {
-        try await xrpc.query(nsid, parameters: parameters, headers: headers, as: type)
+    func query<Output: Decodable>(_ nsid: String, parameters: [String: String], extraHeaders: [String: String] = [:],
+                                  as type: Output.Type) async throws -> Output {
+        try await xrpc.query(nsid, parameters: parameters, headers: headers.merging(extraHeaders) { _, extra in extra }, as: type)
+    }
+
+    /// A read whose parameters repeat a name, such as an array parameter.
+    func query<Output: Decodable>(_ nsid: String, queryItems: [URLQueryItem], as type: Output.Type) async throws -> Output {
+        try await xrpc.query(nsid, queryItems: queryItems, headers: headers, as: type)
     }
 
     private var headers: [String: String] {
@@ -236,12 +243,19 @@ public struct AppViewClient: Sendable {
     /// AT-URI; `nil` asks for the AppView's default feed. Posts whose media is
     /// not ready are omitted by the AppView, so a page can be shorter than
     /// `limit` (even empty) and still have a cursor.
-    public func getFeed(feed: String? = nil, limit: Int? = nil, cursor: String? = nil) async throws -> VideoFeedPage {
+    ///
+    /// `serviceAuth` is a token from `com.atproto.server.getServiceAuth`
+    /// whose audience is the feed's generator (`FeedGeneratorView.did`), sent
+    /// as a Bearer token so the generator knows who is asking, as feeds like
+    /// Following need. The AppView passes it to its own generator only.
+    public func getFeed(feed: String? = nil, limit: Int? = nil, cursor: String? = nil,
+                        serviceAuth: String? = nil) async throws -> VideoFeedPage {
         var parameters: [String: String] = [:]
         if let feed { parameters["feed"] = feed }
         if let limit { parameters["limit"] = String(limit) }
         if let cursor { parameters["cursor"] = cursor }
-        return try await query(Self.getFeedNSID, parameters: parameters, as: VideoFeedPage.self)
+        let headers = serviceAuth.map { ["Authorization": "Bearer \($0)"] } ?? [:]
+        return try await query(Self.getFeedNSID, parameters: parameters, extraHeaders: headers, as: VideoFeedPage.self)
     }
 
     /// The feeds this AppView offers, default first, with how each ranks.

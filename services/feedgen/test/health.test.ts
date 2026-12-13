@@ -13,6 +13,8 @@ describe('feedgen GET /health', () => {
         db: createDb('postgres://nobody:nothing@203.0.113.1:1/none'),
         feeds: loadFeeds(),
         publisher: 'openreel.social',
+        serviceDid: 'did:web:openreel.social',
+        keys: { signingKey: () => Promise.reject(new Error('unused')) },
       }),
     ).get('/health')
 

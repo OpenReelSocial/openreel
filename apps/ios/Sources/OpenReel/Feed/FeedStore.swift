@@ -18,7 +18,12 @@ final class FeedStore {
     }
 
     /// `feed` is a generator URI; `nil` is the AppView's default feed.
-    typealias PageLoader = @Sendable (_ feed: String?, _ cursor: String?) async throws -> VideoFeedPage
+    /// `generator` is the DID of the service serving it, when the AppView
+    /// listed it: the audience of the token that tells it who is asking.
+    typealias PageLoader = @Sendable (_ feed: String?, _ generator: String?, _ cursor: String?) async throws -> VideoFeedPage
+    /// A service-auth token for `audience`, or `nil` when signed out or the
+    /// PDS would not issue one (the feed is then requested anonymously).
+    typealias ViewerToken = @Sendable (_ audience: String) async -> String?
     typealias FeedsLoader = @Sendable () async throws -> [FeedGeneratorView]
     /// Finds the feeds another generator serves, from a domain the viewer typed.
     typealias FeedLookup = @Sendable (_ domain: String) async throws -> (host: String, feeds: [FeedGeneratorView])
@@ -66,12 +71,16 @@ final class FeedStore {
             .flatMap { try? JSONDecoder().decode(FeedPreferences.self, from: $0) } ?? FeedPreferences()
     }
 
-    convenience init(client: AppViewClient, moderation: ModerationController) {
+    convenience init(client: AppViewClient, moderation: ModerationController, viewerToken: @escaping ViewerToken = { _ in nil }) {
         let directory = FeedGeneratorDirectory()
         self.init(
             loadFeeds: { try await client.getSuggestedFeeds() },
-            loadPage: { feed, cursor in
-                try await client.getFeed(feed: feed, limit: FeedConfiguration.pageSize, cursor: cursor)
+            loadPage: { feed, generator, cursor in
+                // Feeds such as Following need to know who is asking.
+                var token: String?
+                if let generator { token = await viewerToken(generator) }
+                return try await client.getFeed(feed: feed, limit: FeedConfiguration.pageSize, cursor: cursor,
+                                                serviceAuth: token)
             },
             lookUp: { try await directory.feeds(at: $0) },
             moderation: moderation,
@@ -261,8 +270,11 @@ final class FeedStore {
         var cursor = cursor
         var posts: [VideoPostView] = []
         let feed = selectedFeedURI
+        // Only the AppView's own feeds get the viewer's identity; feeds added
+        // from other domains are requested anonymously (ADR-0010).
+        let generator = feeds.first { $0.uri == feed }?.did
         for _ in 0..<3 {
-            let page = try await loadPage(feed, cursor)
+            let page = try await loadPage(feed, generator, cursor)
             posts += page.feed
             cursor = page.cursor
             let showsSomething = posts.contains { !moderation.isHidden(Reel(post: $0)) }

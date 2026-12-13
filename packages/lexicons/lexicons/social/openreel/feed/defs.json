@@ -12,6 +12,11 @@
           "description": "AT-URI of the social.openreel.feed.generator record; the 'feed' parameter of getFeed.",
           "format": "at-uri"
         },
+        "did": {
+          "type": "string",
+          "description": "DID of the service that serves the feed, as in the generator record (app.bsky.feed.defs#generatorView has the same field). A client that wants the feed to know who is asking uses it as the audience of a service-auth token (com.atproto.server.getServiceAuth, lxm social.openreel.feed.getFeedSkeleton) and sends that token with getFeed.",
+          "format": "did"
+        },
         "displayName": { "type": "string", "maxGraphemes": 24, "maxLength": 240 },
         "description": { "type": "string", "maxGraphemes": 300, "maxLength": 3000 },
         "rankingCriteria": {
