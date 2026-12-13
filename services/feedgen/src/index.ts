@@ -2,7 +2,7 @@ import { createDb, queryTapOptions } from '@openreel/db'
 import { CachedSigningKeys, PlcResolver, serve } from '@openreel/service-core'
 
 import { createApp, DEFAULT_PORT, SERVICE_NAME } from './app.ts'
-import { DEFAULT_FEEDS_FILE, loadFeeds } from './config.ts'
+import { DEFAULT_FEEDS_FILE, loadFeeds, readLabelPolicy } from './config.ts'
 
 const databaseUrl = process.env['DATABASE_URL']
 if (databaseUrl === undefined || databaseUrl.trim() === '')
@@ -12,6 +12,13 @@ const feeds = loadFeeds(process.env['FEEDGEN_FEEDS_FILE']?.trim() || DEFAULT_FEE
 console.log(`[feedgen] serving feeds: ${feeds.map((f) => f.id).join(', ')}`)
 
 const publisher = process.env['FEEDGEN_PUBLISHER']?.trim() || 'openreel.social'
+
+const labels = readLabelPolicy()
+if (labels.baselineLabeler !== undefined) {
+  console.log(
+    `[feedgen] baseline labeler ${labels.baselineLabeler}: spam sinks${labels.safeOnly ? ', discovery feeds admit only safe posts' : ''}`,
+  )
+}
 
 serve(
   createApp({
@@ -24,6 +31,7 @@ serve(
     keys: new CachedSigningKeys(
       new PlcResolver(process.env['PLC_URL']?.trim() || 'http://localhost:2582'),
     ),
+    labels,
   }),
   SERVICE_NAME,
   DEFAULT_PORT,

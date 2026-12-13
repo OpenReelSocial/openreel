@@ -157,6 +157,34 @@ Following, and the app shows "Sign in to see this feed". The other feeds
 ignore the viewer, so they work with or without a token, but a token that is
 present must be valid.
 
+## Moderation labels
+
+Discovery feeds (every feed except Following) react to labels from the
+baseline labeler, read from the `label` table the AppView fills
+([moderation.md](moderation.md#labels-in-the-appview)). The AppView must
+subscribe to the same labeler (`LABELERS`), or there are no labels to read.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `FEEDGEN_BASELINE_LABELER` | unset | The baseline labeler's DID. Its `spam` labels, on a post or its author, sink the post below every other post in Latest, Popular and Trending (newest first, or by score, among themselves). Unset: labels are ignored. |
+| `FEEDGEN_SAFE_ONLY` | `off` | `on`: discovery feeds admit only posts the baseline labeler labeled `safe` (project plan 5.8.1, safe-by-default). Needs `FEEDGEN_BASELINE_LABELER`. |
+
+- Only effective labels count: not retracted (`neg`) and not expired. A label
+  pinned to an older version (`cid`) of a post does not apply to it.
+- `safe` must be on the post itself; an account-level `safe` label does not
+  vouch for every video an account posts.
+- Leave `FEEDGEN_SAFE_ONLY` off until something issues `safe` labels (the
+  classifier, layer 3 of the moderation design). Turned on before then, it
+  empties every discovery feed.
+- Following is left alone: the viewer chose those accounts, and the app still
+  badges `spam` there.
+- `!hide` and `!takedown` are not handled here. The AppView leaves them out
+  for clients that ask a labeler to redact, and takedowns remove content from
+  the index.
+- Latest's cursor keeps its keyset form; once paging reaches the sunk spam
+  posts it is prefixed with `spam::`. A post labeled or unlabeled between
+  pages can repeat or be skipped, as for weighted feeds.
+
 ## Where views come from
 
 1. When a viewer swipes away from a reel they watched for at least 2 seconds,

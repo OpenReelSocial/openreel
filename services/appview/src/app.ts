@@ -11,6 +11,7 @@ import { InvalidCursorError } from './cursor.ts'
 import { getProfile, getRelationships, ProfileNotFoundError } from './graph.ts'
 import { hydratePosts } from './hydrate.ts'
 import { mountModService, type ModServiceAuth } from './mod-service.ts'
+import { acceptLabelers } from './labels/views.ts'
 import { SkeletonError, type SkeletonSource } from './skeleton.ts'
 
 export const SERVICE_NAME = 'appview'
@@ -30,6 +31,11 @@ export interface AppViewDeps {
    * `com.atproto.*` methods it calls; without it they are not offered.
    */
   modService?: ModServiceAuth
+  /**
+   * Labelers whose labels the AppView stores (`LABELERS`); only these can be
+   * accepted with `atproto-accept-labelers`. None: no labels are attached.
+   */
+  labelers?: ReadonlySet<string>
 }
 
 function xrpcError(res: Response, status: number, error: string, message: string): void {
@@ -61,6 +67,7 @@ function readParams(req: Request, names: string[], arrays: string[] = []): Recor
 export function createApp(deps: AppViewDeps): Express {
   const app = createServiceApp(SERVICE_NAME)
   app.use(traceRequests())
+  const labelers = deps.labelers ?? new Set<string>()
 
   app.get(`/xrpc/${ids.SocialOpenreelFeedGetFeed}`, async (req: Request, res: Response) => {
     let params: { feed?: string; limit?: number; cursor?: string }
@@ -93,6 +100,7 @@ export function createApp(deps: AppViewDeps): Express {
         deps.db,
         skeleton.feed.map((item) => item.post),
         deps.mediaPublicUrl,
+        acceptLabelers(req, res, labelers),
       )
       res.status(200).json({
         feed,
@@ -150,6 +158,7 @@ export function createApp(deps: AppViewDeps): Express {
           ...(params.cursor === undefined ? {} : { cursor: params.cursor }),
         },
         deps.mediaPublicUrl,
+        acceptLabelers(req, res, labelers),
       )
       res.status(200).json(page)
     } catch (error) {
@@ -179,12 +188,16 @@ export function createApp(deps: AppViewDeps): Express {
     }
 
     try {
-      const page = await getComments(deps.db, {
-        uri: params.uri,
-        limit: params.limit ?? 30,
-        ...(params.parent === undefined ? {} : { parent: params.parent }),
-        ...(params.cursor === undefined ? {} : { cursor: params.cursor }),
-      })
+      const page = await getComments(
+        deps.db,
+        {
+          uri: params.uri,
+          limit: params.limit ?? 30,
+          ...(params.parent === undefined ? {} : { parent: params.parent }),
+          ...(params.cursor === undefined ? {} : { cursor: params.cursor }),
+        },
+        acceptLabelers(req, res, labelers),
+      )
       res.status(200).json(page)
     } catch (error) {
       if (error instanceof CommentsNotFoundError) {

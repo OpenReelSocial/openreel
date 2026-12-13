@@ -4,6 +4,7 @@ import type { Kysely } from 'kysely'
 
 import { decodeCursor, encodeCursor } from './cursor.ts'
 import { hydratePosts } from './hydrate.ts'
+import { NO_LABELERS, type AcceptedLabelers } from './labels/views.ts'
 
 export interface AuthorFeedQuery {
   /** DID or handle. */
@@ -25,11 +26,14 @@ export class UnknownActorError extends Error {}
  * `sort_at` the chronological feed uses. Paging happens before hydration, over
  * posts whose media is ready, so every page but the last is full. A DID with
  * nothing indexed (new, or taken down) is an empty feed, not an error.
+ * Posts a redacting labeler hides are dropped after paging, so a page can be
+ * short without being the last.
  */
 export async function getAuthorFeed(
   db: Kysely<Database>,
   params: AuthorFeedQuery,
   mediaPublicUrl: string,
+  accepted: AcceptedLabelers = NO_LABELERS,
 ): Promise<AuthorFeedPage> {
   const after = params.cursor === undefined ? undefined : decodeCursor(params.cursor)
   const did = params.actor.startsWith('did:') ? params.actor : await resolveHandle(db, params.actor)
@@ -61,6 +65,7 @@ export async function getAuthorFeed(
     db,
     rows.map((row) => row.uri),
     mediaPublicUrl,
+    accepted,
   )
   const last = rows.at(-1)
   return {

@@ -18,6 +18,8 @@ import {
   WATCH_EVENT_COLLECTION,
 } from './indexer/indexer.ts'
 import { JetstreamSubscription } from './indexer/subscription.ts'
+import { DidLabelerResolver } from './labels/identity.ts'
+import { LabelSubscription } from './labels/subscription.ts'
 import { feedAuthority, RoutingSkeletonSource } from './feed-routing.ts'
 import { ModServiceAuth } from './mod-service.ts'
 import { createPublicJsonFetch } from './public-http.ts'
@@ -38,6 +40,16 @@ const subscription = new JetstreamSubscription(
   ],
   db,
   indexer,
+)
+const labelerResolver = new DidLabelerResolver(config.plcUrl)
+const labelSubscriptions = config.labelers.map(
+  (labeler) =>
+    new LabelSubscription({
+      did: labeler.did,
+      db,
+      resolver: labelerResolver,
+      ...(labeler.endpoint === undefined ? {} : { endpoint: labeler.endpoint }),
+    }),
 )
 
 // Service auth from the moderation service (ADR-0009). did:web documents are
@@ -73,16 +85,17 @@ serve(
     takedowns: indexer,
     ...(config.adminPassword === undefined ? {} : { adminPassword: config.adminPassword }),
     ...(modService === undefined ? {} : { modService }),
+    labelers: new Set(config.labelers.map((labeler) => labeler.did)),
   }),
   SERVICE_NAME,
   DEFAULT_PORT,
 )
 await subscription.start()
+for (const labels of labelSubscriptions) await labels.start()
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
-    void subscription
-      .stop()
+    void Promise.all([subscription.stop(), ...labelSubscriptions.map((labels) => labels.stop())])
       .then(() => db.destroy())
       .finally(() => process.exit(0))
   })

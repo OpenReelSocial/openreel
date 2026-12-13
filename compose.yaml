@@ -80,6 +80,9 @@ services:
       APPVIEW_DID: ${APPVIEW_DID:-}
       MOD_SERVICE_DIDS: ${MOD_SERVICE_DIDS:-}
       FEEDGEN_URL: http://feedgen:3002
+      # Labelers to subscribe to and attach labels from (docs/architecture/moderation.md).
+      # Empty, the default here, turns labels off: no labeler runs locally.
+      LABELERS: ${LABELERS:-}
       # Where clients (the iOS Simulator) fetch HLS: the media-cdn port below.
       MEDIA_PUBLIC_URL: http://localhost:${MEDIA_CDN_PORT:-3006}
     ports:
@@ -116,6 +119,10 @@ services:
       REDIS_URL: redis://redis:6379
       # Resolves the signing keys of viewers' service-auth tokens (Following feed).
       PLC_URL: http://plc:8080
+      # Baseline labeler whose spam labels sink posts, and safe-only discovery
+      # feeds (docs/architecture/feeds.md). Both off by default.
+      FEEDGEN_BASELINE_LABELER: ${FEEDGEN_BASELINE_LABELER:-}
+      FEEDGEN_SAFE_ONLY: ${FEEDGEN_SAFE_ONLY:-off}
     ports:
       - '${FEEDGEN_PORT:-3002}:3002'
     depends_on:

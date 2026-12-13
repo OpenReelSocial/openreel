@@ -157,3 +157,31 @@ function parseRanking(raw: unknown, at: string, problems: string[]): Ranking | u
   if (Math.abs(total - 1) > 1e-6) problems.push(`${at}.weights: must sum to 1 (got ${total})`)
   return { type: 'weighted', weights }
 }
+
+/**
+ * The label policy from the environment:
+ *
+ * - `FEEDGEN_BASELINE_LABELER`: DID of the baseline labeler. Its `spam`
+ *   labels sink posts to the bottom of discovery feeds. Unset ignores labels.
+ * - `FEEDGEN_SAFE_ONLY=on`: discovery feeds admit only posts that labeler
+ *   labeled `safe`. Off by default, because nothing issues `safe` until the
+ *   classifier runs, and turning it on before then empties those feeds.
+ */
+export function readLabelPolicy(env: NodeJS.ProcessEnv = process.env): {
+  baselineLabeler?: string
+  safeOnly: boolean
+} {
+  const labeler = env['FEEDGEN_BASELINE_LABELER']?.trim() || undefined
+  const safeOnlyRaw = env['FEEDGEN_SAFE_ONLY']?.trim().toLowerCase() || 'off'
+  if (!['on', 'off'].includes(safeOnlyRaw)) {
+    throw new Error('FEEDGEN_SAFE_ONLY must be "on" or "off"')
+  }
+  const safeOnly = safeOnlyRaw === 'on'
+  if (labeler !== undefined && !/^did:(plc|web):[a-zA-Z0-9._:%-]+$/.test(labeler)) {
+    throw new Error('FEEDGEN_BASELINE_LABELER must be a did:plc or did:web')
+  }
+  if (safeOnly && labeler === undefined) {
+    throw new Error('FEEDGEN_SAFE_ONLY=on needs FEEDGEN_BASELINE_LABELER')
+  }
+  return { ...(labeler === undefined ? {} : { baselineLabeler: labeler }), safeOnly }
+}

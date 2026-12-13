@@ -7,6 +7,7 @@ import * as comments from './0004_comments.ts'
 import * as moderation from './0005_moderation.ts'
 import * as likeRatioStats from './0006_like_ratio_stats.ts'
 import * as follows from './0007_follows.ts'
+import * as labels from './0008_labels.ts'
 
 /**
  * Every migration, keyed by name. Kysely applies migrations in the lexical order
@@ -30,6 +31,7 @@ export const migrations: Record<string, Migration> = {
   '0005_moderation': moderation,
   '0006_like_ratio_stats': likeRatioStats,
   '0007_follows': follows,
+  '0008_labels': labels,
 }
 
 /** A `MigrationProvider` backed by the in-memory {@link migrations} map. */

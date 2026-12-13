@@ -35,6 +35,7 @@ export interface Database {
   video_media: VideoMediaTable
   sync_cursor: SyncCursorTable
   moderation_takedown: ModerationTakedownTable
+  label: LabelTable
 }
 
 /** An account seen on the network, keyed by DID. */
@@ -196,7 +197,31 @@ export interface ModerationTakedownTable {
   created_at: GeneratedTimestamp
 }
 
-/** Where a firehose consumer resumes after a restart (Jetstream `time_us`). */
+/**
+ * The newest verified label a labeler issued for one (subject, version,
+ * value), negations included (see migration `0008_labels`). Effective labels
+ * are the rows with `neg = false` and no past `exp`.
+ */
+export interface LabelTable {
+  /** DID of the labeler that signed it. */
+  src: string
+  /** Subject: an AT-URI (record) or a DID (account). */
+  uri: string
+  /** Version of the subject the label is pinned to; `''` for none. */
+  cid: ColumnType<string, string | undefined, string>
+  val: string
+  neg: ColumnType<boolean, boolean | undefined, boolean>
+  cts: Timestamp
+  exp: Timestamp | null
+  /** Signature over the DAG-CBOR label without `sig`, by the labeler's `#atproto_label` key. */
+  sig: Uint8Array
+  indexed_at: GeneratedTimestamp
+}
+
+/**
+ * Where a stream consumer resumes after a restart: Jetstream `time_us`, or a
+ * labeler's `subscribeLabels` sequence number.
+ */
 export interface SyncCursorTable {
   name: string
   cursor: number

@@ -2,6 +2,8 @@ import { purpose, type Database } from '@openreel/db'
 import type { SocialOpenreelVideoDefs } from '@openreel/lexicons'
 import type { Kysely } from 'kysely'
 
+import { labelSubjects, NO_LABELERS, type AcceptedLabelers } from './labels/views.ts'
+
 function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b)
 }
@@ -20,11 +22,15 @@ export function mediaUrls(
  * Turns post URIs into playable post views, preserving the given order. Posts
  * that are not indexed, or whose media is not ready, are left out: a client
  * cannot do anything useful with a video post it cannot play.
+ *
+ * Each view carries the effective labels from the `accepted` labelers on the
+ * post or its author, and posts a redacting labeler hides are left out.
  */
 export async function hydratePosts(
   db: Kysely<Database>,
   uris: string[],
   mediaPublicUrl: string,
+  accepted: AcceptedLabelers = NO_LABELERS,
 ): Promise<SocialOpenreelVideoDefs.PostView[]> {
   if (uris.length === 0) return []
 
@@ -82,5 +88,16 @@ export async function hydratePosts(
     view.commentCount = row.comment_count ?? 0
     views.push(view)
   }
+
+  const { labels, hidden } = await labelSubjects(
+    db,
+    views.map((view) => ({ uri: view.uri, cid: view.cid, authorDid: view.author.did })),
+    accepted,
+  )
   return views
+    .filter((view) => !hidden.has(view.uri))
+    .map((view) => {
+      const applied = labels.get(view.uri) ?? []
+      return applied.length === 0 ? view : { ...view, labels: applied }
+    })
 }

@@ -5,7 +5,7 @@ import { createDb } from '@openreel/db'
 import { ids, lexicons, type SocialOpenreelFeedDescribeFeedGenerator } from '@openreel/lexicons'
 
 import { createApp } from '../src/app.ts'
-import { loadFeeds, parseFeeds } from '../src/config.ts'
+import { loadFeeds, parseFeeds, readLabelPolicy } from '../src/config.ts'
 
 const db = createDb('postgres://nobody:nothing@203.0.113.1:1/none')
 
@@ -142,5 +142,29 @@ describe('GET describeFeedGenerator', () => {
       }),
     ])
     expect(body.feeds[0]).not.toHaveProperty('weights')
+  })
+})
+
+describe('label policy', () => {
+  it('ignores labels by default and keeps safe-only off', () => {
+    expect(readLabelPolicy({})).toEqual({ safeOnly: false })
+    expect(readLabelPolicy({ FEEDGEN_BASELINE_LABELER: 'did:web:mod.example.com' })).toEqual({
+      baselineLabeler: 'did:web:mod.example.com',
+      safeOnly: false,
+    })
+  })
+
+  it('turns safe-only on only with a baseline labeler', () => {
+    expect(
+      readLabelPolicy({
+        FEEDGEN_BASELINE_LABELER: 'did:web:mod.example.com',
+        FEEDGEN_SAFE_ONLY: 'on',
+      }),
+    ).toEqual({ baselineLabeler: 'did:web:mod.example.com', safeOnly: true })
+    expect(() => readLabelPolicy({ FEEDGEN_SAFE_ONLY: 'on' })).toThrow(/needs/)
+    expect(() => readLabelPolicy({ FEEDGEN_SAFE_ONLY: 'yes' })).toThrow(/"on" or "off"/)
+    expect(() => readLabelPolicy({ FEEDGEN_BASELINE_LABELER: 'mod.example.com' })).toThrow(
+      /did:plc or did:web/,
+    )
   })
 })

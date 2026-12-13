@@ -23,6 +23,45 @@ export interface Feed {
   ): Promise<SkeletonPage>
 }
 
+/**
+ * How the baseline labeler's labels shape discovery feeds (every feed but
+ * Following). Labels are the ones the AppView ingested into `label`, so the
+ * AppView must subscribe to the same labeler (`LABELERS`).
+ */
+export interface LabelPolicy {
+  /** DID of the baseline labeler; unset ignores labels entirely. */
+  baselineLabeler?: string
+  /**
+   * Admit only posts the baseline labeler labeled `safe` (project plan
+   * 5.8.1, safe-by-default). Off by default: nothing issues `safe` yet.
+   */
+  safeOnly?: boolean
+}
+
+export const NO_LABEL_POLICY: LabelPolicy = {}
+
+/**
+ * Whether the baseline labeler currently applies `val` to post `p` (alias
+ * `p`), counting the post's record and, when `author`, its author's account.
+ * Current means the stored label is not a negation and has not expired.
+ */
+function baselineLabel(labeler: string, val: string, author: boolean) {
+  const subject = author
+    ? sql`((l.uri = p.uri and (l.cid = '' or l.cid = p.cid)) or (l.uri = p.author_did and l.cid = ''))`
+    : sql`(l.uri = p.uri and (l.cid = '' or l.cid = p.cid))`
+  return sql<boolean>`exists (
+    select 1 from label as l
+    where l.src = ${labeler} and l.val = ${val} and not l.neg
+      and (l.exp is null or l.exp > now()) and ${subject})`
+}
+
+/** `spam` from the baseline labeler on the post or its author; always false without one. */
+function spamExpression(policy: LabelPolicy) {
+  return policy.baselineLabeler === undefined
+    ? sql<boolean>`false`
+    : baselineLabel(policy.baselineLabeler, 'spam', true)
+}
+
 /** Thrown for a cursor this generator did not issue. */
 export class InvalidCursorError extends Error {}
 
@@ -48,40 +87,63 @@ export function decodeCursor(cursor: string): { sortAt: Date; uri: string } {
   return { sortAt: new Date(ms), uri }
 }
 
-/** Newest first, no ranking: every indexed video whose media is ready to play. */
-export const chronological: Feed = {
-  async page(db, limit, cursor) {
-    let query = db
-      .selectFrom('video_post as p')
-      .innerJoin('video_media as m', (join) =>
-        join.onRef('m.author_did', '=', 'p.author_did').onRef('m.video_cid', '=', 'p.video_cid'),
-      )
-      .select(['p.uri', 'p.sort_at'])
-      .where('m.status', '=', 'ready')
-      .orderBy('p.sort_at', 'desc')
-      .orderBy('p.uri', 'desc')
-      .limit(limit)
+/** Prefix of a chronological cursor once paging has reached the deprioritized spam. */
+const SPAM_CURSOR = 'spam::'
 
-    if (cursor !== undefined) {
-      const after = decodeCursor(cursor)
-      query = query.where((eb) =>
-        eb.or([
-          eb('p.sort_at', '<', after.sortAt),
-          eb.and([eb('p.sort_at', '=', after.sortAt), eb('p.uri', '<', after.uri)]),
-        ]),
-      )
-    }
+/**
+ * Newest first, no ranking: every indexed video whose media is ready to play.
+ *
+ * With a baseline labeler, posts it labeled `spam` come after every other
+ * post (still newest first among themselves), and with `safeOnly` only posts
+ * it labeled `safe` are admitted. The cursor keeps the keyset form; once
+ * paging reaches the spam posts it is prefixed with `spam::`.
+ */
+export function chronological(policy: LabelPolicy = NO_LABEL_POLICY): Feed {
+  const spam = spamExpression(policy)
+  return {
+    async page(db, limit, cursor) {
+      let query = db
+        .selectFrom('video_post as p')
+        .innerJoin('video_media as m', (join) =>
+          join.onRef('m.author_did', '=', 'p.author_did').onRef('m.video_cid', '=', 'p.video_cid'),
+        )
+        .select(['p.uri', 'p.sort_at', spam.as('spam')])
+        .where('m.status', '=', 'ready')
+        .$if(policy.baselineLabeler !== undefined, (qb) => qb.orderBy(spam))
+        .orderBy('p.sort_at', 'desc')
+        .orderBy('p.uri', 'desc')
+        .limit(limit)
+      if (policy.safeOnly === true && policy.baselineLabeler !== undefined) {
+        query = query.where(baselineLabel(policy.baselineLabeler, 'safe', false))
+      }
 
-    const rows = await purpose('Select playable posts, newest first', () => query.execute())
-    const last = rows.at(-1)
-    return {
-      feed: rows.map((row) => ({ post: row.uri })),
-      // A short page is the end of the feed.
-      ...(last !== undefined && rows.length === limit
-        ? { cursor: encodeCursor(last.sort_at, last.uri) }
-        : {}),
-    }
-  },
+      if (cursor !== undefined) {
+        const inSpam = cursor.startsWith(SPAM_CURSOR)
+        const after = decodeCursor(inSpam ? cursor.slice(SPAM_CURSOR.length) : cursor)
+        query = query.where((eb) => {
+          const older = eb.or([
+            eb('p.sort_at', '<', after.sortAt),
+            eb.and([eb('p.sort_at', '=', after.sortAt), eb('p.uri', '<', after.uri)]),
+          ])
+          if (policy.baselineLabeler === undefined) return older
+          // Past the cursor in (spam, sort_at desc, uri desc) order.
+          return inSpam ? eb.and([spam, older]) : eb.or([eb.and([eb.not(spam), older]), spam])
+        })
+      }
+
+      const rows = await purpose('Select playable posts, newest first', () => query.execute())
+      const last = rows.at(-1)
+      return {
+        feed: rows.map((row) => ({ post: row.uri })),
+        // A short page is the end of the feed.
+        ...(last !== undefined && rows.length === limit
+          ? {
+              cursor: `${last.spam ? SPAM_CURSOR : ''}${encodeCursor(last.sort_at, last.uri)}`,
+            }
+          : {}),
+      }
+    },
+  }
 }
 
 /**
@@ -170,7 +232,8 @@ export const PRIOR_VIEWS = 10
  * is an offset rather than a keyset: a page can repeat or skip a post whose
  * rank changed since the previous page. Clients already drop repeats.
  */
-export function weighted(weights: SignalWeight[]): Feed {
+export function weighted(weights: SignalWeight[], policy: LabelPolicy = NO_LABEL_POLICY): Feed {
+  const spam = spamExpression(policy)
   const term = (w: SignalWeight) => {
     switch (w.signal) {
       case 'views':
@@ -219,12 +282,18 @@ export function weighted(weights: SignalWeight[]): Feed {
               0))::float8
             / (coalesce(s.viewer_count, 0) + ${sql.lit(PRIOR_VIEWS)})`.as('like_ratio'),
         ])
+        .select(spam.as('spam'))
         .where('m.status', '=', 'ready')
+        .$if(policy.safeOnly === true && policy.baselineLabeler !== undefined, (qb) =>
+          qb.where(baselineLabel(policy.baselineLabeler ?? '', 'safe', false)),
+        )
 
       const rows = await purpose(`Score and rank playable posts by ${signals}`, () =>
         db
           .selectFrom(candidates.as('c'))
           .select(['c.uri', sql<number>`${score}`.as('score')])
+          // Spam from the baseline labeler ranks below everything else.
+          .orderBy('c.spam')
           .orderBy('score', 'desc')
           .orderBy('c.sort_at', 'desc')
           .orderBy('c.uri', 'desc')
@@ -242,17 +311,24 @@ export function weighted(weights: SignalWeight[]): Feed {
   }
 }
 
-/** Builds each configured feed, keyed by ID (the generator record's rkey). */
-export function buildFeeds(definitions: FeedDefinition[]): Record<string, Feed> {
+/**
+ * Builds each configured feed, keyed by ID (the generator record's rkey).
+ * `policy` applies to the discovery feeds (chronological and weighted), not
+ * Following: there the viewer chose whose videos to see.
+ */
+export function buildFeeds(
+  definitions: FeedDefinition[],
+  policy: LabelPolicy = NO_LABEL_POLICY,
+): Record<string, Feed> {
   return Object.fromEntries(
     definitions.map((def) => {
       switch (def.ranking.type) {
         case 'chronological':
-          return [def.id, chronological]
+          return [def.id, chronological(policy)]
         case 'following':
           return [def.id, following]
         case 'weighted':
-          return [def.id, weighted(def.ranking.weights)]
+          return [def.id, weighted(def.ranking.weights, policy)]
       }
     }),
   )

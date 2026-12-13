@@ -6,9 +6,10 @@ labeler every client uses, any number of optional labelers on top, and an
 automated classifier that proposes labels for human review. Moderation acts on
 reach, not storage: a hidden post still exists on its author's PDS.
 
-The iOS client side is built. The backend pieces below are not yet; until they
-exist the client simply sees no labels from labelers and reports fail with a
-clear message.
+The iOS client side is built. On the backend, takedowns and reports work, and
+the AppView can ingest and attach labels (see [Labels in the AppView](#labels-in-the-appview)),
+but no labeler is subscribed to yet: until one is, the client simply sees no
+labels from labelers.
 
 ## Client behaviour (iOS, done)
 
@@ -80,13 +81,16 @@ needs.
    signing key, and must serve `com.atproto.label.subscribeLabels` /
    `queryLabels`. Ozone provides all of this; it also gives a human review queue
    for the classifier (layer 3).
-4. **AppView attaches labels.** Subscribe to the labelers it supports, store the
-   labels, read `atproto-accept-labelers` on `getFeed`, and fill
-   `postView.labels` for those labelers. For a labeler marked `;redact`, omit
-   posts it labeled `!hide` or `!takedown` instead of sending them. Echoing
-   self-labels into `labels` is optional; the client reads them from the record.
-5. **Feed generators.** Deprioritize `spam` and, once the classifier runs,
-   admit only `safe` posts to discovery feeds (safe-by-default, plan §5.8.1).
+4. ~~**AppView attaches labels.**~~ Built; see
+   [Labels in the AppView](#labels-in-the-appview). What is left is turning it
+   on: set `LABELERS` on the AWS AppView once Ozone has its public hostname
+   (ADR-0009). Echoing self-labels into `labels` is not done; the client reads
+   them from the record.
+5. **Feed generators.** Partly done: `spam` from the baseline labeler sinks
+   posts to the end of discovery feeds, and `FEEDGEN_SAFE_ONLY=on` admits only
+   `safe` posts (safe-by-default, plan §5.8.1). Safe-only stays off until the
+   classifier issues `safe` labels. See "Moderation labels" in
+   [feeds.md](feeds.md#moderation-labels).
 6. **Turn it on in the client.** Set `Backend.baselineLabelerDID` in
    `apps/ios/Sources/OpenReel/Backend.swift` for the deployments that have a
    labeler. That one line enables the header, report routing, and the labeler's
@@ -126,6 +130,51 @@ verifies viewers with it; ADR-0012):
   empty, the read methods answer 501.
 
 The AppView logs each takedown with its caller (`admin` or the issuer).
+
+## Labels in the AppView
+
+Code: `services/appview/src/labels/`. Storage: the `label` table
+(`packages/db/src/migrations/0008_labels.ts`).
+
+**Ingestion.** `LABELERS` lists the labeler DIDs to subscribe to
+(`did:plc` or `did:web`); empty turns labels off. For each, the AppView:
+
+1. Resolves the DID document (`did:plc` from `PLC_URL`, `did:web` from
+   `https://<host>/.well-known/did.json`) and takes the `#atproto_label`
+   key and the `#atproto_labeler` endpoint. An entry may add `=<base URL>` to
+   connect elsewhere (a private address), but the key always comes from the
+   document.
+2. Connects to `com.atproto.label.subscribeLabels` with its saved cursor
+   (`sync_cursor`, `appview:labels:<did>`; 0 the first time, which replays
+   every label) and reads `#labels` frames (DAG-CBOR header and body).
+3. Verifies every label: it matches `com.atproto.label.defs#label`, its `src`
+   is the labeler, its subject is an AT-URI or DID, and `sig` verifies with
+   the labeler's key over the DAG-CBOR encoding of the label without `sig`
+   (`@atproto/crypto`, `@atproto/lex-cbor`). Unsigned, badly signed, and
+   foreign labels are logged and dropped. If a signature fails, the key is
+   looked up again (at most once a minute) in case the labeler rotated it.
+4. Stores a frame's accepted labels and its `seq` in one transaction, so a
+   restart resumes exactly after the last stored frame. On an error frame, a
+   frame it cannot parse, or a dropped connection, it reconnects with backoff
+   (1 s doubling to 60 s).
+
+The table keeps the newest label (by `cts`) per labeler, subject, subject
+version (`cid`, or none) and value, negations included, so a replayed older
+label cannot undo a retraction. Effective labels are the rows that are not
+negations and have not expired.
+
+**Attaching.** `getFeed`, `getAuthorFeed`, and `getComments` read
+`atproto-accept-labelers` (comma-separated DIDs, each optionally `;redact`;
+at most 20). Only labelers in `LABELERS` count; others are ignored, since the
+AppView has no labels from them. Each `postView`/`commentView` gets the
+effective labels from those labelers on its record (unpinned, or pinned to the
+CID served) and on its author's DID. Labels are served without `sig`. For a
+`;redact` labeler, a post or comment it labeled `!hide` or `!takedown`
+(directly or through its author) is left out, and `getComments` on a video it
+hides answers `NotFound`. Redaction happens after paging, so a page can be
+short without being the last. The response names the labelers applied in
+`atproto-content-labelers` (with `;redact` where it applied) and sends
+`Vary: atproto-accept-labelers`. Without the header, nothing is attached.
 
 ## Testing the client before the backend exists
 

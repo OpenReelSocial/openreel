@@ -11,7 +11,13 @@ import type { Express, Request, Response } from 'express'
 import type { Kysely } from 'kysely'
 
 import type { FeedDefinition } from './config.ts'
-import { buildFeeds, InvalidCursorError, ViewerRequiredError, type Feed } from './feeds.ts'
+import {
+  buildFeeds,
+  InvalidCursorError,
+  ViewerRequiredError,
+  type Feed,
+  type LabelPolicy,
+} from './feeds.ts'
 
 export const SERVICE_NAME = 'feedgen'
 export const DEFAULT_PORT = 3002
@@ -34,6 +40,8 @@ export interface FeedgenDeps {
   serviceDid: string
   /** Resolves a token issuer's signing key (from its DID document). */
   keys: SigningKeyResolver
+  /** How the baseline labeler's labels shape discovery feeds; none by default. */
+  labels?: LabelPolicy
 }
 
 function xrpcError(res: Response, status: number, error: string, message: string): void {
@@ -79,7 +87,7 @@ export function generatorView(
 export function createApp(deps: FeedgenDeps): Express {
   const app = createServiceApp(SERVICE_NAME)
   app.use(traceRequests())
-  const feeds = buildFeeds(deps.feeds)
+  const feeds = buildFeeds(deps.feeds, deps.labels)
   const views = deps.feeds.map((def) => generatorView(def, deps.publisher, deps.serviceDid))
 
   app.get(
