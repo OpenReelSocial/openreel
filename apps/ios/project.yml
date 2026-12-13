@@ -35,6 +35,9 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: OpenReel
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        # Shown when the Create tab's camera first asks for access.
+        INFOPLIST_KEY_NSCameraUsageDescription: OpenReel uses the camera to record videos you post.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: OpenReel uses the microphone to record sound with your videos.
         # Portrait only on iPhone, like other short-video apps; landscape
         # clips are letterboxed in the feed instead.
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait

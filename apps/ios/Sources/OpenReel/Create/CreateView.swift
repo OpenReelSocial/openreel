@@ -3,9 +3,10 @@ import OpenReelATProto
 import PhotosUI
 import SwiftUI
 
-/// The Create tab: pick a video from Photos, watch it play while you write a
-/// caption and tags, post, then follow it through upload and processing until
-/// it plays in Latest. The picked clip leads the screen — a tappable preview
+/// The Create tab: record a video with the in-app camera (`RecordView`) or
+/// pick one from Photos, watch it play while you write a caption and tags,
+/// post, then follow it through upload and processing until it plays in
+/// Latest. The clip leads the screen — a tappable preview
 /// above the caption and tags, with Post pinned to the bottom.
 @MainActor
 struct CreateView: View {
@@ -15,6 +16,7 @@ struct CreateView: View {
     let onShowPost: (String) -> Void
 
     @State private var pickerItem: PhotosPickerItem?
+    @State private var isShowingCamera = false
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -41,6 +43,11 @@ struct CreateView: View {
             store.load(item)
             // Picking the same video again must still fire onChange.
             pickerItem = nil
+        }
+        .fullScreenCover(isPresented: $isShowingCamera) {
+            RecordView { take in
+                store.load(recordingAt: take)
+            }
         }
     }
 
@@ -81,21 +88,52 @@ struct CreateView: View {
                     .foregroundStyle(MonoTheme.secondary)
             }
         } else {
-            picker {
-                fullBleed {
-                    VStack(spacing: 10) {
-                        Image(systemName: "video.badge.plus")
-                            .font(.system(size: 44, weight: .light))
-                        Text("Choose a video")
-                            .font(.title3.weight(.semibold))
-                        Text("From your library, up to \(VideoPostLimits.maxVideoBytes / 1_000_000) MB")
-                            .font(.subheadline)
-                            .foregroundStyle(MonoTheme.secondary)
-                    }
-                    .foregroundStyle(MonoTheme.primary)
+            fullBleed { newVideo }
+        }
+    }
+
+    /// Nothing picked yet: record, or choose from the library.
+    private var newVideo: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "video.badge.plus")
+                .font(.system(size: 44, weight: .light))
+            Text("New video")
+                .font(.title3.weight(.semibold))
+            Text("Record up to \(CameraRecorder.maxDuration.formatted(.units(allowed: [.seconds], width: .wide))), or choose a video up to \(VideoPostLimits.maxVideoBytes / 1_000_000) MB from your library.")
+                .font(.subheadline)
+                .foregroundStyle(MonoTheme.secondary)
+                .multilineTextAlignment(.center)
+
+            VStack(spacing: 10) {
+                Button {
+                    isShowingCamera = true
+                } label: {
+                    Label("Record", systemImage: "video")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(MonoTheme.accent)
+                .foregroundStyle(MonoTheme.onAccent)
+
+                picker {
+                    Label("Choose from library", systemImage: "photo.on.rectangle")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(MonoTheme.chipFill, in: RoundedRectangle(cornerRadius: 12))
                 }
             }
+            .frame(maxWidth: 320)
+            .padding(.top, 14)
+
+            // A video that couldn't be loaded leaves the form empty; say why.
+            if let message = store.errorMessage {
+                errorBanner(message)
+                    .frame(maxWidth: 320, alignment: .leading)
+                    .padding(.top, 8)
+            }
         }
+        .foregroundStyle(MonoTheme.primary)
     }
 
     // MARK: - Details (under the preview)
