@@ -29,6 +29,7 @@ export interface Database {
   video_post: VideoPostTable
   watch_event: WatchEventTable
   video_like: VideoLikeTable
+  follow: FollowTable
   video_comment: VideoCommentTable
   video_post_stats: VideoPostStatsTable
   video_media: VideoMediaTable
@@ -95,6 +96,22 @@ export interface VideoLikeTable {
   /** AT-URI of the liked video post. Not a foreign key: the post may not be indexed yet. */
   subject_uri: string
   subject_cid: string | null
+  created_at: Timestamp
+  indexed_at: GeneratedTimestamp
+}
+
+/**
+ * Index of an `app.bsky.graph.follow` record: `actor_did` follows
+ * `subject_did`. Bluesky's record, not an OpenReel one, so follows written
+ * from Bluesky count too (see `packages/lexicons/AGENTS.md`).
+ */
+export interface FollowTable {
+  uri: string
+  cid: string
+  /** DID of the account whose repository holds the follow. */
+  actor_did: string
+  /** DID of the followed account. Not a foreign key: it may never have been indexed. */
+  subject_did: string
   created_at: Timestamp
   indexed_at: GeneratedTimestamp
 }

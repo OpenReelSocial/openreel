@@ -1,0 +1,50 @@
+{
+  "lexicon": 1,
+  "id": "social.openreel.graph.getRelationships",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Get whether an actor follows, and is followed by, each of a list of accounts, with the follow records' AT-URIs. Mirrors app.bsky.graph.getRelationships. Follows are public records, so this needs no authentication; a client passes its own DID as the actor to learn whom the viewer follows.",
+      "parameters": {
+        "type": "params",
+        "required": ["actor"],
+        "properties": {
+          "actor": {
+            "type": "string",
+            "description": "DID or handle of the account the relationships are from.",
+            "format": "at-identifier"
+          },
+          "others": {
+            "type": "array",
+            "description": "DIDs or handles of the other accounts.",
+            "maxLength": 30,
+            "items": { "type": "string", "format": "at-identifier" }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["relationships"],
+          "properties": {
+            "actor": { "type": "string", "format": "did" },
+            "relationships": {
+              "type": "array",
+              "items": {
+                "type": "union",
+                "refs": [
+                  "social.openreel.graph.defs#relationship",
+                  "social.openreel.graph.defs#notFoundActor"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "errors": [
+        { "name": "NotFound", "description": "The actor is a handle the AppView has not seen." }
+      ]
+    }
+  }
+}

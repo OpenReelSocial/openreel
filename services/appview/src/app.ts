@@ -8,6 +8,7 @@ import { mountAdmin, type Takedowns } from './admin.ts'
 import { getAuthorFeed, UnknownActorError } from './author-feed.ts'
 import { CommentsNotFoundError, getComments } from './comments.ts'
 import { InvalidCursorError } from './cursor.ts'
+import { getProfile, getRelationships, ProfileNotFoundError } from './graph.ts'
 import { hydratePosts } from './hydrate.ts'
 import { SkeletonError, type SkeletonSource } from './skeleton.ts'
 
@@ -29,11 +30,21 @@ function xrpcError(res: Response, status: number, error: string, message: string
   res.status(status).json({ error, message })
 }
 
-/** Query-string values arrive as strings; coerce the integer ones before validating. */
-function readParams(req: Request, names: string[]): Record<string, unknown> {
+/**
+ * Query-string values arrive as strings; coerce the integer ones before
+ * validating. Array parameters (`arrays`) are repeated keys (`others=a&others=b`)
+ * and are always passed as arrays, even with one value.
+ */
+function readParams(req: Request, names: string[], arrays: string[] = []): Record<string, unknown> {
   const params: Record<string, unknown> = {}
   for (const name of names) {
     const value = req.query[name]
+    if (arrays.includes(name)) {
+      const values = Array.isArray(value) ? value : [value]
+      const strings = values.filter((v): v is string => typeof v === 'string')
+      if (strings.length > 0) params[name] = strings
+      continue
+    }
     if (typeof value !== 'string') continue
     params[name] = name === 'limit' && /^\d+$/.test(value) ? Number(value) : value
   }
@@ -177,6 +188,57 @@ export function createApp(deps: AppViewDeps): Express {
       xrpcError(res, 500, 'InternalServerError', 'failed to load comments')
     }
   })
+
+  app.get(`/xrpc/${ids.SocialOpenreelActorGetProfile}`, async (req: Request, res: Response) => {
+    let params: { actor: string }
+    try {
+      params = lexicons.assertValidXrpcParams(
+        ids.SocialOpenreelActorGetProfile,
+        readParams(req, ['actor']),
+      ) as { actor: string }
+    } catch (error) {
+      xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
+      return
+    }
+
+    try {
+      res.status(200).json(await getProfile(deps.db, params.actor))
+    } catch (error) {
+      if (error instanceof ProfileNotFoundError) {
+        xrpcError(res, 404, 'NotFound', error.message)
+        return
+      }
+      console.error('[appview] getProfile failed:', error)
+      xrpcError(res, 500, 'InternalServerError', 'failed to load profile')
+    }
+  })
+
+  app.get(
+    `/xrpc/${ids.SocialOpenreelGraphGetRelationships}`,
+    async (req: Request, res: Response) => {
+      let params: { actor: string; others?: string[] }
+      try {
+        params = lexicons.assertValidXrpcParams(
+          ids.SocialOpenreelGraphGetRelationships,
+          readParams(req, ['actor', 'others'], ['others']),
+        ) as { actor: string; others?: string[] }
+      } catch (error) {
+        xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
+        return
+      }
+
+      try {
+        res.status(200).json(await getRelationships(deps.db, params.actor, params.others ?? []))
+      } catch (error) {
+        if (error instanceof ProfileNotFoundError) {
+          xrpcError(res, 404, 'NotFound', error.message)
+          return
+        }
+        console.error('[appview] getRelationships failed:', error)
+        xrpcError(res, 500, 'InternalServerError', 'failed to load relationships')
+      }
+    },
+  )
 
   if (deps.takedowns !== undefined) mountAdmin(app, deps.takedowns, deps.adminPassword)
 

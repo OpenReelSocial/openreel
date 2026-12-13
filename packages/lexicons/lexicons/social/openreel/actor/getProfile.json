@@ -1,0 +1,31 @@
+{
+  "lexicon": 1,
+  "id": "social.openreel.actor.getProfile",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Get an account's profile from an AppView: its handle and follow counts. Mirrors app.bsky.actor.getProfile. A DID the AppView has not indexed returns zero counts; whether the viewer follows the account comes from social.openreel.graph.getRelationships.",
+      "parameters": {
+        "type": "params",
+        "required": ["actor"],
+        "properties": {
+          "actor": {
+            "type": "string",
+            "description": "DID or handle of the account.",
+            "format": "at-identifier"
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": { "type": "ref", "ref": "social.openreel.actor.defs#profileViewDetailed" }
+      },
+      "errors": [
+        {
+          "name": "NotFound",
+          "description": "The actor is a handle the AppView has not seen, or an account that was taken down."
+        }
+      ]
+    }
+  }
+}

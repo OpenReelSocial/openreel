@@ -144,6 +144,22 @@ flag the change as potentially breaking in the PR rather than deciding alone.
   aggregate as `likeCount`, and likes feed the `likes` and `likeRatio` ranking
   signals (`social.openreel.feed.defs#rankingWeight`).
 
+- **Follows are `app.bsky.graph.follow`, not a `social.openreel.*` record.**
+  This is a deliberate exception to the likes decision above. A like points at
+  a video, which Bluesky cannot show; a follow points at a person (a DID),
+  which means the same thing in Bluesky and in OpenReel. Using Bluesky's record
+  means an account's existing follows are already OpenReel follows (once the
+  AppView sees them; see `docs/architecture/feeds.md`), and follows made in
+  OpenReel show in Bluesky. Nothing in this package
+  authors or vendors `app.bsky.graph.follow`: clients write it with
+  `com.atproto.repo.createRecord`, and the AppView indexer checks the two
+  fields it reads (`subject` is a DID, `createdAt` a datetime) by hand. The
+  read side is OpenReel's: `social.openreel.actor.getProfile` (follow counts,
+  the shape of `app.bsky.actor.getProfile`'s) and
+  `social.openreel.graph.getRelationships` (the shape of
+  `app.bsky.graph.getRelationships`, unauthenticated because follows are
+  public).
+
 - **Feed queries mirror `app.bsky.feed.*`.** `social.openreel.feed.getFeedSkeleton`
   has the shape of `app.bsky.feed.getFeedSkeleton` (generators return URIs,
   the AppView hydrates), and `getFeed` returns

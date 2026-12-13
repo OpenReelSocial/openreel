@@ -1,0 +1,33 @@
+{
+  "lexicon": 1,
+  "id": "social.openreel.graph.defs",
+  "defs": {
+    "relationship": {
+      "type": "object",
+      "description": "The follows between an actor and one other account. Mirrors app.bsky.graph.defs#relationship.",
+      "required": ["did"],
+      "properties": {
+        "did": { "type": "string", "format": "did" },
+        "following": {
+          "type": "string",
+          "description": "If the actor follows this DID, the AT-URI of the actor's app.bsky.graph.follow record.",
+          "format": "at-uri"
+        },
+        "followedBy": {
+          "type": "string",
+          "description": "If this DID follows the actor, the AT-URI of its app.bsky.graph.follow record.",
+          "format": "at-uri"
+        }
+      }
+    },
+    "notFoundActor": {
+      "type": "object",
+      "description": "A handle the AppView has not seen. Mirrors app.bsky.graph.defs#notFoundActor.",
+      "required": ["actor", "notFound"],
+      "properties": {
+        "actor": { "type": "string", "format": "at-identifier" },
+        "notFound": { "type": "boolean", "const": true }
+      }
+    }
+  }
+}

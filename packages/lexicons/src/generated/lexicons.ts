@@ -605,6 +605,78 @@ export const schemaDict = {
       },
     },
   },
+  SocialOpenreelActorDefs: {
+    lexicon: 1,
+    id: 'social.openreel.actor.defs',
+    defs: {
+      profileViewDetailed: {
+        type: 'object',
+        description:
+          'An account as an AppView sees it, with follow counts. Mirrors the counts of app.bsky.actor.defs#profileViewDetailed; follows are app.bsky.graph.follow records, so follows written from any AT Protocol app count.',
+        required: ['did'],
+        properties: {
+          did: {
+            type: 'string',
+            format: 'did',
+          },
+          handle: {
+            type: 'string',
+            description:
+              "Handle claimed in the account's DID document, if the AppView has resolved one.",
+            format: 'handle',
+          },
+          followersCount: {
+            type: 'integer',
+            description:
+              'Number of accounts the AppView has seen follow this account.',
+            minimum: 0,
+          },
+          followsCount: {
+            type: 'integer',
+            description:
+              'Number of accounts the AppView has seen this account follow.',
+            minimum: 0,
+          },
+        },
+      },
+    },
+  },
+  SocialOpenreelActorGetProfile: {
+    lexicon: 1,
+    id: 'social.openreel.actor.getProfile',
+    defs: {
+      main: {
+        type: 'query',
+        description:
+          "Get an account's profile from an AppView: its handle and follow counts. Mirrors app.bsky.actor.getProfile. A DID the AppView has not indexed returns zero counts; whether the viewer follows the account comes from social.openreel.graph.getRelationships.",
+        parameters: {
+          type: 'params',
+          required: ['actor'],
+          properties: {
+            actor: {
+              type: 'string',
+              description: 'DID or handle of the account.',
+              format: 'at-identifier',
+            },
+          },
+        },
+        output: {
+          encoding: 'application/json',
+          schema: {
+            type: 'ref',
+            ref: 'lex:social.openreel.actor.defs#profileViewDetailed',
+          },
+        },
+        errors: [
+          {
+            name: 'NotFound',
+            description:
+              'The actor is a handle the AppView has not seen, or an account that was taken down.',
+          },
+        ],
+      },
+    },
+  },
   SocialOpenreelEngagementCompletionRate: {
     lexicon: 1,
     id: 'social.openreel.engagement.completionRate',
@@ -1117,6 +1189,113 @@ export const schemaDict = {
       },
     },
   },
+  SocialOpenreelGraphDefs: {
+    lexicon: 1,
+    id: 'social.openreel.graph.defs',
+    defs: {
+      relationship: {
+        type: 'object',
+        description:
+          'The follows between an actor and one other account. Mirrors app.bsky.graph.defs#relationship.',
+        required: ['did'],
+        properties: {
+          did: {
+            type: 'string',
+            format: 'did',
+          },
+          following: {
+            type: 'string',
+            description:
+              "If the actor follows this DID, the AT-URI of the actor's app.bsky.graph.follow record.",
+            format: 'at-uri',
+          },
+          followedBy: {
+            type: 'string',
+            description:
+              'If this DID follows the actor, the AT-URI of its app.bsky.graph.follow record.',
+            format: 'at-uri',
+          },
+        },
+      },
+      notFoundActor: {
+        type: 'object',
+        description:
+          'A handle the AppView has not seen. Mirrors app.bsky.graph.defs#notFoundActor.',
+        required: ['actor', 'notFound'],
+        properties: {
+          actor: {
+            type: 'string',
+            format: 'at-identifier',
+          },
+          notFound: {
+            type: 'boolean',
+            const: true,
+          },
+        },
+      },
+    },
+  },
+  SocialOpenreelGraphGetRelationships: {
+    lexicon: 1,
+    id: 'social.openreel.graph.getRelationships',
+    defs: {
+      main: {
+        type: 'query',
+        description:
+          "Get whether an actor follows, and is followed by, each of a list of accounts, with the follow records' AT-URIs. Mirrors app.bsky.graph.getRelationships. Follows are public records, so this needs no authentication; a client passes its own DID as the actor to learn whom the viewer follows.",
+        parameters: {
+          type: 'params',
+          required: ['actor'],
+          properties: {
+            actor: {
+              type: 'string',
+              description:
+                'DID or handle of the account the relationships are from.',
+              format: 'at-identifier',
+            },
+            others: {
+              type: 'array',
+              description: 'DIDs or handles of the other accounts.',
+              maxLength: 30,
+              items: {
+                type: 'string',
+                format: 'at-identifier',
+              },
+            },
+          },
+        },
+        output: {
+          encoding: 'application/json',
+          schema: {
+            type: 'object',
+            required: ['relationships'],
+            properties: {
+              actor: {
+                type: 'string',
+                format: 'did',
+              },
+              relationships: {
+                type: 'array',
+                items: {
+                  type: 'union',
+                  refs: [
+                    'lex:social.openreel.graph.defs#relationship',
+                    'lex:social.openreel.graph.defs#notFoundActor',
+                  ],
+                },
+              },
+            },
+          },
+        },
+        errors: [
+          {
+            name: 'NotFound',
+            description: 'The actor is a handle the AppView has not seen.',
+          },
+        ],
+      },
+    },
+  },
   SocialOpenreelVideoComment: {
     lexicon: 1,
     id: 'social.openreel.video.comment',
@@ -1498,6 +1677,8 @@ export const ids = {
   ComAtprotoRepoListRecords: 'com.atproto.repo.listRecords',
   ComAtprotoRepoPutRecord: 'com.atproto.repo.putRecord',
   ComAtprotoRepoStrongRef: 'com.atproto.repo.strongRef',
+  SocialOpenreelActorDefs: 'social.openreel.actor.defs',
+  SocialOpenreelActorGetProfile: 'social.openreel.actor.getProfile',
   SocialOpenreelEngagementCompletionRate:
     'social.openreel.engagement.completionRate',
   SocialOpenreelEngagementLike: 'social.openreel.engagement.like',
@@ -1510,6 +1691,8 @@ export const ids = {
   SocialOpenreelFeedGetFeed: 'social.openreel.feed.getFeed',
   SocialOpenreelFeedGetFeedSkeleton: 'social.openreel.feed.getFeedSkeleton',
   SocialOpenreelFeedGetSuggestedFeeds: 'social.openreel.feed.getSuggestedFeeds',
+  SocialOpenreelGraphDefs: 'social.openreel.graph.defs',
+  SocialOpenreelGraphGetRelationships: 'social.openreel.graph.getRelationships',
   SocialOpenreelVideoComment: 'social.openreel.video.comment',
   SocialOpenreelVideoDefs: 'social.openreel.video.defs',
   SocialOpenreelVideoGetComments: 'social.openreel.video.getComments',

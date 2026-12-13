@@ -4,6 +4,7 @@ import { sql, type Kysely } from 'kysely'
 
 import { readComment } from './comment.ts'
 import type { AccountEvent, CommitEvent, IdentityEvent, JetstreamEvent } from './events.ts'
+import { readFollow } from './follow.ts'
 import { readLike } from './like.ts'
 import { readVideoPost } from './video-post.ts'
 import { readWatchEvent } from './watch-event.ts'
@@ -12,6 +13,8 @@ export const VIDEO_POST_COLLECTION = 'social.openreel.video.post'
 export const WATCH_EVENT_COLLECTION = 'social.openreel.engagement.watchEvent'
 export const LIKE_COLLECTION = 'social.openreel.engagement.like'
 export const COMMENT_COLLECTION = 'social.openreel.video.comment'
+/** Bluesky's follow record: OpenReel's follow graph (see `packages/lexicons/AGENTS.md`). */
+export const FOLLOW_COLLECTION = 'app.bsky.graph.follow'
 
 /** Account statuses whose content must no longer be served. */
 const REMOVED_STATUSES = new Set(['deleted', 'takendown'])
@@ -42,6 +45,7 @@ export class Indexer {
         else if (event.commit.collection === WATCH_EVENT_COLLECTION) await this.#watchEvent(event)
         else if (event.commit.collection === LIKE_COLLECTION) await this.#like(event)
         else if (event.commit.collection === COMMENT_COLLECTION) await this.#comment(event)
+        else if (event.commit.collection === FOLLOW_COLLECTION) await this.#follow(event)
         return
       case 'identity':
         await this.#identityChanged(event)
@@ -319,6 +323,38 @@ export class Indexer {
     })
   }
 
+  async #follow(event: CommitEvent): Promise<void> {
+    const uri = `at://${event.did}/${event.commit.collection}/${event.commit.rkey}`
+
+    if (event.commit.operation === 'delete') {
+      await purpose('Delete follow', () =>
+        this.#db.deleteFrom('follow').where('uri', '=', uri).execute(),
+      )
+      return
+    }
+
+    const fields = event.commit.record && readFollow(event.commit.record)
+    if (fields === undefined || event.commit.cid === undefined) {
+      console.warn(`[appview] skipping invalid ${FOLLOW_COLLECTION} record ${uri}`)
+      return
+    }
+
+    await this.#ensureActor(event.did)
+    const columns = {
+      cid: event.commit.cid,
+      subject_did: fields.subjectDid,
+      created_at: fields.createdAt,
+    }
+    // Counts are computed when read, so there is nothing to recount here.
+    await purpose('Upsert follow', () =>
+      this.#db
+        .insertInto('follow')
+        .values({ uri, actor_did: event.did, ...columns })
+        .onConflict((oc) => oc.column('uri').doUpdateSet(columns))
+        .execute(),
+    )
+  }
+
   async #identityChanged(event: IdentityEvent): Promise<void> {
     const handle = event.identity.handle ?? (await this.#resolveHandle(event.did))
     await purpose('Update actor handle', () =>
@@ -427,6 +463,9 @@ export class Indexer {
           .where('actor_did', '=', did)
           .returning('subject_uri')
           .execute()
+        // Whom the account followed. Follows of it are other accounts' records
+        // and stay (getProfile answers NotFound for a taken-down account).
+        await tx.deleteFrom('follow').where('actor_did', '=', did).execute()
         await refreshStats(
           tx,
           [...watched, ...liked, ...commented].map((row) => row.subject_uri),

@@ -17,6 +17,8 @@ import * as ComAtprotoRepoGetRecord from './types/com/atproto/repo/getRecord.js'
 import * as ComAtprotoRepoListRecords from './types/com/atproto/repo/listRecords.js'
 import * as ComAtprotoRepoPutRecord from './types/com/atproto/repo/putRecord.js'
 import * as ComAtprotoRepoStrongRef from './types/com/atproto/repo/strongRef.js'
+import * as SocialOpenreelActorDefs from './types/social/openreel/actor/defs.js'
+import * as SocialOpenreelActorGetProfile from './types/social/openreel/actor/getProfile.js'
 import * as SocialOpenreelEngagementCompletionRate from './types/social/openreel/engagement/completionRate.js'
 import * as SocialOpenreelEngagementLike from './types/social/openreel/engagement/like.js'
 import * as SocialOpenreelEngagementWatchEvent from './types/social/openreel/engagement/watchEvent.js'
@@ -27,6 +29,8 @@ import * as SocialOpenreelFeedGetAuthorFeed from './types/social/openreel/feed/g
 import * as SocialOpenreelFeedGetFeed from './types/social/openreel/feed/getFeed.js'
 import * as SocialOpenreelFeedGetFeedSkeleton from './types/social/openreel/feed/getFeedSkeleton.js'
 import * as SocialOpenreelFeedGetSuggestedFeeds from './types/social/openreel/feed/getSuggestedFeeds.js'
+import * as SocialOpenreelGraphDefs from './types/social/openreel/graph/defs.js'
+import * as SocialOpenreelGraphGetRelationships from './types/social/openreel/graph/getRelationships.js'
 import * as SocialOpenreelVideoComment from './types/social/openreel/video/comment.js'
 import * as SocialOpenreelVideoDefs from './types/social/openreel/video/defs.js'
 import * as SocialOpenreelVideoGetComments from './types/social/openreel/video/getComments.js'
@@ -40,6 +44,8 @@ export * as ComAtprotoRepoGetRecord from './types/com/atproto/repo/getRecord.js'
 export * as ComAtprotoRepoListRecords from './types/com/atproto/repo/listRecords.js'
 export * as ComAtprotoRepoPutRecord from './types/com/atproto/repo/putRecord.js'
 export * as ComAtprotoRepoStrongRef from './types/com/atproto/repo/strongRef.js'
+export * as SocialOpenreelActorDefs from './types/social/openreel/actor/defs.js'
+export * as SocialOpenreelActorGetProfile from './types/social/openreel/actor/getProfile.js'
 export * as SocialOpenreelEngagementCompletionRate from './types/social/openreel/engagement/completionRate.js'
 export * as SocialOpenreelEngagementLike from './types/social/openreel/engagement/like.js'
 export * as SocialOpenreelEngagementWatchEvent from './types/social/openreel/engagement/watchEvent.js'
@@ -50,6 +56,8 @@ export * as SocialOpenreelFeedGetAuthorFeed from './types/social/openreel/feed/g
 export * as SocialOpenreelFeedGetFeed from './types/social/openreel/feed/getFeed.js'
 export * as SocialOpenreelFeedGetFeedSkeleton from './types/social/openreel/feed/getFeedSkeleton.js'
 export * as SocialOpenreelFeedGetSuggestedFeeds from './types/social/openreel/feed/getSuggestedFeeds.js'
+export * as SocialOpenreelGraphDefs from './types/social/openreel/graph/defs.js'
+export * as SocialOpenreelGraphGetRelationships from './types/social/openreel/graph/getRelationships.js'
 export * as SocialOpenreelVideoComment from './types/social/openreel/video/comment.js'
 export * as SocialOpenreelVideoDefs from './types/social/openreel/video/defs.js'
 export * as SocialOpenreelVideoGetComments from './types/social/openreel/video/getComments.js'
@@ -167,15 +175,38 @@ export class SocialNS {
 
 export class SocialOpenreelNS {
   _client: XrpcClient
+  actor: SocialOpenreelActorNS
   engagement: SocialOpenreelEngagementNS
   feed: SocialOpenreelFeedNS
+  graph: SocialOpenreelGraphNS
   video: SocialOpenreelVideoNS
 
   constructor(client: XrpcClient) {
     this._client = client
+    this.actor = new SocialOpenreelActorNS(client)
     this.engagement = new SocialOpenreelEngagementNS(client)
     this.feed = new SocialOpenreelFeedNS(client)
+    this.graph = new SocialOpenreelGraphNS(client)
     this.video = new SocialOpenreelVideoNS(client)
+  }
+}
+
+export class SocialOpenreelActorNS {
+  _client: XrpcClient
+
+  constructor(client: XrpcClient) {
+    this._client = client
+  }
+
+  getProfile(
+    params?: SocialOpenreelActorGetProfile.QueryParams,
+    opts?: SocialOpenreelActorGetProfile.CallOptions,
+  ): Promise<SocialOpenreelActorGetProfile.Response> {
+    return this._client
+      .call('social.openreel.actor.getProfile', params, undefined, opts)
+      .catch((e) => {
+        throw SocialOpenreelActorGetProfile.toKnownErr(e)
+      })
   }
 }
 
@@ -504,6 +535,25 @@ export class SocialOpenreelFeedGeneratorRecord {
       { collection: 'social.openreel.feed.generator', ...params },
       { headers },
     )
+  }
+}
+
+export class SocialOpenreelGraphNS {
+  _client: XrpcClient
+
+  constructor(client: XrpcClient) {
+    this._client = client
+  }
+
+  getRelationships(
+    params?: SocialOpenreelGraphGetRelationships.QueryParams,
+    opts?: SocialOpenreelGraphGetRelationships.CallOptions,
+  ): Promise<SocialOpenreelGraphGetRelationships.Response> {
+    return this._client
+      .call('social.openreel.graph.getRelationships', params, undefined, opts)
+      .catch((e) => {
+        throw SocialOpenreelGraphGetRelationships.toKnownErr(e)
+      })
   }
 }
 
