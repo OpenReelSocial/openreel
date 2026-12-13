@@ -24,7 +24,7 @@ environment variable.
 
 | Path | Contents |
 | --- | --- |
-| `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos (`Create/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), and the sign-in / account UI under `Auth/` |
+| `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos and recording them in the app (`Create/`, `Create/Capture/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), and the sign-in / account UI under `Auth/` |
 | `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), and comments (`Comments/`). No UI. See ADR-0004 |
 | `OAuth/ios-client-metadata.json` | The OAuth client-metadata document; must be hosted at `https://openreel.social/oauth/ios-client-metadata.json` for release builds |
 | `Supporting/Info.plist` | URL schemes for the OAuth redirects (release, AWS, Hetzner dev server) and the local-networking ATS exception |
@@ -120,14 +120,25 @@ items need to be preloaded out of order.
 
 ## Posting a video
 
-The Create tab posts a video from the photo library to the signed-in
-account. The app checks it against the `social.openreel.video.post` Lexicon
+The Create tab posts a video to the signed-in account, either recorded in
+the app or chosen from the photo library. The app checks it against the `social.openreel.video.post` Lexicon
 (a video type, at most 100 MB), reads its duration and aspect ratio with
 AVFoundation, uploads it with `com.atproto.repo.uploadBlob`, and writes the
 record with `com.atproto.repo.createRecord`. It then polls the default
 (Latest) feed until the AppView serves the post, which happens once the media
 pipeline has transcoded it to HLS: about 20 s for a short clip on the AWS
 backend. **Watch in Latest** opens the feed at the new post.
+
+**Record** opens a full-screen camera (`Create/Capture/`): front or back
+camera, a take of up to 60 seconds (HEVC `.mov`, portrait), then the take
+plays back with **Retake** and **Use video**. A used take goes through the
+same checks, upload, and processing as a video from Photos. The first use
+asks for the camera and microphone; with the microphone off the app records
+without sound, and with the camera off it links to Settings. While the
+camera is open it switches the app's audio session to recording, and on
+closing puts back the category the feed uses. Recording needs a physical
+device: the Simulator has no camera, so the record screen says so and the
+library is the way to post there.
 
 In the Simulator, drag a video file onto the Simulator window (or run
 `xcrun simctl addmedia booted clip.mp4`) to add it to Photos.

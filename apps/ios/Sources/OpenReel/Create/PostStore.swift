@@ -5,19 +5,20 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// Posting a video from the Create tab: loading the picked video, uploading
-/// it with a `social.openreel.video.post` record, then waiting until the
-/// AppView serves it (the media pipeline transcodes it to HLS first). Lives
-/// as long as the tab view, so an upload continues while the user watches
-/// the feed.
+/// Posting a video from the Create tab: loading the picked or recorded video,
+/// uploading it with a `social.openreel.video.post` record, then waiting
+/// until the AppView serves it (the media pipeline transcodes it to HLS
+/// first). Lives as long as the tab view, so an upload continues while the
+/// user watches the feed.
 @MainActor
 @Observable
 final class PostStore {
     enum Phase: Equatable {
         case idle
-        /// Copying the video out of Photos and reading its metadata.
+        /// Copying the video out of Photos (or taking the recorded file) and
+        /// reading its metadata.
         case loading
-        /// A video is picked; the user is writing the caption.
+        /// A video is picked or recorded; the user is writing the caption.
         case ready
         /// Fraction of the video sent.
         case uploading(Double)
@@ -71,6 +72,24 @@ final class PostStore {
     // MARK: - Picking
 
     func load(_ item: PhotosPickerItem) {
+        beginLoading {
+            guard let file = try await item.loadTransferable(type: PickedMovieFile.self) else {
+                throw PickedVideo.LoadError.notAVideo
+            }
+            return file.url
+        }
+    }
+
+    /// A take from the in-app camera. The store owns the file from here on,
+    /// as it does a copy from Photos, and deletes it when it is posted or
+    /// discarded.
+    func load(recordingAt url: URL) {
+        beginLoading { url }
+    }
+
+    /// Validates and reads the file `source` provides, the same way whether
+    /// it came from Photos or the camera.
+    private func beginLoading(_ source: @escaping () async throws -> URL) {
         loadTask?.cancel()
         postTask?.cancel()
         video?.discard()
@@ -80,16 +99,14 @@ final class PostStore {
         phase = .loading
         loadTask = Task {
             do {
-                guard let file = try await item.loadTransferable(type: PickedMovieFile.self) else {
-                    throw PickedVideo.LoadError.notAVideo
-                }
+                let fileURL = try await source()
                 do {
-                    let picked = try await PickedVideo.load(from: file.url)
+                    let picked = try await PickedVideo.load(from: fileURL)
                     guard !Task.isCancelled else { return picked.discard() }
                     video = picked
                     phase = .ready
                 } catch {
-                    try? FileManager.default.removeItem(at: file.url)
+                    try? FileManager.default.removeItem(at: fileURL)
                     throw error
                 }
             } catch {

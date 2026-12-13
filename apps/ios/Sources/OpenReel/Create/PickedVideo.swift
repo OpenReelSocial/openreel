@@ -3,9 +3,9 @@ import CoreTransferable
 import OpenReelATProto
 import UniformTypeIdentifiers
 
-/// A video chosen in the Photos picker, copied into the app's temporary
-/// directory, with what the `social.openreel.video.post` record needs to
-/// know about it read by AVFoundation.
+/// A video chosen in the Photos picker or recorded in the app, in the app's
+/// temporary directory, with what the `social.openreel.video.post` record
+/// needs to know about it read by AVFoundation.
 struct PickedVideo: Equatable {
     enum LoadError: Error {
         /// The file has no video track AVFoundation can read.
@@ -59,6 +59,14 @@ struct PickedVideo: Equatable {
     func discard() {
         try? FileManager.default.removeItem(at: fileURL)
     }
+
+    /// Where picked and recorded videos wait until they are posted or
+    /// discarded.
+    static func uploadsDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "uploads", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
 }
 
 /// The Photos picker's movie as a file of our own. Photos hands over a file
@@ -70,9 +78,7 @@ struct PickedMovieFile: Transferable {
         FileRepresentation(contentType: .movie) { movie in
             SentTransferredFile(movie.url)
         } importing: { received in
-            let directory = FileManager.default.temporaryDirectory.appending(path: "uploads", directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let copy = directory.appending(path: "\(UUID().uuidString).\(received.file.pathExtension)")
+            let copy = try PickedVideo.uploadsDirectory().appending(path: "\(UUID().uuidString).\(received.file.pathExtension)")
             try FileManager.default.copyItem(at: received.file, to: copy)
             return PickedMovieFile(url: copy)
         }
