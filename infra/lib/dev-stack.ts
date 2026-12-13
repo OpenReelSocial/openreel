@@ -13,7 +13,9 @@ import { Monitoring } from './monitoring.ts'
 
 /**
  * Backend images CI builds, one ECR repository each. Keep in step with the
- * build matrix in .github/workflows/deploy-dev-server.yml.
+ * build matrix in .github/workflows/deploy-dev-server.yml. `ozone` is
+ * upstream Ozone built by deploy-aws.yml's ozone-image job (ADR-0009), on AWS
+ * only.
  */
 export const serviceImages = [
   'appview',
@@ -22,6 +24,7 @@ export const serviceImages = [
   'event-consumer',
   'media',
   'db-migrate',
+  'ozone',
 ] as const
 
 export type ServiceImage = (typeof serviceImages)[number]

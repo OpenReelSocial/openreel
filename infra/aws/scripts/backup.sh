@@ -38,7 +38,7 @@ cd "$OPENREEL_DIR"
   exit 1
 }
 # Ozone (ADR-0009) keeps its reports in the same Postgres, when it runs.
-grep -qE '^COMPOSE_PROFILES=.*ozone' .env && writers+=(ozone)
+grep -qE '^COMPOSE_PROFILES=.*ozone' .env && writers+=(ozone-daemon ozone)
 hostname="$(sed -n 's/^PDS_HOSTNAME=//p' .env)"
 sha="$(sed -n 's/^IMAGE_TAG=//p' .env)"
 if [[ -n "$BACKUP_DIR" ]]; then

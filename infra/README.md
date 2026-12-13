@@ -25,7 +25,7 @@ https://media.dev.openreel.social), deployed from `main` by
 | `lib/monitoring.ts` | SNS alerts, alarms, Route 53 health checks, dashboard, budget |
 | `aws/scripts/deploy.sh` | Runs on the host for every deploy (see below) |
 | `aws/scripts/backup.sh`, `restore.sh` | Run on the host by `make aws-backup` / `make aws-restore` |
-| `aws/nginx/` | The host's nginx site, and the HTTP-only site used before TLS exists |
+| `aws/nginx/` | The host's nginx sites (main, `pds2`, Ozone's `mod`, read-only `plc`), and the HTTP-only site used before TLS exists |
 | `scripts/init-secrets.sh` | One-time generation of the host's secrets in Parameter Store |
 | `scripts/export-secrets.sh`, `import-secrets.sh` | Copy those secrets to another account |
 | `scripts/host-run.sh` | Runs an `aws/scripts/` script on the host through SSM |
@@ -129,7 +129,8 @@ account. It is committed, so every synth picks the same subnets.
 
 `.github/workflows/deploy-aws.yml` deploys after CI passes on `main`, or from
 any branch with **Run workflow** in the Actions tab. It builds the six images,
-pushes them to ECR as `openreel-dev-<image>:<sha>`, and runs
+pushes them to ECR as `openreel-dev-<image>:<sha>` (plus Ozone, built only
+when its pin changes; see *Moderation*), and runs
 [`aws/scripts/deploy.sh`](aws/scripts/deploy.sh) on the host through SSM Run
 Command. That script, as root on the host:
 
@@ -272,22 +273,77 @@ account's events from the new PDS, and new posts appear as before.
 `make aws-backup` covers the first PDS only; the second one's volume
 (`pds2-data`) is not backed up yet.
 
-## Reports
+## Moderation (Ozone)
 
-User reports (the iOS Report action) go to the PDS, which forwards them to
-Ozone, Bluesky's moderation service, over the Compose network (ADR-0009).
-Ozone keeps them in a review queue in the `ozone` schema of the AppView's
-Postgres database. It has no public hostname yet, so its web UI is not
-reachable; list the newest reports with
+Ozone, Bluesky's moderation service, is the baseline labeler, report queue,
+and moderators' web UI (ADR-0009). User reports (the iOS Report action) go to
+the PDS, which forwards them to Ozone over the Compose network. Ozone keeps
+them, with labels and moderation history, in the `ozone` schema of the
+AppView's Postgres database, so backups include it. It runs as two containers,
+`ozone` (API and UI, 768 MB limit) and `ozone-daemon` (takedown push retries,
+scheduled actions, 256 MB).
+
+| Hostname | What it serves |
+|---|---|
+| `https://mod.dev.openreel.social` | Ozone: its `did:web` document, `com.atproto.label.subscribeLabels` / `queryLabels`, and the web UI |
+| `https://plc.dev.openreel.social` | The private PLC, read-only (GET and HEAD), as at `/plc/` |
+
+Ozone's identity is `did:web:mod.dev.openreel.social`, which Ozone serves
+itself; its label signing key is the `OZONE_SIGNING_KEY_HEX` parameter. The
+image is built by the deploy workflow's `ozone-image` job from
+`bluesky-social/ozone` at the commit pinned there (`OZONE_COMMIT`), with the
+UI pointed at our PLC and PDS. Changing the pin or those settings builds a new
+image on the next deploy; otherwise the existing one is reused.
+
+**Turning it on**, once, in this order:
+
+1. `cdk deploy OpenReel-Dev` (with `AWS_PROFILE=openreel-dev`) to create the
+   `openreel-dev-ozone` ECR repository. Do this before the change that adds
+   the `ozone-image` job reaches `main`, or that deploy fails.
+2. `AWS_PROFILE=openreel-dev infra/scripts/init-secrets.sh` creates
+   `OZONE_SIGNING_KEY_HEX` if it does not exist yet (it skips existing
+   parameters). Never copy the key anywhere else: labels are verified against
+   it, and rotating it is a deliberate `put-parameter --overwrite` plus a
+   redeploy.
+3. In Cloudflare, add two A records pointing at the host's Elastic IP
+   (`HostIp`), both **DNS only**, like `dev`: `mod.dev` and `plc.dev`.
+   Cloudflare's proxy would break the label WebSocket.
+4. Choose the moderators: accounts on our first PDS
+   (`*.dev.openreel.social` handles). Store their DIDs, comma-separated with
+   no spaces, as plain parameters; `deploy.sh` copies every parameter under
+   the path into `.env`:
+
+   ```sh
+   aws ssm put-parameter --region us-east-1 --type String \
+     --name /openreel/dev/OZONE_ADMIN_DIDS --value 'did:plc:...,did:plc:...'
+   # Optional, same format: OZONE_MODERATOR_DIDS, OZONE_TRIAGE_DIDS
+   ```
+
+5. Rerun the deploy workflow. Once a hostname resolves, `deploy.sh` obtains
+   its certificate and enables its nginx site; deploys before that warn and
+   skip it without asking Let's Encrypt. With `plc.` live, Ozone resolves
+   DIDs at `https://plc.dev.openreel.social` with dev mode off; with `mod.`
+   live, the PDS accepts Ozone's takedowns (`PDS_MOD_SERVICE_DID`). The
+   workflow's last step warns about whichever hostname is not reachable.
+6. Check: `curl https://mod.dev.openreel.social/.well-known/did.json` shows
+   an `#atproto_label` key and an `#atproto_labeler` service, and
+   `https://mod.dev.openreel.social` offers a sign-in. A moderator signs in
+   there with their handle and PDS password.
+
+The admin password (Basic auth) is refused on the public hostname. To list
+reports from the command line instead of the UI:
 
 ```sh
 AWS_PROFILE=openreel-dev make aws-reports           # LIMIT=50 for more
 ```
 
-and act on one with `make takedown` (below). Ozone runs once the
-`OZONE_SIGNING_KEY_HEX` parameter exists: run
-`AWS_PROFILE=openreel-dev infra/scripts/init-secrets.sh` once, then redeploy.
-Without it, deploys print a warning and reports are refused as before.
+A takedown in the UI is pushed to the AppView and the first PDS with Ozone's
+service auth, which the AppView accepts once it supports it (ADR-0009,
+AppView change 2); until then use `make takedown` (below). Accounts on `pds2`
+can report, but Ozone's takedowns reach only the first PDS.
+
+Without the `OZONE_SIGNING_KEY_HEX` parameter, deploys print a warning, Ozone
+does not run, and reports are refused as before.
 
 ## Takedowns
 
