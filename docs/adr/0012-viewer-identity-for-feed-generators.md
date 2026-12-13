@@ -1,4 +1,4 @@
-# ADR-0011: Telling a feed generator who is asking
+# ADR-0012: Telling a feed generator who is asking
 
 - **Status:** Proposed
 - **Date:** 2026-12-12

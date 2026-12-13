@@ -129,7 +129,7 @@ the public follow graph, so its `rankingCriteria` is `social`.
 
 It is the first feed that depends on who is asking. The viewer's identity
 reaches the generator the way it reaches Bluesky feed generators
-([ADR-0011](../adr/0011-viewer-identity-for-feed-generators.md)):
+([ADR-0012](../adr/0012-viewer-identity-for-feed-generators.md)):
 
 ```text
 iOS app ──getServiceAuth(aud=<generator DID>, lxm=getFeedSkeleton)──▶ viewer's PDS
