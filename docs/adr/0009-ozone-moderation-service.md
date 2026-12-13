@@ -110,6 +110,19 @@ its own HTTPS hostname. The hostname,
 the UI image, the PLC hostname, and the AppView changes follow as the review
 side is built out.
 
+**Phase 2 (hosting).** The hostname, the image, and the PLC hostname as
+decided above, with these details. Each hostname goes live on the first
+deploy after its DNS record resolves; Ozone switches to
+`https://plc.<host>` with dev mode off once the PLC hostname has its
+certificate, and the PDS trusts Ozone's takedowns (`PDS_MOD_SERVICE_DID`)
+once Ozone's `did:web` resolves. Ozone reaches the AppView and the PDS for
+records and takedown pushes over the Compose network: it calls
+operator-configured services with plain fetch, so only DID resolution
+hairpins through the public address. Ozone's daemon runs as a second
+container for push retries and scheduled actions. nginx refuses Basic auth on
+the public hostname, so the admin password stays usable only from the host.
+The steps are in `infra/README.md` (*Moderation*).
+
 The local Compose stack does not run Ozone at first. A labeler there needs a
 reachable `did:web` hostname, and the iOS client works without one.
 
@@ -133,9 +146,10 @@ reachable `did:web` hostname, and the iOS client works without one.
   certificates, which humans add in Cloudflare.
 - Memory on the shared 8 GB host is the main risk. If Ozone does not fit, it
   moves to its own instance, which needs a CDK change.
-- Ozone reaches our AppView and PDS, and moderators' PDSs reach Ozone, over
-  the public hostname, hairpinning through the host's own public IP, as the
-  relay already does (ADR-0008).
+- Moderators' PDSs reach Ozone, and Ozone and the PDS resolve each other's
+  DIDs, over the public hostnames, hairpinning through the host's own public
+  IP, as the relay already does (ADR-0008). Ozone's calls to the AppView and
+  PDS themselves stay on the Compose network (phase 2).
 - The proxy is nginx, which Bluesky does not officially support for Ozone. It
   needs WebSocket upgrade for `subscribeLabels`, which our other sites already
   configure.
