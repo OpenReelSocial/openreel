@@ -176,6 +176,28 @@ short without being the last. The response names the labelers applied in
 `atproto-content-labelers` (with `;redact` where it applied) and sends
 `Vary: atproto-accept-labelers`. Without the header, nothing is attached.
 
+## Automated classification (layers 1 and 3)
+
+Proposed in [ADR-0013](../adr/0013-automated-classification-pipeline.md);
+operating details are in [classifier.md](classifier.md). `services/classifier`
+(Python) scans each video once the media worker marks its renditions
+`ready`. It samples 8 frames from the smallest rendition and acts through
+Ozone, so every automated decision lands in the same queue and event history
+as human ones:
+
+| Scan | Ozone event | Result |
+| --- | --- | --- |
+| A frame's PDQ hash matches the operator's known-bad list (layer 1) | `modEventTakedown` | Blocked at once; Ozone applies `!takedown` |
+| NSFW score ≥ threshold (layer 3) | `modEventReport` | In the review queue with the candidate label `nsfw`; a moderator confirms it or labels the post `safe` |
+| Otherwise | `modEventLabel` `safe` | Discovery feeds with `FEEDGEN_SAFE_ONLY` admit it |
+
+It fails closed. While the classifier is down, behind, or cannot reach
+Ozone, new posts are playable but get no `safe` label, so safe-only feeds
+leave them out. On restart it resumes from its cursor. A video it cannot
+process is reported for review instead of being passed. The hash list is
+empty unless an operator supplies one. Audio transcripts and graphic
+violence are not classified yet.
+
 ## Testing the client before the backend exists
 
 - **Self-labels, on a real backend:** post a video with a content warning

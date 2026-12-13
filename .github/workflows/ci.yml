@@ -64,3 +64,38 @@ jobs:
       # No AWS credentials: the app synthesizes account-agnostic (ADR-0007).
       - name: CDK synth
         run: make infra-synth
+
+  # The Python classifier (ADR-0013) is not part of `make check`, which is the
+  # TypeScript workspace's gate; it has its own toolchain and target.
+  classifier:
+    name: Classifier (Ruff, pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16.9-alpine
+        env:
+          POSTGRES_PASSWORD: classifier_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:classifier_ci@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.15'
+          enable-cache: true
+          cache-dependency-glob: services/classifier/uv.lock
+
+      # Frame sampling tests decode synthetic HLS with ffmpeg.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      # The real-model test skips here: exporting it downloads PyTorch, which
+      # the Docker build does instead.
+      - name: Lint, format check, test
+        run: make classifier-check

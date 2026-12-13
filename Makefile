@@ -158,6 +158,30 @@ e2e-upload: ## Post one clip and time it through indexing, transcoding, and play
 down: ## Stop every container in the project, keep volumes
 	docker compose down --remove-orphans
 
+# Python classifier (services/classifier, ADR-0013). Separate from 'check'
+# because it needs uv (https://docs.astral.sh/uv/) rather than pnpm; CI runs
+# it as its own job. Tests that need the exported model or TEST_DATABASE_URL
+# skip without them.
+CLASSIFIER_UV := cd services/classifier && uv
+
+.PHONY: classifier-check
+classifier-check: ## Lint, format-check, and test the Python classifier (needs uv)
+	@command -v uv >/dev/null 2>&1 || { echo "MISSING: uv (https://docs.astral.sh/uv/)"; exit 1; }
+	$(CLASSIFIER_UV) sync --frozen
+	$(CLASSIFIER_UV) run ruff check .
+	$(CLASSIFIER_UV) run ruff format --check .
+	$(CLASSIFIER_UV) run pytest
+
+.PHONY: classifier-format
+classifier-format: ## Apply Ruff formatting and fixes to the classifier
+	$(CLASSIFIER_UV) run ruff format .
+	$(CLASSIFIER_UV) run ruff check --fix .
+
+.PHONY: classifier-model
+classifier-model: ## Export the classifier's ONNX model to services/classifier/.models (downloads PyTorch)
+	$(CLASSIFIER_UV) sync --frozen --group export
+	$(CLASSIFIER_UV) run python scripts/export_model.py .models
+
 # AWS CDK app (infra/, ADR-0007). Synth needs no credentials; diff reads the
 # deployed stacks, so it uses the AWS profile in the environment (AWS_PROFILE).
 # Deploying is a human step; see infra/README.md.
