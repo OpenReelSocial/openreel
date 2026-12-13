@@ -347,8 +347,14 @@ describe(ids.SocialOpenreelFeedDefs, () => {
     expect(SocialOpenreelFeedDefs.validateGeneratorView(view).success).toBe(true)
   })
 
+  it("accepts the serving generator's DID", () => {
+    const view = { ...generatorView(), did: 'did:web:openreel.social' }
+    expect(SocialOpenreelFeedDefs.validateGeneratorView(view).success).toBe(true)
+  })
+
   it.each<Mutation>([
     ['missing uri', (r) => delete r['uri']],
+    ['did that is not a DID', (r) => (r['did'] = 'openreel.social')],
     ['uri that is not an AT URI', (r) => (r['uri'] = 'https://openreel.social/feeds/trending')],
     ['missing displayName', (r) => delete r['displayName']],
     ['displayName over maxGraphemes', (r) => (r['displayName'] = 'x'.repeat(25))],

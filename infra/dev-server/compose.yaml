@@ -111,6 +111,8 @@ services:
       # in .env (on AWS, as a Parameter Store value) to turn it off.
       DEBUG_QUERY_TAP: ${DEBUG_QUERY_TAP:-1}
       REDIS_URL: redis://redis:6379
+      # Resolves the signing keys of viewers' service-auth tokens (Following feed).
+      PLC_URL: http://plc:8080
     ports:
       - '127.0.0.1:4103:3002'
     depends_on:

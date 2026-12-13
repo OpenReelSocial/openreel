@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Get a ranked list of video post URIs from a feed generator. Mirrors app.bsky.feed.getFeedSkeleton: generators return references only, and the AppView hydrates them.",
+      "description": "Get a ranked list of video post URIs from a feed generator. Mirrors app.bsky.feed.getFeedSkeleton: generators return references only, and the AppView hydrates them. A request may carry the viewer's service-auth token (Authorization: Bearer, aud the generator's DID, lxm this method), as app.bsky feed generators receive it.",
       "parameters": {
         "type": "params",
         "required": ["feed"],
@@ -32,7 +32,13 @@
           }
         }
       },
-      "errors": [{ "name": "UnknownFeed" }]
+      "errors": [
+        { "name": "UnknownFeed" },
+        {
+          "name": "AuthenticationRequired",
+          "description": "The feed depends on who is asking and the request carried no service-auth token."
+        }
+      ]
     },
     "skeletonFeedPost": {
       "type": "object",

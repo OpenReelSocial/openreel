@@ -8,6 +8,13 @@
       "ranking": { "type": "chronological" }
     },
     {
+      "id": "following",
+      "displayName": "Following",
+      "description": "Videos from accounts you follow, newest first. Uses your public follows (including ones made in Bluesky) and needs you to be signed in.",
+      "rankingCriteria": "social",
+      "ranking": { "type": "following" }
+    },
+    {
       "id": "popular",
       "displayName": "Popular",
       "description": "The most-liked videos first. A like is a record the viewer published from their own account; newer videos win ties.",

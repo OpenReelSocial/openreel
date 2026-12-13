@@ -7,7 +7,7 @@ import {
 } from '@openreel/lexicons'
 
 import { PublicFetchError, type PublicJsonFetch } from './public-http.ts'
-import { SkeletonError, type SkeletonSource } from './skeleton.ts'
+import { SkeletonError, type SkeletonRequest, type SkeletonSource } from './skeleton.ts'
 
 /** The authority of a feed URI (`at://<authority>/…`), lower-cased. */
 export function feedAuthority(feedUri: string): string | undefined {
@@ -78,11 +78,15 @@ export class RoutingSkeletonSource implements SkeletonSource {
 
   async getFeedSkeleton(
     params: SocialOpenreelFeedGetFeedSkeleton.QueryParams,
+    request: SkeletonRequest = {},
   ): Promise<SocialOpenreelFeedGetFeedSkeleton.OutputSchema> {
     const authority = feedAuthority(params.feed)
     if (authority === undefined || (await this.#isLocal(authority))) {
-      return this.#local.getFeedSkeleton(params)
+      return this.#local.getFeedSkeleton(params, request)
     }
+    // The viewer's token is deliberately not sent to other hosts: it names the
+    // viewer, and sending viewer data to third-party generators needs its own
+    // decision (ADR-0010, "Revisit if").
     if (this.#external === undefined) {
       throw new SkeletonError(400, 'UnknownFeed', 'this AppView only serves its own feeds')
     }

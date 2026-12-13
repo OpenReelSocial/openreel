@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@atproto/crypto": "^0.5.9",
     "@openreel/db": "workspace:*",
     "@openreel/lexicons": "workspace:*",
     "@openreel/service-core": "workspace:*",

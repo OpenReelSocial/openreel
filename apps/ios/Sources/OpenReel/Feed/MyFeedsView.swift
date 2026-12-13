@@ -280,7 +280,7 @@ extension FeedRow where Trailing == EmptyView {
 #Preview {
     let store = FeedStore(
         loadFeeds: { MockReelProvider.feeds },
-        loadPage: { _, _ in MockReelProvider.page },
+        loadPage: { _, _, _ in MockReelProvider.page },
         lookUp: { _ in ("feeds.example.com", MockReelProvider.externalFeeds) }
     )
     return MyFeedsView(store: store, onSelect: { _ in })

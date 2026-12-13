@@ -18,7 +18,7 @@ function feedsFile(ranking: unknown) {
 describe('feeds file', () => {
   it('ships a valid default with Latest first', () => {
     const feeds = loadFeeds()
-    expect(feeds.map((f) => f.id)).toEqual(['recent', 'popular', 'trending'])
+    expect(feeds.map((f) => f.id)).toEqual(['recent', 'following', 'popular', 'trending'])
   })
 
   it('accepts a weighted feed by completion and like ratio', () => {
@@ -57,6 +57,11 @@ describe('feeds file', () => {
     })
   })
 
+  it('accepts a following feed', () => {
+    const [feed] = parseFeeds(feedsFile({ type: 'following' }))
+    expect(feed?.ranking).toEqual({ type: 'following' })
+  })
+
   it.each([
     ['an unknown ranking type', { type: 'magic' }, 'ranking.type'],
     [
@@ -92,7 +97,13 @@ describe('feeds file', () => {
 describe('GET describeFeedGenerator', () => {
   it('lists every configured feed with its weights in basis points', async () => {
     const res = await request(
-      createApp({ db, feeds: loadFeeds(), publisher: 'openreel.social' }),
+      createApp({
+        db,
+        feeds: loadFeeds(),
+        publisher: 'openreel.social',
+        serviceDid: 'did:web:openreel.social',
+        keys: { signingKey: () => Promise.reject(new Error('unused')) },
+      }),
     ).get(`/xrpc/${ids.SocialOpenreelFeedDescribeFeedGenerator}`)
 
     expect(res.status).toBe(200)
@@ -103,8 +114,15 @@ describe('GET describeFeedGenerator', () => {
     expect(body.feeds).toEqual([
       expect.objectContaining({
         uri: 'at://openreel.social/social.openreel.feed.generator/recent',
+        did: 'did:web:openreel.social',
         displayName: 'Latest',
         rankingCriteria: 'chronological',
+      }),
+      expect.objectContaining({
+        uri: 'at://openreel.social/social.openreel.feed.generator/following',
+        did: 'did:web:openreel.social',
+        displayName: 'Following',
+        rankingCriteria: 'social',
       }),
       expect.objectContaining({
         uri: 'at://openreel.social/social.openreel.feed.generator/popular',

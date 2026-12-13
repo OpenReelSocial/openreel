@@ -12,7 +12,13 @@ export interface SignalWeight {
   halfLifeHours?: number
 }
 
-export type Ranking = { type: 'chronological' } | { type: 'weighted'; weights: SignalWeight[] }
+/**
+ * How a feed picks and orders posts. `following` is newest first among the
+ * accounts the viewer follows, so it needs to know who is asking (service
+ * auth; see `auth.ts`).
+ */
+export type Ranking =
+  { type: 'chronological' } | { type: 'following' } | { type: 'weighted'; weights: SignalWeight[] }
 
 /** One feed this generator serves, as declared in the feeds file. */
 export interface FeedDefinition {
@@ -104,8 +110,9 @@ function parseRanking(raw: unknown, at: string, problems: string[]): Ranking | u
     return undefined
   }
   if (raw['type'] === 'chronological') return { type: 'chronological' }
+  if (raw['type'] === 'following') return { type: 'following' }
   if (raw['type'] !== 'weighted') {
-    problems.push(`${at}.type: must be "chronological" or "weighted"`)
+    problems.push(`${at}.type: must be "chronological", "following", or "weighted"`)
     return undefined
   }
 

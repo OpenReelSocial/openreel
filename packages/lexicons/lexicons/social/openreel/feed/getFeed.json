@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "query",
-      "description": "Get a hydrated, playable video feed from an AppView. The AppView requests the skeleton from the feed's generator and hydrates each post; posts it cannot hydrate (not indexed yet, media not ready, or deleted) are omitted.",
+      "description": "Get a hydrated, playable video feed from an AppView. The AppView requests the skeleton from the feed's generator and hydrates each post; posts it cannot hydrate (not indexed yet, media not ready, or deleted) are omitted. A signed-in client may send a service-auth token for the feed's generator (Authorization: Bearer; see social.openreel.feed.defs#generatorView.did); the AppView forwards it only to its own generator, never to another host.",
       "parameters": {
         "type": "params",
         "properties": {
@@ -31,7 +31,13 @@
           }
         }
       },
-      "errors": [{ "name": "UnknownFeed" }]
+      "errors": [
+        { "name": "UnknownFeed" },
+        {
+          "name": "AuthenticationRequired",
+          "description": "The feed depends on who is asking (such as one built from the viewer's follows) and the request carried no valid service-auth token."
+        }
+      ]
     }
   }
 }

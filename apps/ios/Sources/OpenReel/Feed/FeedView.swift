@@ -8,6 +8,7 @@ struct FeedView: View {
     let store: FeedStore
     let playback: FeedPlaybackController
     let likes: LikeStore
+    let follows: FollowStore
     /// Builds a reel's comment section; `nil` in previews.
     var comments: CommentsFactory?
 
@@ -86,6 +87,8 @@ struct FeedView: View {
             }
         }
         .task { await store.loadIfNeeded() }
+        // Follow buttons show once the viewer's follows of these authors are known.
+        .task(id: store.reels.map(\.authorDID)) { await follows.lookUp(store.reels.map(\.authorDID)) }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 playback.resume(.background)
@@ -178,6 +181,8 @@ struct FeedView: View {
                             isLiked: likes.isLiked(reel),
                             likeCount: likes.likeCount(reel),
                             onToggleLike: { likes.toggle(reel) },
+                            isFollowing: follows.isFollowing(reel.authorDID),
+                            onToggleFollow: { follows.toggle(reel.authorDID) },
                             onAction: { perform($0, on: reel) },
                             moderation: store.moderation.decision(for: reel),
                             isCovered: store.moderation.isCovered(reel),
@@ -253,9 +258,10 @@ struct FeedView: View {
 
 #Preview {
     FeedView(
-        store: FeedStore(loadFeeds: { MockReelProvider.feeds }, loadPage: { _, _ in MockReelProvider.page }),
+        store: FeedStore(loadFeeds: { MockReelProvider.feeds }, loadPage: { _, _, _ in MockReelProvider.page }),
         playback: FeedPlaybackController(),
-        likes: LikeStore(auth: AuthController())
+        likes: LikeStore(auth: AuthController()),
+        follows: FollowStore(auth: AuthController(), appView: Backend.current.appViewClient())
     )
     .preferredColorScheme(.dark)
 }

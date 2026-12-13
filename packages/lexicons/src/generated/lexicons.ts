@@ -834,6 +834,12 @@ export const schemaDict = {
               "AT-URI of the social.openreel.feed.generator record; the 'feed' parameter of getFeed.",
             format: 'at-uri',
           },
+          did: {
+            type: 'string',
+            description:
+              'DID of the service that serves the feed, as in the generator record (app.bsky.feed.defs#generatorView has the same field). A client that wants the feed to know who is asking uses it as the audience of a service-auth token (com.atproto.server.getServiceAuth, lxm social.openreel.feed.getFeedSkeleton) and sends that token with getFeed.',
+            format: 'did',
+          },
           displayName: {
             type: 'string',
             maxGraphemes: 24,
@@ -1048,7 +1054,7 @@ export const schemaDict = {
       main: {
         type: 'query',
         description:
-          "Get a hydrated, playable video feed from an AppView. The AppView requests the skeleton from the feed's generator and hydrates each post; posts it cannot hydrate (not indexed yet, media not ready, or deleted) are omitted.",
+          "Get a hydrated, playable video feed from an AppView. The AppView requests the skeleton from the feed's generator and hydrates each post; posts it cannot hydrate (not indexed yet, media not ready, or deleted) are omitted. A signed-in client may send a service-auth token for the feed's generator (Authorization: Bearer; see social.openreel.feed.defs#generatorView.did); the AppView forwards it only to its own generator, never to another host.",
         parameters: {
           type: 'params',
           properties: {
@@ -1092,6 +1098,11 @@ export const schemaDict = {
           {
             name: 'UnknownFeed',
           },
+          {
+            name: 'AuthenticationRequired',
+            description:
+              "The feed depends on who is asking (such as one built from the viewer's follows) and the request carried no valid service-auth token.",
+          },
         ],
       },
     },
@@ -1103,7 +1114,7 @@ export const schemaDict = {
       main: {
         type: 'query',
         description:
-          'Get a ranked list of video post URIs from a feed generator. Mirrors app.bsky.feed.getFeedSkeleton: generators return references only, and the AppView hydrates them.',
+          "Get a ranked list of video post URIs from a feed generator. Mirrors app.bsky.feed.getFeedSkeleton: generators return references only, and the AppView hydrates them. A request may carry the viewer's service-auth token (Authorization: Bearer, aud the generator's DID, lxm this method), as app.bsky feed generators receive it.",
         parameters: {
           type: 'params',
           required: ['feed'],
@@ -1147,6 +1158,11 @@ export const schemaDict = {
         errors: [
           {
             name: 'UnknownFeed',
+          },
+          {
+            name: 'AuthenticationRequired',
+            description:
+              'The feed depends on who is asking and the request carried no service-auth token.',
           },
         ],
       },

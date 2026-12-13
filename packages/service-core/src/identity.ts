@@ -1,6 +1,7 @@
 /**
- * What an indexer needs from an account's DID document: where its repository
- * lives and which handle it claims.
+ * What services need from an account's DID document: where its repository
+ * lives, which handle it claims, and the key its repository and service-auth
+ * tokens are signed with.
  */
 export interface AtprotoIdentity {
   did: string
@@ -8,6 +9,11 @@ export interface AtprotoIdentity {
   handle?: string
   /** Base URL of the account's PDS (`#atproto_pds` service endpoint). */
   pds?: string
+  /**
+   * The `#atproto` verification method as a `did:key`: the key that signs the
+   * account's repository commits and the service-auth tokens its PDS issues.
+   */
+  signingKey?: string
 }
 
 const PLC_DID = /^did:plc:[a-z2-7]{24}$/
@@ -32,6 +38,19 @@ export function parseDidDocument(did: string, doc: unknown): AtprotoIdentity {
       (s['id'] === '#atproto_pds' || s['id'] === `${did}#atproto_pds`) &&
       s['type'] === 'AtprotoPersonalDataServer',
   )
+  const methods = Array.isArray(doc['verificationMethod']) ? doc['verificationMethod'] : []
+  const key = methods.find(
+    (m): m is Record<string, unknown> =>
+      isRecord(m) &&
+      (m['id'] === '#atproto' || m['id'] === `${did}#atproto`) &&
+      m['type'] === 'Multikey',
+  )
+  const multibase = key?.['publicKeyMultibase']
+  // A multikey is the method-specific part of a did:key.
+  if (typeof multibase === 'string' && multibase.startsWith('z')) {
+    identity.signingKey = `did:key:${multibase}`
+  }
+
   const endpoint = pds?.['serviceEndpoint']
   if (typeof endpoint === 'string') {
     const url = new URL(endpoint)

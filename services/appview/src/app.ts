@@ -73,11 +73,16 @@ export function createApp(deps: AppViewDeps): Express {
     }
 
     try {
-      const skeleton = await deps.skeleton.getFeedSkeleton({
-        feed: params.feed ?? deps.defaultFeedUri,
-        limit: params.limit ?? 30,
-        ...(params.cursor === undefined ? {} : { cursor: params.cursor }),
-      })
+      const skeleton = await deps.skeleton.getFeedSkeleton(
+        {
+          feed: params.feed ?? deps.defaultFeedUri,
+          limit: params.limit ?? 30,
+          ...(params.cursor === undefined ? {} : { cursor: params.cursor }),
+        },
+        // Not verified here: the AppView is not the token's audience. The
+        // generator verifies it.
+        { authorization: req.headers.authorization },
+      )
       const feed = await hydratePosts(
         deps.db,
         skeleton.feed.map((item) => item.post),

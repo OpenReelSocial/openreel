@@ -4,8 +4,9 @@ import { createServiceApp } from '@openreel/service-core'
 import type { Express, Request, Response } from 'express'
 import type { Kysely } from 'kysely'
 
+import { AuthError, bearerToken, verifyServiceAuth, type SigningKeyResolver } from './auth.ts'
 import type { FeedDefinition } from './config.ts'
-import { buildFeeds, InvalidCursorError, type Feed } from './feeds.ts'
+import { buildFeeds, InvalidCursorError, ViewerRequiredError, type Feed } from './feeds.ts'
 
 export const SERVICE_NAME = 'feedgen'
 export const DEFAULT_PORT = 3002
@@ -21,6 +22,13 @@ export interface FeedgenDeps {
    * AppView's DEFAULT_FEED_URI so its default feed is one listed here.
    */
   publisher: string
+  /**
+   * This generator's service DID: the audience a viewer's service-auth token
+   * must name, advertised to clients as each feed's `did`.
+   */
+  serviceDid: string
+  /** Resolves a token issuer's signing key (from its DID document). */
+  keys: SigningKeyResolver
 }
 
 function xrpcError(res: Response, status: number, error: string, message: string): void {
@@ -42,9 +50,11 @@ function feedFor(feeds: Record<string, Feed>, feedUri: string): Feed | undefined
 export function generatorView(
   def: FeedDefinition,
   publisher: string,
+  serviceDid: string,
 ): SocialOpenreelFeedDefs.GeneratorView {
   return {
     uri: `at://${publisher}/${GENERATOR_COLLECTION}/${def.id}`,
+    did: serviceDid,
     displayName: def.displayName,
     ...(def.description === undefined ? {} : { description: def.description }),
     rankingCriteria: def.rankingCriteria,
@@ -65,7 +75,7 @@ export function createApp(deps: FeedgenDeps): Express {
   const app = createServiceApp(SERVICE_NAME)
   app.use(traceRequests())
   const feeds = buildFeeds(deps.feeds)
-  const views = deps.feeds.map((def) => generatorView(def, deps.publisher))
+  const views = deps.feeds.map((def) => generatorView(def, deps.publisher, deps.serviceDid))
 
   app.get(
     `/xrpc/${ids.SocialOpenreelFeedDescribeFeedGenerator}`,
@@ -101,11 +111,35 @@ export function createApp(deps: FeedgenDeps): Express {
       return
     }
 
+    // Anonymous requests are fine for feeds that do not depend on the viewer;
+    // a token that is present must verify.
+    let viewer: string | undefined
     try {
-      res.status(200).json(await feed.page(deps.db, params.limit ?? 30, params.cursor))
+      const token = bearerToken(req.headers.authorization)
+      if (token !== undefined) {
+        viewer = await verifyServiceAuth(token, {
+          serviceDid: deps.serviceDid,
+          lxm: ids.SocialOpenreelFeedGetFeedSkeleton,
+          keys: deps.keys,
+        })
+      }
+    } catch (error) {
+      if (error instanceof AuthError) {
+        xrpcError(res, 401, error.error, error.message)
+        return
+      }
+      throw error
+    }
+
+    try {
+      res.status(200).json(await feed.page(deps.db, params.limit ?? 30, params.cursor, viewer))
     } catch (error) {
       if (error instanceof InvalidCursorError) {
         xrpcError(res, 400, 'InvalidRequest', error.message)
+        return
+      }
+      if (error instanceof ViewerRequiredError) {
+        xrpcError(res, 401, 'AuthenticationRequired', error.message)
         return
       }
       console.error('[feedgen] getFeedSkeleton failed:', error)

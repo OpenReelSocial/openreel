@@ -25,7 +25,7 @@ environment variable.
 | Path | Contents |
 | --- | --- |
 | `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos and recording them in the app (`Create/`, `Create/Capture/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), and the sign-in / account UI under `Auth/` |
-| `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), comments (`Comments/`), and moving an account to another PDS (`Migration/`, ADR-0011). No UI. See ADR-0004 |
+| `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, service-auth tokens, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), comments (`Comments/`), follows (`Graph/`), and moving an account to another PDS (`Migration/`, ADR-0011). No UI. See ADR-0004 |
 | `OAuth/ios-client-metadata.json` | The OAuth client-metadata document; must be hosted at `https://openreel.social/oauth/ios-client-metadata.json` for release builds. Declares `identity:*` for account migration (ADR-0011) |
 | `Supporting/Info.plist` | URL schemes for the OAuth redirects (release, AWS, Hetzner dev server) and the local-networking ATS exception |
 
@@ -138,8 +138,13 @@ asks you to sign in again.
 After sign-in the app shows `social.openreel.feed.getFeed` from the backend's
 AppView (ADR-0006, `docs/architecture/media.md`): a page-snapped vertical feed
 of HLS videos, paged by cursor as you scroll, with pull-to-refresh and tap to
-pause. The feed is unauthenticated and comes from the AWS backend in Release
-builds and by default in Debug builds.
+pause. It comes from the AWS backend in Release builds and by default in
+Debug builds. The feed is public data; for a feed that depends on the viewer
+(Following), the app sends a service-auth token from the viewer's PDS that
+only the feed generator can use (ADR-0012, `docs/architecture/feeds.md`).
+The follow button on a reel writes or deletes an `app.bsky.graph.follow`
+record in the viewer's repository, and the profile shows follow counts from
+the AppView.
 
 The feed is empty until something is posted. `make seed-videos` posts
 generated clips and waits until they are playable — against AWS with the
@@ -192,6 +197,8 @@ They cover identifier syntax, DID-document parsing, handle/DID resolution,
 PKCE and DPoP proof construction, authorization-server metadata validation,
 the session manager's sign-in, restore, refresh, expiry, outage, and
 sign-out paths, record writes, video upload and `video.post` record building
-with the Lexicon's limits, `getFeed` request building and response decoding, and the
+with the Lexicon's limits, `getFeed` request building and response decoding,
+follow records, profile and relationship reads, service-auth tokens, and the
 account-migration sequence (ordering, scope checks, the copy check, resuming,
-cancelling, and destination token refresh), against a stubbed HTTP transport. Feed UI and playback have no automated tests yet.
+cancelling, and destination token refresh), against a stubbed HTTP transport.
+Feed UI and playback have no automated tests yet.

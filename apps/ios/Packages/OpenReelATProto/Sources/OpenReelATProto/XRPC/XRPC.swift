@@ -18,6 +18,20 @@ public enum XRPC {
         return request
     }
 
+    /// A query whose parameters are given in order, so a name can repeat
+    /// (array parameters are sent as `name=a&name=b`).
+    public static func queryRequest(service: URL, nsid: String, queryItems: [URLQueryItem]) -> URLRequest {
+        var url = endpoint(service: service, nsid: nsid)
+        if !queryItems.isEmpty, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            components.queryItems = (components.queryItems ?? []) + queryItems
+            url = components.url ?? url
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
     public static func procedureRequest<Input: Encodable>(service: URL, nsid: String, input: Input?) throws -> URLRequest {
         var request = URLRequest(url: endpoint(service: service, nsid: nsid))
         request.httpMethod = "POST"
@@ -72,6 +86,16 @@ public struct XRPCClient: Sendable {
     public func query<Output: Decodable>(_ nsid: String, parameters: [String: String] = [:], headers: [String: String] = [:],
                                          as type: Output.Type) async throws -> Output {
         var request = XRPC.queryRequest(service: serviceURL, nsid: nsid, parameters: parameters)
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        let response = try await http.send(request)
+        return try XRPC.decode(response, as: type)
+    }
+
+    public func query<Output: Decodable>(_ nsid: String, queryItems: [URLQueryItem], headers: [String: String] = [:],
+                                         as type: Output.Type) async throws -> Output {
+        var request = XRPC.queryRequest(service: serviceURL, nsid: nsid, queryItems: queryItems)
         for (name, value) in headers {
             request.setValue(value, forHTTPHeaderField: name)
         }

@@ -55,8 +55,10 @@ startup and refuses to start if it is invalid.
 - `rankingCriteria` is the family the generator discloses (see
   `social.openreel.feed.generator`). The app shows it as is, so keep it
   accurate.
-- `ranking` is either `{ "type": "chronological" }` (newest first) or
-  `weighted`. A weighted feed's weights must sum to 1.
+- `ranking` is `{ "type": "chronological" }` (newest first),
+  `{ "type": "following" }` (newest first from accounts the viewer follows;
+  see [Following](#following)), or `weighted`. A weighted feed's weights must
+  sum to 1.
 
 Adding a feed is a config edit and a feedgen restart. It needs no code change
 and no app release.
@@ -105,17 +107,55 @@ likes-to-views aggregate. Nothing serves it yet, and it is not this signal.
 
 ### Shipped feeds
 
-| Feed     | Ranking                                                                  |
-| -------- | ------------------------------------------------------------------------ |
-| Latest   | Chronological, every playable video                                      |
-| Popular  | Weighted, 100% likes                                                     |
-| Trending | Weighted, 40% completion, 30% like ratio, 30% recency (halves every 24 h) |
+| Feed      | Ranking                                                                   |
+| --------- | ------------------------------------------------------------------------- |
+| Latest    | Chronological, every playable video                                       |
+| Following | Chronological, videos by accounts the viewer follows (needs sign-in)      |
+| Popular   | Weighted, 100% likes                                                      |
+| Trending  | Weighted, 40% completion, 30% like ratio, 30% recency (halves every 24 h) |
 
 Trending is the plan's heuristic feed (project plan 5.5.3). It uses only public
 aggregates, so its `rankingCriteria` is `heuristic`.
 
 A feed ranked by views (`{ "signal": "views", "weight": 1 }`) still works; it
 is not shipped.
+
+### Following
+
+Following is the plan's tier-1 social feed: the newest playable videos by
+accounts the viewer follows ([The follow graph](#the-follow-graph)), newest
+first, paged like Latest. The viewer's own videos are not in it. It reads only
+the public follow graph, so its `rankingCriteria` is `social`.
+
+It is the first feed that depends on who is asking. The viewer's identity
+reaches the generator the way it reaches Bluesky feed generators
+([ADR-0012](../adr/0012-viewer-identity-for-feed-generators.md)):
+
+```text
+iOS app ──getServiceAuth(aud=<generator DID>, lxm=getFeedSkeleton)──▶ viewer's PDS
+iOS app ──getFeed(feed) + Authorization: Bearer <jwt>──▶ AppView ──getFeedSkeleton + same header──▶ feedgen
+                                                                         verifies the JWT, reads iss
+```
+
+1. Each feed in `describeFeedGenerator` (and so `getSuggestedFeeds`) carries
+   the generator's service DID as `did` (`FEEDGEN_SERVICE_DID`, by default
+   `did:web:<FEEDGEN_PUBLISHER>`).
+2. A signed-in app asks its PDS for a service-auth token with that DID as the
+   audience, scoped to `social.openreel.feed.getFeedSkeleton`, and sends it
+   with `getFeed`. Tokens are reused for up to 30 minutes.
+3. The AppView does not verify the token (it is not the audience). It passes
+   the `Authorization` header to our feedgen, and never to another host:
+   [Other people's feeds](#other-peoples-feeds) get anonymous requests.
+4. Feedgen checks the token as `@atproto/xrpc-server` does: its audience is
+   feedgen's DID, its method is `getFeedSkeleton`, it has not expired, and it
+   is signed by the `#atproto` key in the issuer's DID document (resolved from
+   `PLC_URL`, cached for 5 minutes, refetched once if the signature fails). The
+   issuer is the viewer.
+
+A request without a token gets `AuthenticationRequired` (HTTP 401) from
+Following, and the app shows "Sign in to see this feed". The other feeds
+ignore the viewer, so they work with or without a token, but a token that is
+present must be valid.
 
 ## Where views come from
 
@@ -238,8 +278,11 @@ use that domain, or `did:web:` plus the domain, as the authority:
 
 ## Not built yet
 
-- Following and Social Discovery feeds. The follow graph is indexed (see
-  [The follow graph](#the-follow-graph)), but no feed reads it yet.
+- Social Discovery (plan tier 1: what the people you follow liked). Following
+  is built; discovery reads the same graph.
+- Serving feedgen's `did:web` document. Nothing in our stack resolves the
+  generator's DID yet, so none is published. If a PDS starts checking that
+  a token's audience resolves, feedgen will need to serve one.
 - Backfilling records written before the AppView subscribed or outside
   Jetstream's replay window (follows above all, since existing ones are the
   point of using Bluesky's record).

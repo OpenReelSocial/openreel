@@ -13,9 +13,20 @@ export class SkeletonError extends Error {
   }
 }
 
+/** Per-request context for a skeleton fetch. */
+export interface SkeletonRequest {
+  /**
+   * The viewer's `Authorization` header (a service-auth token whose audience
+   * is the generator), passed through untouched. Only our own generator
+   * receives it; see `RoutingSkeletonSource`.
+   */
+  authorization?: string | undefined
+}
+
 export interface SkeletonSource {
   getFeedSkeleton(
     params: SocialOpenreelFeedGetFeedSkeleton.QueryParams,
+    request?: SkeletonRequest,
   ): Promise<SocialOpenreelFeedGetFeedSkeleton.OutputSchema>
   /** The generator's feeds, from `social.openreel.feed.describeFeedGenerator`. */
   describeFeeds(): Promise<SocialOpenreelFeedDefs.GeneratorView[]>
@@ -52,6 +63,7 @@ export class HttpSkeletonSource implements SkeletonSource {
 
   async getFeedSkeleton(
     params: SocialOpenreelFeedGetFeedSkeleton.QueryParams,
+    request: SkeletonRequest = {},
   ): Promise<SocialOpenreelFeedGetFeedSkeleton.OutputSchema> {
     const url = new URL(`${this.#baseUrl}/xrpc/social.openreel.feed.getFeedSkeleton`)
     url.searchParams.set('feed', params.feed)
@@ -63,7 +75,12 @@ export class HttpSkeletonSource implements SkeletonSource {
       { kind: 'call', target: 'feedgen', method: 'GET', path: url.pathname + url.search },
       async (note) => {
         const res = await fetch(url, {
-          headers: traceHeaders(),
+          headers: {
+            ...traceHeaders(),
+            ...(request.authorization === undefined
+              ? {}
+              : { authorization: request.authorization }),
+          },
           signal: AbortSignal.timeout(5_000),
         })
         note({ status: res.status })
@@ -76,7 +93,8 @@ export class HttpSkeletonSource implements SkeletonSource {
       // the generator failing, which is the AppView's upstream problem.
       if (res.status >= 400 && res.status < 500 && typeof body['error'] === 'string') {
         const message = typeof body['message'] === 'string' ? body['message'] : body['error']
-        throw new SkeletonError(400, body['error'], message)
+        // A rejected or missing viewer token stays a 401, so the client knows to sign in.
+        throw new SkeletonError(res.status === 401 ? 401 : 400, body['error'], message)
       }
       throw new SkeletonError(502, 'UpstreamFailure', `feed generator returned HTTP ${res.status}`)
     }

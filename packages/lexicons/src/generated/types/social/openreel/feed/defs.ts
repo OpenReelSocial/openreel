@@ -19,6 +19,8 @@ export interface GeneratorView {
   $type?: 'social.openreel.feed.defs#generatorView'
   /** AT-URI of the social.openreel.feed.generator record; the 'feed' parameter of getFeed. */
   uri: string
+  /** DID of the service that serves the feed, as in the generator record (app.bsky.feed.defs#generatorView has the same field). A client that wants the feed to know who is asking uses it as the audience of a service-auth token (com.atproto.server.getServiceAuth, lxm social.openreel.feed.getFeedSkeleton) and sends that token with getFeed. */
+  did?: string
   displayName: string
   description?: string
   /** Self-declared family of ranking method; see social.openreel.feed.generator. */

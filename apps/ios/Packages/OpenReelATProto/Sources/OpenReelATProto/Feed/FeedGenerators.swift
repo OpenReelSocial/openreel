@@ -11,6 +11,10 @@ public struct FeedGeneratorView: Codable, Sendable, Equatable, Identifiable {
     public let rankingCriteria: String
     /// The signals a weighted feed sums; empty for other feeds.
     public let weights: [RankingWeight]
+    /// DID of the service that serves the feed: the audience of the
+    /// service-auth token that tells it who is asking. `nil` from a generator
+    /// that does not say.
+    public let did: String?
 
     public var id: String { uri }
 
@@ -23,16 +27,18 @@ public struct FeedGeneratorView: Codable, Sendable, Equatable, Identifiable {
         return rest[..<slash].lowercased()
     }
 
-    public init(uri: String, displayName: String, description: String? = nil, rankingCriteria: String, weights: [RankingWeight] = []) {
+    public init(uri: String, displayName: String, description: String? = nil, rankingCriteria: String,
+                weights: [RankingWeight] = [], did: String? = nil) {
         self.uri = uri
         self.displayName = displayName
         self.description = description
         self.rankingCriteria = rankingCriteria
         self.weights = weights
+        self.did = did
     }
 
     private enum CodingKeys: String, CodingKey {
-        case uri, displayName, description, rankingCriteria, weights
+        case uri, displayName, description, rankingCriteria, weights, did
     }
 
     public init(from decoder: Decoder) throws {
@@ -44,6 +50,7 @@ public struct FeedGeneratorView: Codable, Sendable, Equatable, Identifiable {
         // Weights are disclosure, not needed to play the feed: a shape this
         // client does not understand hides them rather than the feed.
         weights = (try? container.decodeIfPresent([RankingWeight].self, forKey: .weights)) ?? []
+        did = try? container.decodeIfPresent(String.self, forKey: .did)
     }
 
     /// Same shape as the Lexicon, so a saved feed decodes like a fetched one.
@@ -56,6 +63,7 @@ public struct FeedGeneratorView: Codable, Sendable, Equatable, Identifiable {
         if !weights.isEmpty {
             try container.encode(weights, forKey: .weights)
         }
+        try container.encodeIfPresent(did, forKey: .did)
     }
 }
 

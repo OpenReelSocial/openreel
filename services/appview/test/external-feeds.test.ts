@@ -12,7 +12,7 @@ import {
   publicOnlyLookup,
   type PublicJsonFetch,
 } from '../src/public-http.ts'
-import type { SkeletonSource } from '../src/skeleton.ts'
+import { SkeletonError, type SkeletonSource } from '../src/skeleton.ts'
 
 const OURS = 'at://openreel.social/social.openreel.feed.generator'
 const THEIRS = 'at://feeds.example.com/social.openreel.feed.generator/cats'
@@ -312,5 +312,68 @@ describe('appview GET getFeed with an external feed', () => {
 
     expect(res.status).toBe(502)
     expect(res.body).toMatchObject({ error: 'UpstreamFailure' })
+  })
+})
+
+describe("forwarding the viewer's service-auth token", () => {
+  const authorization = 'Bearer header.payload.signature'
+
+  function app(skeleton: SkeletonSource) {
+    return createApp({
+      db: createDb('postgres://nobody:nothing@203.0.113.1:1/none'),
+      skeleton,
+      defaultFeedUri: `${OURS}/recent`,
+      mediaPublicUrl: 'https://media.test',
+    })
+  }
+
+  it('passes it to our own generator only', async () => {
+    const local = localSource()
+    const external = externalReturning(200, { feed: [] })
+    const source = new RoutingSkeletonSource(local.source, {
+      localAuthorities: ['openreel.social'],
+      external,
+    })
+
+    await source.getFeedSkeleton({ feed: `${OURS}/following` }, { authorization })
+    await source.getFeedSkeleton({ feed: THEIRS }, { authorization })
+
+    expect(local.getFeedSkeleton).toHaveBeenCalledWith(
+      { feed: `${OURS}/following` },
+      { authorization },
+    )
+    // The external fetch takes only a URL, so the token cannot reach it.
+    expect(external).toHaveBeenCalledOnce()
+    expect(external.mock.calls[0]).toHaveLength(1)
+  })
+
+  it("sends getFeed's Authorization header with the skeleton request", async () => {
+    // An empty skeleton needs no hydration, so no database.
+    const getFeedSkeleton = vi.fn(() => Promise.resolve({ feed: [] }))
+    const res = await request(app({ getFeedSkeleton, describeFeeds: () => Promise.resolve([]) }))
+      .get(`/xrpc/${ids.SocialOpenreelFeedGetFeed}`)
+      .query({ feed: `${OURS}/following` })
+      .set('Authorization', authorization)
+
+    expect(res.status).toBe(200)
+    expect(getFeedSkeleton).toHaveBeenCalledWith(
+      { feed: `${OURS}/following`, limit: 30 },
+      { authorization },
+    )
+  })
+
+  it('relays a 401 from the generator as a 401', async () => {
+    const res = await request(
+      app({
+        getFeedSkeleton: () =>
+          Promise.reject(new SkeletonError(401, 'AuthenticationRequired', 'sign in')),
+        describeFeeds: () => Promise.resolve([]),
+      }),
+    )
+      .get(`/xrpc/${ids.SocialOpenreelFeedGetFeed}`)
+      .query({ feed: `${OURS}/following` })
+
+    expect(res.status).toBe(401)
+    expect(res.body).toMatchObject({ error: 'AuthenticationRequired' })
   })
 })
