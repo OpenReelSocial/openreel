@@ -25,8 +25,8 @@ environment variable.
 | Path | Contents |
 | --- | --- |
 | `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos and recording them in the app (`Create/`, `Create/Capture/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), and the sign-in / account UI under `Auth/` |
-| `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), and comments (`Comments/`). No UI. See ADR-0004 |
-| `OAuth/ios-client-metadata.json` | The OAuth client-metadata document; must be hosted at `https://openreel.social/oauth/ios-client-metadata.json` for release builds |
+| `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), comments (`Comments/`), and moving an account to another PDS (`Migration/`, ADR-0011). No UI. See ADR-0004 |
+| `OAuth/ios-client-metadata.json` | The OAuth client-metadata document; must be hosted at `https://openreel.social/oauth/ios-client-metadata.json` for release builds. Declares `identity:*` for account migration (ADR-0011) |
 | `Supporting/Info.plist` | URL schemes for the OAuth redirects (release, AWS, Hetzner dev server) and the local-networking ATS exception |
 
 ## Signing in
@@ -97,6 +97,42 @@ Release builds use `client_id`
 `invalid_client_metadata` until `OAuth/ios-client-metadata.json` is served at
 that URL. Keep the hosted copy identical to the committed file.
 
+## Moving your account to another server
+
+Account → **Move to Another Server** moves the signed-in account to another
+PDS and keeps its DID, so posts, follows, likes, and links keep working
+(`docs/architecture/account-migration.md`, ADR-0011). In order:
+
+1. **Allow Identity Changes.** The app runs OAuth again for the same account,
+   asking for `identity:*` on top of the usual scope; approve it on your
+   server's page. Ordinary sign-in never asks for it.
+2. **New server, then handle, email, a new password, and an invite code** if
+   that server needs one. The password is for the account on the new server
+   and goes only there. The app creates that account deactivated, copies the
+   repository and every video and image, and checks the copy.
+3. **Email Me a Code**, then enter it and **Switch**. The copy is checked
+   again, the DID document is pointed at the new server, and the account
+   there is activated.
+4. **Sign In** to the new server with the new password.
+
+Until step 3 nothing changes on the current server and **Stop Moving** is
+available. Each step is saved, so leaving the app or losing the connection
+resumes at the step that failed. The old account is not deactivated (OAuth
+cannot); do that from its own server.
+
+On the AWS backend the account can move between `dev.openreel.social` and
+the second PDS from ADR-0008 (`pds2.dev.openreel.social`), the only PDSs the
+relay reads. Neither sends email, so ask an operator for the code:
+`AWS_PROFILE=openreel-dev make aws-plc-token DID=did:plc:...` (add
+`SERVICE=pds2` when moving away from the second PDS). The step-up in step 1
+needs the AWS nginx client metadata with `identity:*`, which deploys with
+`main`; release builds need the copy hosted on `openreel.social` updated.
+The local stack has only one PDS, so it cannot exercise a move.
+
+When the app launches with a session whose DID now names another PDS (the
+account was moved from another device or by an operator), it signs out and
+asks you to sign in again.
+
 ## Watching the feed
 
 After sign-in the app shows `social.openreel.feed.getFeed` from the backend's
@@ -156,5 +192,6 @@ They cover identifier syntax, DID-document parsing, handle/DID resolution,
 PKCE and DPoP proof construction, authorization-server metadata validation,
 the session manager's sign-in, restore, refresh, expiry, outage, and
 sign-out paths, record writes, video upload and `video.post` record building
-with the Lexicon's limits, and `getFeed` request building and response decoding, against
-a stubbed HTTP transport. Feed UI and playback have no automated tests yet.
+with the Lexicon's limits, `getFeed` request building and response decoding, and the
+account-migration sequence (ordering, scope checks, the copy check, resuming,
+cancelling, and destination token refresh), against a stubbed HTTP transport. Feed UI and playback have no automated tests yet.

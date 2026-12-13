@@ -40,6 +40,11 @@ struct AccountView: View {
                     if let expiresAt = session.expiresAt {
                         LabeledContent("Token renews", value: expiresAt, format: .relative(presentation: .named))
                     }
+                    NavigationLink {
+                        AccountMigrationView(auth: auth, session: session)
+                    } label: {
+                        Label("Move to Another Server", systemImage: "arrow.right.arrow.left")
+                    }
                 }
 
                 Section {
