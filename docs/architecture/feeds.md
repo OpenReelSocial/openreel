@@ -167,6 +167,40 @@ adds the viewer's own change to the count it shows.
 A like is an explicit, public action, so unlike watch events it needs no
 opt-in. It is visible to anyone, as likes are on Bluesky.
 
+## The follow graph
+
+Follows are Bluesky's `app.bsky.graph.follow` records, not an OpenReel record
+(see "Follows are `app.bsky.graph.follow`" in `packages/lexicons/AGENTS.md`). A
+follow names a person, so it means the same thing in any AT Protocol app, and
+follows an account already wrote from Bluesky count here as soon as the AppView
+sees them.
+
+1. The AppView subscribes to `app.bsky.graph.follow` on Jetstream beside the
+   `social.openreel.*` collections and stores each record in `follow`
+   (`actor_did` follows `subject_did`). The subject is any DID; it need not
+   have posted a video, or be known to the AppView at all.
+2. Counts are computed when read, over distinct accounts, so a second follow
+   record of the same account does not count twice.
+3. `social.openreel.actor.getProfile` returns an account's `followersCount` and
+   `followsCount` (the shape of `app.bsky.actor.getProfile`'s counts).
+   `social.openreel.graph.getRelationships` says whether an actor follows,
+   and is followed by, each of up to 30 other accounts, with the follow
+   records' URIs (the shape of `app.bsky.graph.getRelationships`). Follows are
+   public, so neither needs authentication: a client passes its own DID as
+   the actor to learn whom the viewer follows, and the URI is what it deletes
+   to unfollow.
+
+Which follows arrive depends on what the relay crawls: today that is
+OpenReel's own PDSs (ADR-0008), so follows written by accounts on other PDSs,
+including Bluesky's, are not indexed. Nor are follows older than Jetstream's
+replay window: an account that moves to our PDS brings its follows in its
+repository, but nothing backfills them yet.
+
+Takedowns apply as for likes: taking down an account deletes the follows it
+wrote and stops new ones being indexed, and its profile answers `NotFound`.
+Follows of it are other accounts' records and stay. Taking down one follow
+record removes just that follow.
+
 ## Other people's feeds
 
 Anyone can run a feed generator for OpenReel on their own domain
@@ -204,7 +238,11 @@ use that domain, or `did:web:` plus the domain, as the authority:
 
 ## Not built yet
 
-- Following and Social Discovery feeds: the follow graph is not indexed.
+- Following and Social Discovery feeds. The follow graph is indexed (see
+  [The follow graph](#the-follow-graph)), but no feed reads it yet.
+- Backfilling records written before the AppView subscribed or outside
+  Jetstream's replay window (follows above all, since existing ones are the
+  point of using Bluesky's record).
 - Publishing `social.openreel.feed.generator` records. Until they exist, feedgen
   describes its own feeds and does not verify a feed URI's authority.
 - Personalized or opt-in feeds (plan tier 2, "For You"). Tier 2 changes what

@@ -1,0 +1,29 @@
+{
+  "lexicon": 1,
+  "id": "social.openreel.actor.defs",
+  "defs": {
+    "profileViewDetailed": {
+      "type": "object",
+      "description": "An account as an AppView sees it, with follow counts. Mirrors the counts of app.bsky.actor.defs#profileViewDetailed; follows are app.bsky.graph.follow records, so follows written from any AT Protocol app count.",
+      "required": ["did"],
+      "properties": {
+        "did": { "type": "string", "format": "did" },
+        "handle": {
+          "type": "string",
+          "description": "Handle claimed in the account's DID document, if the AppView has resolved one.",
+          "format": "handle"
+        },
+        "followersCount": {
+          "type": "integer",
+          "description": "Number of accounts the AppView has seen follow this account.",
+          "minimum": 0
+        },
+        "followsCount": {
+          "type": "integer",
+          "description": "Number of accounts the AppView has seen this account follow.",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

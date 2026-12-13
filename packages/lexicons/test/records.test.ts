@@ -462,3 +462,96 @@ describe(ids.SocialOpenreelFeedGetSuggestedFeeds, () => {
     ).toThrow()
   })
 })
+
+describe(ids.SocialOpenreelActorGetProfile, () => {
+  const output = (value: Record<string, unknown>) => {
+    try {
+      lexicons.assertValidXrpcOutput(ids.SocialOpenreelActorGetProfile, value)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  it('takes a DID or a handle as the actor', () => {
+    const params = (value: Record<string, unknown>) => () =>
+      lexicons.assertValidXrpcParams(ids.SocialOpenreelActorGetProfile, value)
+    expect(params({ actor: sampleDid })).not.toThrow()
+    expect(params({ actor: 'alice.openreel.social' })).not.toThrow()
+    expect(params({})).toThrow()
+    expect(params({ actor: 'not a handle' })).toThrow()
+  })
+
+  it('returns a profile with follow counts', () => {
+    expect(output({ did: sampleDid })).toBe(true)
+    expect(
+      output({
+        did: sampleDid,
+        handle: 'alice.openreel.social',
+        followersCount: 3,
+        followsCount: 0,
+      }),
+    ).toBe(true)
+  })
+
+  it('rejects a missing DID and negative or fractional counts', () => {
+    expect(output({ followersCount: 1 })).toBe(false)
+    expect(output({ did: sampleDid, followersCount: -1 })).toBe(false)
+    expect(output({ did: sampleDid, followsCount: 1.5 })).toBe(false)
+  })
+})
+
+describe(ids.SocialOpenreelGraphGetRelationships, () => {
+  const params = (value: Record<string, unknown>) => {
+    try {
+      lexicons.assertValidXrpcParams(ids.SocialOpenreelGraphGetRelationships, value)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const output = (value: Record<string, unknown>) => {
+    try {
+      lexicons.assertValidXrpcOutput(ids.SocialOpenreelGraphGetRelationships, value)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const followUri = `at://${sampleDid}/app.bsky.graph.follow/3kfollow`
+  const relationship = 'social.openreel.graph.defs#relationship'
+
+  it('takes an actor and up to 30 others', () => {
+    expect(params({ actor: sampleDid })).toBe(true)
+    expect(params({ actor: sampleDid, others: [sampleDid, 'bob.openreel.social'] })).toBe(true)
+    expect(params({ others: [sampleDid] })).toBe(false)
+    expect(params({ actor: sampleDid, others: Array<string>(31).fill(sampleDid) })).toBe(false)
+    expect(params({ actor: sampleDid, others: ['not a handle'] })).toBe(false)
+  })
+
+  it('returns relationships and not-found actors', () => {
+    expect(output({ relationships: [] })).toBe(true)
+    expect(
+      output({
+        actor: sampleDid,
+        relationships: [
+          { $type: relationship, did: sampleDid, following: followUri, followedBy: followUri },
+          { $type: relationship, did: sampleDid },
+          {
+            $type: 'social.openreel.graph.defs#notFoundActor',
+            actor: 'nobody.openreel.social',
+            notFound: true,
+          },
+        ],
+      }),
+    ).toBe(true)
+  })
+
+  it('rejects a relationship without a DID or with a non-URI follow', () => {
+    expect(output({})).toBe(false)
+    expect(output({ relationships: [{ $type: relationship }] })).toBe(false)
+    expect(
+      output({ relationships: [{ $type: relationship, did: sampleDid, following: 'nope' }] }),
+    ).toBe(false)
+  })
+})
