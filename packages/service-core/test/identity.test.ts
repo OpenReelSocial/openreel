@@ -41,6 +41,16 @@ describe('parseDidDocument', () => {
     expect(parseDidDocument(DID, other).signingKey).toBeUndefined()
   })
 
+  it('extracts a labeler’s #atproto_label key separately from #atproto', () => {
+    const labeler = {
+      id: DID,
+      verificationMethod: [
+        { id: `${DID}#atproto_label`, type: 'Multikey', controller: DID, publicKeyMultibase: KEY },
+      ],
+    }
+    expect(parseDidDocument(DID, labeler)).toEqual({ did: DID, labelKey: `did:key:${KEY}` })
+  })
+
   it('rejects a document for another DID', () => {
     expect(() => parseDidDocument('did:plc:someoneelse0000000000000', doc)).toThrow()
   })

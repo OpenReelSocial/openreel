@@ -4,7 +4,11 @@
 
 export {
   AtpBaseClient,
+  ComAtprotoAdminDefs,
+  ComAtprotoAdminGetAccountInfos,
+  ComAtprotoAdminUpdateSubjectStatus,
   ComAtprotoLabelDefs,
+  ComAtprotoRepoGetRecord,
   ComAtprotoRepoStrongRef,
   SocialOpenreelActorDefs,
   SocialOpenreelActorGetProfile,

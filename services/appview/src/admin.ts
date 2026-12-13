@@ -1,6 +1,9 @@
 import { timingSafeEqual } from 'node:crypto'
 
+import { AuthError } from '@openreel/service-core'
 import type { Express, Request, Response } from 'express'
+
+import type { ModServiceAuth } from './mod-service.ts'
 
 export const UPDATE_SUBJECT_STATUS = 'com.atproto.admin.updateSubjectStatus'
 
@@ -36,35 +39,75 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /**
  * The subject of an updateSubjectStatus call: a DID for
  * `com.atproto.admin.defs#repoRef`, an AT-URI for `com.atproto.repo.strongRef`.
- * Blob subjects are not supported; take down the record that uses the blob.
+ * Blob subjects (`com.atproto.admin.defs#repoBlobRef`, `{ did, cid }`) are not
+ * supported, and must never be read as their account: take down the record
+ * that uses the blob, which removes its renditions.
  */
 function readSubject(subject: unknown): string | undefined {
   if (!isRecord(subject)) return undefined
-  if (typeof subject['did'] === 'string' && /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/.test(subject['did'])) {
-    return subject['did']
+  if (subject['$type'] === 'com.atproto.admin.defs#repoBlobRef') return undefined
+  if ('uri' in subject) {
+    const uri = subject['uri']
+    return typeof uri === 'string' &&
+      /^at:\/\/did:[a-z]+:[a-zA-Z0-9._:%-]+\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9._:~-]+$/.test(uri)
+      ? uri
+      : undefined
   }
-  if (
-    typeof subject['uri'] === 'string' &&
-    /^at:\/\/did:[a-z]+:[a-zA-Z0-9._:%-]+\/[a-zA-Z0-9.-]+\/[a-zA-Z0-9._:~-]+$/.test(subject['uri'])
-  ) {
-    return subject['uri']
-  }
-  return undefined
+  // A repoRef has only a did; a did with a cid is a blob.
+  if ('cid' in subject) return undefined
+  const did = subject['did']
+  return typeof did === 'string' && /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/.test(did) ? did : undefined
 }
 
 /**
- * Mounts `com.atproto.admin.updateSubjectStatus` (#120): the operator's
- * takedown tool calls it here as well as on the PDS, because a record
- * takedown on the PDS emits nothing on the firehose. Takedowns apply at once.
- * Without an admin password the method is not offered.
+ * Mounts `com.atproto.admin.updateSubjectStatus` (#120). Two callers use it,
+ * each with its own credential:
+ *
+ * - the operator's takedown tool (`make takedown`), with HTTP Basic auth as
+ *   `admin:<ADMIN_PASSWORD>`. It calls the PDS too, because a record takedown
+ *   on the PDS emits nothing on the firehose.
+ * - the moderation service (Ozone, ADR-0009), with service auth from a listed
+ *   issuer (see `ModServiceAuth`), when a moderator takes a subject down or
+ *   reverses a takedown.
+ *
+ * A Bearer token is only ever checked as service auth, and anything else only
+ * as Basic auth; neither falls back to the other. Takedowns apply at once.
+ * With neither credential configured the method is not offered.
  */
-export function mountAdmin(app: Express, takedowns: Takedowns, password: string | undefined): void {
+export function mountAdmin(
+  app: Express,
+  takedowns: Takedowns,
+  auth: { password?: string | undefined; modService?: ModServiceAuth | undefined },
+): void {
+  const password = auth.password === '' ? undefined : auth.password
+  const modService = auth.modService
   app.post(`/xrpc/${UPDATE_SUBJECT_STATUS}`, async (req: Request, res: Response) => {
-    if (password === undefined || password === '') {
+    if (password === undefined && modService === undefined) {
       res.status(501).json({ error: 'MethodNotImplemented', message: 'admin is not configured' })
       return
     }
-    if (!isAdmin(req, password)) {
+
+    let caller: string
+    const header = req.get('authorization') ?? ''
+    if (/^Bearer\s/i.test(header)) {
+      if (modService === undefined) {
+        res.status(401).json({ error: 'AuthRequired', message: 'service auth is not accepted' })
+        return
+      }
+      try {
+        caller = await modService.verify(header, UPDATE_SUBJECT_STATUS)
+      } catch (error) {
+        if (error instanceof AuthError) {
+          res.status(401).json({ error: error.error, message: error.message })
+          return
+        }
+        console.error('[appview] service auth failed:', error)
+        res.status(500).json({ error: 'InternalServerError', message: 'failed to verify auth' })
+        return
+      }
+    } else if (password !== undefined && isAdmin(req, password)) {
+      caller = 'admin'
+    } else {
       res.status(401).json({ error: 'AuthRequired', message: 'admin credentials required' })
       return
     }
@@ -79,7 +122,8 @@ export function mountAdmin(app: Express, takedowns: Takedowns, password: string 
     ) {
       res.status(400).json({
         error: 'InvalidRequest',
-        message: 'expected { subject: { did } | { uri, cid }, takedown: { applied, ref? } }',
+        message:
+          'expected { subject: { did } | { uri, cid }, takedown: { applied, ref? } }; blob subjects are not supported',
       })
       return
     }
@@ -92,7 +136,7 @@ export function mountAdmin(app: Express, takedowns: Takedowns, password: string 
         await takedowns.liftTakedown(subject)
       }
       console.log(
-        `[appview] takedown ${takedown['applied'] ? 'applied to' : 'lifted from'} ${subject}`,
+        `[appview] takedown ${takedown['applied'] ? 'applied to' : 'lifted from'} ${subject} by ${caller}`,
       )
       res.status(200).json({ subject: (body as Record<string, unknown>)['subject'], takedown })
     } catch (error) {

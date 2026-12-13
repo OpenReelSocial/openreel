@@ -52,8 +52,10 @@ the generated client does not compile under it. Consumers keep the strict base.
 `lexicons/com/atproto/` contains copies of upstream `bluesky-social/atproto`
 Lexicons that OpenReel documents `ref` (`com.atproto.repo.strongRef`,
 `com.atproto.label.defs`) plus the `com.atproto.repo.*` record methods the
-generated client needs. They exist only so codegen and runtime validation can
-resolve references. They are copied verbatim from upstream commit
+generated client needs, and the `com.atproto.admin.*` methods the AppView
+serves to the moderation service (`getAccountInfos`, `updateSubjectStatus`,
+with the `admin.defs` and `server.defs` they reference; ADR-0009). They exist
+only so codegen and runtime validation can resolve references. They are copied verbatim from upstream commit
 `d442d037d33d68061df6b44d4269b5ee7309c66f` and are ignored by Prettier so they
 stay byte-identical.
 

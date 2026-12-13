@@ -1,3 +1,5 @@
+import { didWebHost } from '@openreel/service-core'
+
 /** AppView settings, read once at startup. */
 export interface AppViewConfig {
   databaseUrl: string
@@ -16,8 +18,43 @@ export interface AppViewConfig {
   externalFeeds: boolean
   /** Public base URL the media pipeline's output is served from. */
   mediaPublicUrl: string
-  /** Basic-auth password for `com.atproto.admin.*`; unset disables them. */
+  /** Basic-auth password for `com.atproto.admin.updateSubjectStatus`. */
   adminPassword: string | undefined
+  /**
+   * This AppView's service DID: the `aud` a service-auth token addressed to it
+   * must carry. Must match the moderation service's `OZONE_APPVIEW_DID`.
+   */
+  appviewDid: string | undefined
+  /**
+   * Moderation services (Ozone) whose service auth is accepted on
+   * `com.atproto.admin.*` and `com.atproto.repo.getRecord` (ADR-0009). Empty
+   * turns those methods off (the admin method keeps Basic auth).
+   */
+  modServiceDids: string[]
+}
+
+const PLC_DID = /^did:plc:[a-z2-7]{24}$/
+
+/** `MOD_SERVICE_DIDS`: comma-separated `did:plc` or `did:web:<hostname>` DIDs. */
+function readModServiceDids(env: NodeJS.ProcessEnv): string[] {
+  const dids = (env['MOD_SERVICE_DIDS'] ?? '')
+    .split(',')
+    .map((did) => did.trim())
+    .filter((did) => did !== '')
+  for (const did of dids) {
+    if (!PLC_DID.test(did) && didWebHost(did) === undefined) {
+      throw new Error(`MOD_SERVICE_DIDS: expected did:plc or did:web:<hostname>, got ${did}`)
+    }
+  }
+  return dids
+}
+
+function readAppviewDid(env: NodeJS.ProcessEnv): string | undefined {
+  const did = env['APPVIEW_DID']?.trim() || undefined
+  if (did !== undefined && !/^did:[a-z]+:[a-zA-Z0-9._:%-]*[a-zA-Z0-9._-]$/.test(did)) {
+    throw new Error(`APPVIEW_DID is not a DID: ${did}`)
+  }
+  return did
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -37,5 +74,16 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppViewConfig 
     externalFeeds: env['EXTERNAL_FEEDS']?.trim().toLowerCase() !== 'off',
     mediaPublicUrl: (env['MEDIA_PUBLIC_URL'] ?? 'http://localhost:3006').replace(/\/+$/, ''),
     adminPassword: env['ADMIN_PASSWORD']?.trim() || undefined,
+    ...serviceAuth(env),
   }
+}
+
+function serviceAuth(env: NodeJS.ProcessEnv): Pick<AppViewConfig, 'appviewDid' | 'modServiceDids'> {
+  const appviewDid = readAppviewDid(env)
+  const modServiceDids = readModServiceDids(env)
+  // Fail at startup rather than run with moderation silently refused.
+  if (modServiceDids.length > 0 && appviewDid === undefined) {
+    throw new Error('MOD_SERVICE_DIDS is set but APPVIEW_DID is not')
+  }
+  return { appviewDid, modServiceDids }
 }

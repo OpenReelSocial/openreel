@@ -1,8 +1,7 @@
 import { createDb, queryTapOptions } from '@openreel/db'
-import { PlcResolver, serve } from '@openreel/service-core'
+import { CachedSigningKeys, PlcResolver, serve } from '@openreel/service-core'
 
 import { createApp, DEFAULT_PORT, SERVICE_NAME } from './app.ts'
-import { CachedSigningKeys } from './auth.ts'
 import { DEFAULT_FEEDS_FILE, loadFeeds } from './config.ts'
 
 const databaseUrl = process.env['DATABASE_URL']

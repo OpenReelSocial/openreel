@@ -73,6 +73,8 @@ needs.
    forwards reports to Ozone, and `make aws-reports` lists them. Until the
    `OZONE_SIGNING_KEY_HEX` parameter exists, and locally, Report still shows
    "Reporting isn't set up on this server yet."
+   - ~~**Ozone talks to the AppView.**~~ Done (ADR-0009, AppView changes 1
+     and 2); see [Ozone and the AppView](#ozone-and-the-appview) below.
 3. **Baseline labeler** (`services/labeler/`, per #120's follow-up). Needs a DID
    whose document has an `#atproto_labeler` service and an `#atproto_label`
    signing key, and must serve `com.atproto.label.subscribeLabels` /
@@ -89,6 +91,41 @@ needs.
    `apps/ios/Sources/OpenReel/Backend.swift` for the deployments that have a
    labeler. That one line enables the header, report routing, and the labeler's
    name in the UI.
+
+## Ozone and the AppView
+
+Ozone reads the accounts and records it shows moderators from the AppView,
+and pushes moderators' takedowns to it, as Bluesky's AppView serves them
+(ADR-0009). The AppView offers three `com.atproto.*` methods to it:
+
+| Method | Answers |
+| --- | --- |
+| `com.atproto.admin.getAccountInfos` | `accountView`s (`did`, `handle`, `indexedAt`) for the DIDs the index knows. Unknown DIDs are left out; a handle that is missing or malformed is `handle.invalid`. |
+| `com.atproto.repo.getRecord` | An indexed post or comment as indexed (`uri`, `cid`, `value`). Anything else, including other collections, another `cid`, and taken-down records, is `RecordNotFound` (400), so Ozone fetches it from the author's PDS. |
+| `com.atproto.admin.updateSubjectStatus` | Applies or lifts a takedown exactly as `make takedown` does (see `infra/README.md`). Blob subjects (`repoBlobRef`) are refused with 400; taking down the record removes its renditions. |
+
+**Authentication** is AT Protocol service auth, verified by
+`verifyServiceAuth` in `packages/service-core` (shared with feedgen, which
+verifies viewers with it; ADR-0012):
+
+- The issuer must be listed in `MOD_SERVICE_DIDS`. Ozone signs as
+  `<its DID>#atproto_labeler` with its `#atproto_label` key; a bare DID is
+  checked against `#atproto`. Unlisted issuers are refused before any DID
+  document is fetched.
+- `aud` must be `APPVIEW_DID` (Ozone's `OZONE_APPVIEW_DID`), `lxm` the method
+  called, and the token unexpired (no leeway, as upstream). Unlike Bluesky's
+  AppView, a labeler token without `lxm` is refused.
+- `did:web` issuers are resolved only if listed, only from
+  `https://<host>/.well-known/did.json`, without redirects, with a timeout and
+  a 64 KB limit. Ports, paths, IP literals, and single-label hosts are refused.
+  Keys are cached for five minutes; a failed signature refetches the document
+  at most every 30 seconds.
+- On `updateSubjectStatus`, a Bearer token is only checked as service auth and
+  anything else only as the Basic admin password, which keeps working. The
+  read methods do not accept the admin password. With `MOD_SERVICE_DIDS`
+  empty, the read methods answer 501.
+
+The AppView logs each takedown with its caller (`admin` or the issuer).
 
 ## Testing the client before the backend exists
 

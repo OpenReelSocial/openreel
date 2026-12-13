@@ -101,6 +101,9 @@ importers:
 
   packages/service-core:
     dependencies:
+      '@atproto/crypto':
+        specifier: ^0.5.9
+        version: 0.5.9
       express:
         specifier: ^5.1.0
         version: 5.2.1
@@ -176,6 +179,9 @@ importers:
         specifier: 8.18.3
         version: 8.18.3
     devDependencies:
+      '@atproto/crypto':
+        specifier: ^0.5.9
+        version: 0.5.9
       '@types/express':
         specifier: ^5.0.3
         version: 5.0.6
@@ -228,9 +234,6 @@ importers:
 
   services/feedgen:
     dependencies:
-      '@atproto/crypto':
-        specifier: ^0.5.9
-        version: 0.5.9
       '@openreel/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -247,6 +250,9 @@ importers:
         specifier: ^0.29.6
         version: 0.29.6
     devDependencies:
+      '@atproto/crypto':
+        specifier: ^0.5.9
+        version: 0.5.9
       '@types/express':
         specifier: ^5.0.3
         version: 5.0.6
