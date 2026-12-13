@@ -6,9 +6,9 @@ labeler every client uses, any number of optional labelers on top, and an
 automated classifier that proposes labels for human review. Moderation acts on
 reach, not storage: a hidden post still exists on its author's PDS.
 
-The iOS client side is built. The backend pieces below are not yet; until they
-exist the client simply sees no labels from labelers and reports fail with a
-clear message.
+The iOS client side is built. On AWS, Ozone receives reports and is hosted as
+the baseline labeler (below); the AppView does not attach labels yet, so the
+client sees none from labelers. Locally, reports fail with a clear message.
 
 ## Client behaviour (iOS, done)
 
@@ -73,11 +73,31 @@ needs.
    forwards reports to Ozone, and `make aws-reports` lists them. Until the
    `OZONE_SIGNING_KEY_HEX` parameter exists, and locally, Report still shows
    "Reporting isn't set up on this server yet."
-3. **Baseline labeler** (`services/labeler/`, per #120's follow-up). Needs a DID
-   whose document has an `#atproto_labeler` service and an `#atproto_label`
-   signing key, and must serve `com.atproto.label.subscribeLabels` /
-   `queryLabels`. Ozone provides all of this; it also gives a human review queue
-   for the classifier (layer 3).
+3. **Baseline labeler.** Hosted on AWS (ADR-0009, phase 2): upstream Ozone at
+   `https://mod.dev.openreel.social`, identity
+   `did:web:mod.dev.openreel.social`. Ozone serves that DID's document (an
+   `#atproto_labeler` service and an `#atproto_label` key), signs labels with
+   the `OZONE_SIGNING_KEY_HEX` parameter, and serves
+   `com.atproto.label.subscribeLabels` / `queryLabels` and the moderators'
+   review UI. Moderators are accounts on our first PDS listed in the
+   `OZONE_ADMIN_DIDS` / `OZONE_MODERATOR_DIDS` / `OZONE_TRIAGE_DIDS`
+   parameters. The UI resolves DIDs in the private PLC at
+   `https://plc.dev.openreel.social` (read-only). Turning it on needs DNS
+   records and parameters; the steps are in `infra/README.md` (*Moderation*).
+
+   What it relies on from the rest of the backend:
+
+   | Ozone calls | On | Auth | Status |
+   | --- | --- | --- | --- |
+   | `com.atproto.admin.getAccountInfos`, `com.atproto.repo.getRecord` (subject details in the UI) | AppView, `http://appview:3001` | Ozone service auth, `aud` = `OZONE_APPVIEW_DID` (default `did:web:dev.openreel.social`) | AppView change 1; until then subjects show empty |
+   | `com.atproto.admin.updateSubjectStatus` (takedown push) | AppView | Same | AppView change 2; until then use `make takedown` |
+   | `com.atproto.admin.updateSubjectStatus` | First PDS, `http://pds:3000` | Service auth, `aud` = `did:web:dev.openreel.social`; the PDS trusts it through `PDS_MOD_SERVICE_DID` | Works once `mod.` is live |
+   | DID resolution (reporters, moderators, subjects) | `https://plc.dev.openreel.social` | None | Works once `plc.` is live; before that, dev mode against `http://plc:8080` |
+
+   To verify Ozone's tokens, a service resolves `did:web:mod.dev.openreel.social`
+   at `https://mod.dev.openreel.social/.well-known/did.json` and checks the
+   `#atproto_label` key. Labels arrive on
+   `wss://mod.dev.openreel.social/xrpc/com.atproto.label.subscribeLabels`.
 4. **AppView attaches labels.** Subscribe to the labelers it supports, store the
    labels, read `atproto-accept-labelers` on `getFeed`, and fill
    `postView.labels` for those labelers. For a labeler marked `;redact`, omit

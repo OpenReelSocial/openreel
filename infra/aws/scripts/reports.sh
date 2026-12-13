@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Lists the newest user reports Ozone has received (ADR-0009), newest first.
 # Runs as root on the AWS host, started by `make aws-reports`
-# (infra/scripts/host-run.sh) through SSM. Ozone has no public hostname yet,
-# so this asks it from inside its own container, with the admin password it
-# already holds; nothing secret is printed.
+# (infra/scripts/host-run.sh) through SSM. The admin password is refused on
+# Ozone's public hostname, so this asks it from inside its own container, with
+# the password it already holds; nothing secret is printed. Moderators with a
+# role can use the web UI at https://mod.<PDS_HOSTNAME> instead.
 LIMIT="${LIMIT:-25}"
 OPENREEL_DIR="${OPENREEL_DIR:-/srv/openreel}"
 

@@ -50,6 +50,8 @@ fetch services/media/cdn.conf media-cdn.conf
 fetch infra/aws/nginx/bootstrap.conf nginx-bootstrap.conf
 fetch infra/aws/nginx/openreel.conf nginx-openreel.conf
 fetch infra/aws/nginx/openreel-pds2.conf nginx-openreel-pds2.conf
+fetch infra/aws/nginx/openreel-mod.conf nginx-openreel-mod.conf
+fetch infra/aws/nginx/openreel-plc.conf nginx-openreel-plc.conf
 
 step "Rendering .env from $PARAMETER_PATH"
 umask 077
@@ -155,6 +157,61 @@ if [[ -n "$PDS2_HOSTNAME" && "$tls_ready" == true ]]; then
     systemctl reload nginx
   fi
 fi
+
+# Ozone's public hostnames (ADR-0009): mod.<host> serves its did:web document,
+# label stream, and UI; plc.<host> serves the PLC read-only at an origin root.
+# Each needs a DNS record (infra/README.md). Until one resolves it is skipped
+# without asking Let's Encrypt, so a missing record costs no failed
+# validations. Settings that depend on them are appended to .env below.
+mod_ready=false
+plc_ready=false
+# enable_site <hostname> <site name> <template> <placeholder>: obtains the
+# hostname's certificate if needed, then installs and enables its site.
+enable_site() {
+  local host=$1 name=$2 template=$3 placeholder=$4
+  step "Configuring nginx for $host"
+  if [[ ! -f "/etc/letsencrypt/live/$host/fullchain.pem" ]]; then
+    if ! getent hosts "$host" >/dev/null; then
+      echo "warning: $host does not resolve yet; add its DNS record (infra/README.md)." >&2
+      return 1
+    fi
+    certbot certonly --webroot -w /var/www/certbot -d "$host" \
+      --non-interactive --agree-tos "${contact[@]}" || {
+      echo "warning: no certificate for $host yet (is DNS pointing here?)." >&2
+      return 1
+    }
+  fi
+  sed "s/$placeholder/$host/g" "$template" >"/etc/nginx/sites-available/$name"
+  chmod 644 "/etc/nginx/sites-available/$name"
+  ln -sf "/etc/nginx/sites-available/$name" "/etc/nginx/sites-enabled/$name"
+  # Called in an && list, so errexit is off here: check each step.
+  if ! nginx -t; then
+    rm -f "/etc/nginx/sites-enabled/$name"
+    echo "warning: the $name site does not load; left disabled." >&2
+    return 1
+  fi
+  systemctl reload nginx
+}
+if [[ "$tls_ready" == true && " ${profiles[*]} " == *" ozone "* ]]; then
+  enable_site "plc.$PDS_HOSTNAME" openreel-plc nginx-openreel-plc.conf PLC_HOSTNAME &&
+    plc_ready=true
+  enable_site "mod.$PDS_HOSTNAME" openreel-mod nginx-openreel-mod.conf MOD_HOSTNAME &&
+    mod_ready=true
+fi
+{
+  if [[ "$plc_ready" == true ]]; then
+    # Ozone resolves DIDs over public HTTPS, hairpinning through this host's
+    # address as the relay does (ADR-0008), with its SSRF guard back on.
+    echo "OZONE_DID_PLC_URL=https://plc.$PDS_HOSTNAME"
+    echo "OZONE_DEV_MODE=false"
+  fi
+  if [[ "$mod_ready" == true ]]; then
+    # The PDS accepts Ozone's service-auth takedowns once it can resolve
+    # did:web:mod.<host> to Ozone's signing key.
+    echo "PDS_MOD_SERVICE_URL=http://ozone:3000"
+    echo "PDS_MOD_SERVICE_DID=did:web:mod.$PDS_HOSTNAME"
+  fi
+} >>.env
 
 step "Pulling images from $REGISTRY"
 aws ecr get-login-password --region "$AWS_REGION" |
