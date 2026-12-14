@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { hlsArgs, LADDER, planRenditions, type Probe, type Rendition } from '../src/transcode.ts'
+import {
+  hlsArgs,
+  LADDER,
+  planRenditions,
+  STRIP_METADATA,
+  type Probe,
+  type Rendition,
+} from '../src/transcode.ts'
 
 const source = (width: number, height: number, hasAudio = false): Probe => ({
   width,
@@ -58,6 +65,12 @@ function valuesOf(args: string[], flag: string): string[] {
 }
 
 describe('hlsArgs', () => {
+  it('drops the source metadata and chapters right after the input', () => {
+    const args = hlsArgs('/in/source', '/out', [LADDER[0] as Rendition], false)
+    const at = args.indexOf('-i') + 2
+    expect(args.slice(at, at + STRIP_METADATA.length)).toEqual([...STRIP_METADATA])
+  })
+
   const both = [...LADDER]
 
   it('maps one audio track per rendition and encodes AAC when the source has sound', () => {

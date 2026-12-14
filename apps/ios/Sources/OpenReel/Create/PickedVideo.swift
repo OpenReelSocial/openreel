@@ -25,11 +25,7 @@ struct PickedVideo: Equatable {
     /// transcodes before anything else, so an oversized or unplayable file is
     /// rejected without decoding it.
     static func load(from fileURL: URL) async throws -> PickedVideo {
-        let mimeType = UTType(filenameExtension: fileURL.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
-        let byteCount = (attributes[.size] as? NSNumber)?.intValue ?? 0
-        try VideoPostLimits.validateVideo(size: byteCount, mimeType: mimeType)
-        try TranscodableVideo.validate(mimeType: mimeType)
+        let (mimeType, byteCount) = try validateFile(at: fileURL)
 
         let asset = AVURLAsset(url: fileURL)
         let duration = try await asset.load(.duration)
@@ -53,6 +49,19 @@ struct PickedVideo: Equatable {
             aspectRatio: VideoAspectRatio(displayWidth: display.width, displayHeight: display.height),
             preview: preview
         )
+    }
+
+    /// The file's MIME type and size, after the checks that need no
+    /// decoding: the Lexicon's size limit and the types the media pipeline
+    /// transcodes. Cheap enough to run before rewriting the file.
+    @discardableResult
+    static func validateFile(at fileURL: URL) throws -> (mimeType: String, byteCount: Int) {
+        let mimeType = UTType(filenameExtension: fileURL.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+        let byteCount = (attributes[.size] as? NSNumber)?.intValue ?? 0
+        try VideoPostLimits.validateVideo(size: byteCount, mimeType: mimeType)
+        try TranscodableVideo.validate(mimeType: mimeType)
+        return (mimeType, byteCount)
     }
 
     /// Removes the temporary copy.

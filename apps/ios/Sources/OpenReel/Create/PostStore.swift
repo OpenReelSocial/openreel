@@ -116,7 +116,19 @@ final class PostStore {
         phase = .loading
         loadTask = Task {
             do {
-                let fileURL = try await source()
+                let original = try await source()
+                // Posted videos are public files, so what the camera or Photos
+                // embedded (where, when, which device) is removed first. The
+                // cheap checks run before the rewrite, which is a full copy.
+                let fileURL: URL
+                do {
+                    try PickedVideo.validateFile(at: original)
+                    fileURL = try await VideoMetadataStripper.strippedCopy(of: original)
+                    try? FileManager.default.removeItem(at: original)
+                } catch {
+                    try? FileManager.default.removeItem(at: original)
+                    throw error
+                }
                 do {
                     let picked = try await PickedVideo.load(from: fileURL)
                     guard !Task.isCancelled else { return picked.discard() }
@@ -295,8 +307,10 @@ final class PostStore {
         switch error {
         case let error as VideoPostError:
             return message(for: error)
-        case PickedVideo.LoadError.notAVideo:
+        case PickedVideo.LoadError.notAVideo, VideoMetadataStripper.StripError.unsupported:
             return "That file isn't a video OpenReel can read."
+        case VideoMetadataStripper.StripError.failed:
+            return "Couldn't prepare that video for posting. Try again, or choose another video."
         case ATProtoError.sessionExpired, ATProtoError.notSignedIn:
             return "Your session has expired. Sign in again to post."
         case let ATProtoError.xrpc(status, code, detail):

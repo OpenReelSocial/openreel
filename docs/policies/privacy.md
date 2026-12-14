@@ -78,10 +78,15 @@ Important details:
 - **"Unlisted" posts are still public records.** Unlisted only keeps a post
   out of OpenReel's discovery feeds; anyone with the link, and any other
   app, can still see it.
-- **The original file is public.** The video you upload is stored unchanged
-  on your server and anyone can download it. Videos chosen from your photo
-  library may contain metadata such as the date, device, and place where
-  they were recorded. The app does not remove this metadata yet.
+- **The original file is public.** The video you upload is stored on your
+  server and anyone can download it. Before uploading, the app rewrites the
+  file without the metadata your phone or editing app embedded, such as the
+  place and date it was recorded and the device, using Apple's filter for
+  sharing; the picture and sound are not changed. The copies OpenReel makes
+  for streaming carry no metadata from your file. Videos posted with app
+  versions before December 2026 were uploaded unchanged and may still
+  contain this metadata; delete and repost them to remove it. [Engineering:
+  name the first app version with this change.]
 - **Deleting is not recalling.** When you delete a post, OpenReel and
   well-behaved AT Protocol services remove their copies, but anyone who
   already copied a public record may keep it.

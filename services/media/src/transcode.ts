@@ -124,6 +124,13 @@ function scale(shortSide: number): string {
   return `scale=w='if(gt(iw,ih),-2,${shortSide})':h='if(gt(iw,ih),${shortSide},-2)',format=yuv420p`
 }
 
+/**
+ * Output options that drop the source's container and stream metadata (such
+ * as a recording location or device) and chapters, so nothing an uploader's
+ * phone embedded is republished in renditions or the poster.
+ */
+export const STRIP_METADATA = ['-map_metadata', '-1', '-map_chapters', '-1'] as const
+
 /** The single ffmpeg invocation that encodes every rendition and writes the HLS tree. */
 export function hlsArgs(
   input: string,
@@ -135,6 +142,9 @@ export function hlsArgs(
   const split = `[0:v]split=${n}${renditions.map((_, i) => `[s${i}]`).join('')}`
   const scales = renditions.map((r, i) => `[s${i}]${scale(r.shortSide)}[v${i}]`)
   const args = ['-v', 'error', '-y', ...INPUT_GUARD, '-i', input]
+  // Copy none of the upload's metadata (recording place, device, dates) or
+  // chapters into the renditions.
+  args.push(...STRIP_METADATA)
   args.push('-filter_complex', [split, ...scales].join(';'))
   for (let i = 0; i < n; i++) args.push('-map', `[v${i}]`)
   if (hasAudio) for (let i = 0; i < n; i++) args.push('-map', '0:a:0')
@@ -232,6 +242,7 @@ export async function transcode(input: string, outDir: string): Promise<Transcod
       posterAt,
       '-i',
       input,
+      ...STRIP_METADATA,
       '-frames:v',
       '1',
       '-vf',
