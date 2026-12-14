@@ -3,6 +3,7 @@ import type { SocialOpenreelVideoDefs } from '@openreel/lexicons'
 import type { Kysely } from 'kysely'
 
 import { decodeCursor, encodeCursor } from './cursor.ts'
+import { labelSubjects, NO_LABELERS, type AcceptedLabelers } from './labels/views.ts'
 
 export interface CommentsQuery {
   /** AT-URI of the video post. */
@@ -25,18 +26,35 @@ export class CommentsNotFoundError extends Error {}
  * One page of a video's comments: top-level comments newest first, or with
  * `parent` that comment's replies oldest first, so a thread reads top down.
  * Throws {@link CommentsNotFoundError} for a video, or parent, that is not
- * indexed (never was, deleted, or removed by moderation).
+ * indexed (never was, deleted, or removed by moderation), and for a video a
+ * redacting labeler among `accepted` hides. Comments carry the effective
+ * labels from `accepted` on the comment or its author; comments a redacting
+ * labeler hides are left out after paging, so a page can be short without
+ * being the last.
  */
 export async function getComments(
   db: Kysely<Database>,
   params: CommentsQuery,
+  accepted: AcceptedLabelers = NO_LABELERS,
 ): Promise<CommentsPage> {
   const after = params.cursor === undefined ? undefined : decodeCursor(params.cursor)
 
   const video = await purpose('Look up video for comments', () =>
-    db.selectFrom('video_post').select('uri').where('uri', '=', params.uri).executeTakeFirst(),
+    db
+      .selectFrom('video_post')
+      .select(['uri', 'cid', 'author_did'])
+      .where('uri', '=', params.uri)
+      .executeTakeFirst(),
   )
   if (video === undefined) throw new CommentsNotFoundError('video not found')
+  if (accepted.redact.size > 0) {
+    const { hidden } = await labelSubjects(
+      db,
+      [{ uri: video.uri, cid: video.cid, authorDid: video.author_did }],
+      accepted,
+    )
+    if (hidden.has(video.uri)) throw new CommentsNotFoundError('video not found')
+  }
 
   if (params.parent !== undefined) {
     const parent = await purpose('Look up parent comment', () =>
@@ -91,15 +109,26 @@ export async function getComments(
     replies ? 'Select replies, oldest first' : 'Select comments, newest first',
     () => query.execute(),
   )
-  const comments = rows.map((row): SocialOpenreelVideoDefs.CommentView => ({
-    uri: row.uri,
-    cid: row.cid,
-    author: { did: row.author_did, ...(row.handle === null ? {} : { handle: row.handle }) },
-    record: row.record,
-    // Replies cannot have replies; only top-level comments carry a count.
-    ...(replies ? {} : { replyCount: row.reply_count ?? 0 }),
-    indexedAt: row.indexed_at.toISOString(),
-  }))
+  const { labels, hidden } = await labelSubjects(
+    db,
+    rows.map((row) => ({ uri: row.uri, cid: row.cid, authorDid: row.author_did })),
+    accepted,
+  )
+  const comments = rows
+    .filter((row) => !hidden.has(row.uri))
+    .map((row): SocialOpenreelVideoDefs.CommentView => {
+      const applied = labels.get(row.uri) ?? []
+      return {
+        uri: row.uri,
+        cid: row.cid,
+        author: { did: row.author_did, ...(row.handle === null ? {} : { handle: row.handle }) },
+        record: row.record,
+        // Replies cannot have replies; only top-level comments carry a count.
+        ...(replies ? {} : { replyCount: row.reply_count ?? 0 }),
+        indexedAt: row.indexed_at.toISOString(),
+        ...(applied.length === 0 ? {} : { labels: applied }),
+      }
+    })
   const last = rows.at(-1)
   return {
     comments,

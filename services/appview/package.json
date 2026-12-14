@@ -13,6 +13,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@atproto/crypto": "^0.5.9",
+    "@atproto/lex-cbor": "^0.1.12",
     "@atproto/lexicon": "^0.7.14",
     "@openreel/db": "workspace:*",
     "@openreel/lexicons": "workspace:*",
@@ -22,7 +24,6 @@
     "ws": "8.18.3"
   },
   "devDependencies": {
-    "@atproto/crypto": "^0.5.9",
     "@types/express": "^5.0.3",
     "@types/supertest": "^6.0.3",
     "@types/ws": "^8.18.1",

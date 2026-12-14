@@ -31,6 +31,46 @@ export interface AppViewConfig {
    * turns those methods off (the admin method keeps Basic auth).
    */
   modServiceDids: string[]
+  /**
+   * Labelers to subscribe to (`LABELERS`), whose labels clients can accept.
+   * Empty turns label ingestion and attachment off.
+   */
+  labelers: LabelerConfig[]
+}
+
+export interface LabelerConfig {
+  did: string
+  /** Base URL to reach it at instead of its DID document's `#atproto_labeler` endpoint. */
+  endpoint?: string
+}
+
+/**
+ * Parses `LABELERS`: comma-separated labeler DIDs, each optionally followed
+ * by `=<base URL>` to connect somewhere other than the endpoint its DID
+ * document names (a private network address, say). Its signing key always
+ * comes from the DID document.
+ */
+export function parseLabelers(value: string | undefined): LabelerConfig[] {
+  const labelers: LabelerConfig[] = []
+  for (const entry of (value ?? '').split(',')) {
+    const trimmed = entry.trim()
+    if (trimmed === '') continue
+    const sep = trimmed.indexOf('=')
+    const did = (sep === -1 ? trimmed : trimmed.slice(0, sep)).trim()
+    const endpoint = sep === -1 ? undefined : trimmed.slice(sep + 1).trim()
+    if (!/^did:(plc|web):[a-zA-Z0-9._:%-]+$/.test(did)) {
+      throw new Error(`LABELERS: "${did}" is not a did:plc or did:web`)
+    }
+    if (endpoint !== undefined) {
+      const url = URL.canParse(endpoint) ? new URL(endpoint) : undefined
+      if (url === undefined || !['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) {
+        throw new Error(`LABELERS: endpoint for ${did} must be an http(s) or ws(s) URL`)
+      }
+    }
+    if (labelers.some((l) => l.did === did)) throw new Error(`LABELERS: ${did} is listed twice`)
+    labelers.push({ did, ...(endpoint === undefined ? {} : { endpoint }) })
+  }
+  return labelers
 }
 
 const PLC_DID = /^did:plc:[a-z2-7]{24}$/
@@ -75,6 +115,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppViewConfig 
     mediaPublicUrl: (env['MEDIA_PUBLIC_URL'] ?? 'http://localhost:3006').replace(/\/+$/, ''),
     adminPassword: env['ADMIN_PASSWORD']?.trim() || undefined,
     ...serviceAuth(env),
+    labelers: parseLabelers(env['LABELERS']),
   }
 }
 

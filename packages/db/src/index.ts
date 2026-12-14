@@ -4,6 +4,7 @@ export {
   type ActorTable,
   type Database,
   type GeneratedTimestamp,
+  type LabelTable,
   type ModerationTakedownTable,
   type SyncCursorTable,
   type Timestamp,
