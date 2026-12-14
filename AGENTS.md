@@ -138,7 +138,7 @@ A good PR description should state:
 
 Use the repository's checked-in commands as they become available. Do not invent commands and present them as if they already work.
 
-`make check` is the canonical pre-PR verification command (ADR-0002). It runs `format-check`, `lint`, `typecheck`, `test` (including the CDK assertion tests in `infra/`), and `lex-check` for the TypeScript workspace. `.github/workflows/ci.yml` runs the first four on every pull request to `main`, plus `make infra-synth`. iOS and classifier checks are not yet part of it. Inspect the root `Makefile`, package scripts, CI workflows, and component documentation before running or documenting other commands; a fuller update of this file is tracked by DEV-039.
+`make check` is the canonical pre-PR verification command (ADR-0002). It runs `format-check`, `lint`, `typecheck`, `test` (including the CDK assertion tests in `infra/`), and `lex-check` for the TypeScript workspace. `.github/workflows/ci.yml` runs the first four on every pull request to `main`, plus `make infra-synth`, with a Postgres service and ffmpeg so the database and media integration suites run (locally they skip unless `TEST_DATABASE_URL` is set and ffmpeg is installed). The classifier has its own CI job (`make classifier-check`). iOS checks are not part of CI. Inspect the root `Makefile`, package scripts, CI workflows, and component documentation before running or documenting other commands; a fuller update of this file is tracked by DEV-039.
 
 General rules:
 

@@ -23,9 +23,28 @@ jobs:
   check:
     name: Format, lint, typecheck, test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    # Integration suites (AppView, feedgen, media, db) run against this
+    # database; without TEST_DATABASE_URL they skip, so CI must provide it.
+    # Each suite creates and drops its own database here.
+    services:
+      postgres:
+        image: postgres:16.9-alpine
+        env:
+          POSTGRES_PASSWORD: workspace_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:workspace_ci@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
+
+      # The media pipeline's transcode, playback and worker suites run real
+      # ffmpeg/ffprobe on synthetic clips and skip without them.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       # No `version` input: the action reads the pinned `packageManager` field
       # from package.json, so CI and local Corepack activate the same pnpm.
