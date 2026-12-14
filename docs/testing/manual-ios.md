@@ -393,6 +393,19 @@ Conditioner "3G".
 2. Tap **Watch in Latest**.
    - Expected: Home switches to Latest and shows the new post.
 
+**Scenario 5: the uploaded file carries no location or device metadata**
+
+1. Make a clip tagged the way an iPhone tags a recording, and add it to Photos:
+   `ffmpeg -f lavfi -i testsrc2=size=1080x1920:rate=30 -t 3 -pix_fmt yuv420p -c:v libx264 -movflags use_metadata_tags -metadata "com.apple.quicktime.location.ISO6709=+40.7128-074.0060/" -metadata "com.apple.quicktime.model=Test Phone" -metadata "creation_time=2026-01-02T03:04:05Z" tagged.mov`
+   then `xcrun simctl addmedia booted tagged.mov` (on a device, AirDrop it, or
+   record a clip with Location Services on for the Camera app).
+2. Post it as in Scenario 1.
+3. From the newest record's `video.ref.$link` (the blob CID), download the
+   original: `curl -o blob.mov "<PDS URL>/xrpc/com.atproto.sync.getBlob?did=<A>&cid=<cid>"`,
+   then `ffprobe -v error -show_entries format_tags:stream_tags -of json blob.mov`.
+   - Expected: no `location`/`ISO6709`, `make`/`model`, or the original
+     `creation_time`. The video plays as before.
+
 **Scenario 4: switching tabs preserves progress**
 
 1. Start a post with a large clip; during "Uploading…", swipe or tap to Home,

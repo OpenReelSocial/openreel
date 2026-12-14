@@ -151,6 +151,68 @@ describe.skipIf(!hasFfmpeg)('transcode with and without sound (row 9)', () => {
   }, 120_000)
 })
 
+describe.skipIf(!hasFfmpeg)("transcode drops the upload's metadata", () => {
+  // What a phone writes into a recording: where, on what, and when.
+  const LOCATION = '+40.7128-074.0060/'
+  const MAKE = 'OpenReelTestMake'
+  const MODEL = 'OpenReelTestPhone 99'
+  const CREATED = '2026-01-02T03:04:05.000000Z'
+  // Free-text tags editing apps write; ffmpeg copies these into fMP4 init
+  // segments unless told not to.
+  const TITLE = 'Private title at 12 Example Street'
+  const COMMENT = 'Private comment for my family'
+
+  it('keeps no location, device, or date metadata in any rendition or the poster', async () => {
+    const plain = join(dir, 'tagged-plain.mp4')
+    const input = join(dir, 'tagged.mov')
+    const outDir = join(dir, 'tagged-out')
+    await makeClip(plain, { width: 720, height: 1280, audio: true })
+    await ffmpeg([
+      '-i',
+      plain,
+      '-c',
+      'copy',
+      '-movflags',
+      'use_metadata_tags',
+      '-metadata',
+      `location=${LOCATION}`,
+      '-metadata',
+      `com.apple.quicktime.location.ISO6709=${LOCATION}`,
+      '-metadata',
+      `com.apple.quicktime.make=${MAKE}`,
+      '-metadata',
+      `com.apple.quicktime.model=${MODEL}`,
+      '-metadata',
+      `creation_time=${CREATED}`,
+      '-metadata',
+      `title=${TITLE}`,
+      '-metadata',
+      `comment=${COMMENT}`,
+      input,
+    ])
+    // The source really carries the tags, so the check below means something.
+    const source = await readFile(input)
+    for (const value of [LOCATION, MAKE, MODEL, TITLE, COMMENT]) {
+      expect(source.includes(value), value).toBe(true)
+    }
+
+    await transcode(input, outDir)
+
+    const files = (await readdir(outDir, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+    expect(files.some((f) => f.endsWith('poster.jpg'))).toBe(true)
+    expect(files.length).toBeGreaterThan(3)
+    for (const file of files) {
+      const bytes = await readFile(file)
+      for (const value of [LOCATION, MAKE, MODEL, TITLE, COMMENT, '2026-01-02T03:04:05']) {
+        expect(bytes.includes(value), `${value} in ${file}`).toBe(false)
+      }
+    }
+    await expect(decodeAll(join(outDir, 'playlist.m3u8'))).resolves.toBeUndefined()
+  }, 120_000)
+})
+
 describe.skipIf(!hasFfmpeg)('transcode rejects unprocessable or unsafe input (row 72)', () => {
   /** Transcodes `input` expecting a TranscodeError and no playlist left behind. */
   async function expectRejected(input: string, message: RegExp): Promise<void> {
