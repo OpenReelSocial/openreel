@@ -43,6 +43,28 @@ describe('appview GET getSuggestedFeeds', () => {
     expect(body.feeds.map((f) => f.uri)).toEqual([`${GEN}/recent`, `${GEN}/most-viewed`])
   })
 
+  it('moves a default feed from the middle to the front, keeping the others in order', async () => {
+    const feed = (name: string) => ({
+      uri: `${GEN}/${name}`,
+      displayName: name,
+      rankingCriteria: 'chronological',
+    })
+    const res = await request(
+      app({
+        getFeedSkeleton: () => Promise.resolve({ feed: [] }),
+        describeFeeds: () => Promise.resolve([feed('trending'), feed('recent'), feed('popular')]),
+      }),
+    ).get(`/xrpc/${ids.SocialOpenreelFeedGetSuggestedFeeds}`)
+
+    expect(res.status).toBe(200)
+    const body = res.body as SocialOpenreelFeedGetSuggestedFeeds.OutputSchema
+    expect(body.feeds.map((f) => f.uri)).toEqual([
+      `${GEN}/recent`,
+      `${GEN}/trending`,
+      `${GEN}/popular`,
+    ])
+  })
+
   it('reports an unreachable generator as an upstream failure', async () => {
     const res = await request(
       app({
