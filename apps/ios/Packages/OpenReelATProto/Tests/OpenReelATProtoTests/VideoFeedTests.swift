@@ -73,6 +73,51 @@ final class VideoFeedTests: XCTestCase {
         XCTAssertEqual(requests[1].value(forHTTPHeaderField: "Accept"), "application/json")
     }
 
+    func testMissingOptionalDetailsKeepThePost() async throws {
+        var bare = postJSON(rkey: "3k1", handle: nil)
+        for key in ["aspectRatio", "durationMs", "likeCount", "thumbnail", "labels", "commentCount"] {
+            bare.removeValue(forKey: key)
+        }
+        let transport = StubTransport()
+        transport.json("GET", getFeedURL, ["feed": [bare]])
+
+        let page = try await AppViewClient(serviceURL: appView, transport: transport).getFeed()
+
+        let post = try XCTUnwrap(page.feed.first)
+        XCTAssertEqual(page.feed.count, 1)
+        XCTAssertNil(page.cursor, "no cursor is the end of the feed")
+        XCTAssertNil(post.author.handle)
+        XCTAssertNil(post.aspectRatio)
+        XCTAssertNil(post.durationMs)
+        XCTAssertNil(post.likeCount)
+        XCTAssertNil(post.thumbnail)
+        XCTAssertEqual(post.labels, [])
+        XCTAssertEqual(post.playlist.lastPathComponent, "playlist.m3u8")
+    }
+
+    func testSendsEachOptionOnlyWhenGiven() async throws {
+        let transport = StubTransport()
+        transport.json("GET", getFeedURL, ["feed": []])
+        let client = AppViewClient(serviceURL: appView, transport: transport)
+
+        _ = try await client.getFeed(cursor: "c2")
+        _ = try await client.getFeed(limit: 5)
+        _ = try await client.getFeed(feed: "at://did:plc:gen/social.openreel.feed.generator/top")
+
+        let queries = transport.requests(matching: getFeedURL).map { request -> [String: String] in
+            let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            return Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+        }
+        XCTAssertEqual(queries, [
+            ["cursor": "c2"],
+            ["limit": "5"],
+            ["feed": "at://did:plc:gen/social.openreel.feed.generator/top"],
+        ])
+        for request in transport.requests(matching: getFeedURL) {
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"), "anonymous unless a token is given")
+        }
+    }
+
     func testGetsAnAuthorFeed() async throws {
         let transport = StubTransport()
         let url = appView.appending(path: "xrpc/social.openreel.feed.getAuthorFeed").absoluteString

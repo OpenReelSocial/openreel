@@ -1,5 +1,6 @@
 import AVFoundation
 import Observation
+import OpenReelATProto
 
 /// A drag along the focused reel's progress bar, as `ReelScrubber` reports it.
 enum ScrubEvent: Equatable {
@@ -84,16 +85,9 @@ final class FeedPlaybackController {
     @ObservationIgnored private var spares: [AVPlayer] = []
     @ObservationIgnored private var audioSessionActive = false
     @ObservationIgnored private var focusedReel: Reel?
-    @ObservationIgnored private var watch: Watch?
+    @ObservationIgnored private var watch: WatchMeasurement?
     /// Times each loaded reel played to the end and looped.
     @ObservationIgnored private var loopCounts: [String: Int] = [:]
-
-    /// The watch in progress: where it started and how many loops it began with.
-    private struct Watch {
-        let id: String
-        let startSeconds: Double
-        let startLoops: Int
-    }
 
     private struct ItemObservers {
         let loop: NSObjectProtocol
@@ -149,10 +143,7 @@ final class FeedPlaybackController {
     /// Indices to keep loaded around `index`, in load-priority order: the
     /// focused reel, then ahead, then behind.
     static func window(around index: Int, count: Int) -> [Int] {
-        guard count > 0, (0..<count).contains(index) else { return [] }
-        let ahead = (index + 1)..<min(count, index + 1 + preloadAhead)
-        let behind = max(0, index - keepBehind)..<index
-        return [index] + Array(ahead) + behind.reversed()
+        PreloadWindow.indices(around: index, count: count, ahead: preloadAhead, behind: keepBehind)
     }
 
     func togglePause() {
@@ -362,7 +353,7 @@ final class FeedPlaybackController {
     /// player is now.
     private func startWatch(from seconds: Double? = nil) {
         guard let id = focusedID, suspensions.isEmpty else { return }
-        watch = Watch(id: id, startSeconds: seconds ?? position(of: id), startLoops: loopCounts[id, default: 0])
+        watch = WatchMeasurement(id: id, startSeconds: seconds ?? position(of: id), startLoops: loopCounts[id, default: 0])
     }
 
     /// Ends the watch in progress and reports it. Must run while the reel's
@@ -372,18 +363,17 @@ final class FeedPlaybackController {
         self.watch = nil
         guard let reel = focusedReel, reel.id == watch.id, let player = players[watch.id] else { return }
 
-        let itemSeconds = player.currentItem?.duration.seconds
-        let knownDuration = reel.durationMs.map { Double($0) / 1000 }
-            ?? (itemSeconds.flatMap { $0.isFinite ? $0 : nil })
-        guard let durationSeconds = knownDuration, durationSeconds > 0 else { return }
-
-        let loops = loopCounts[watch.id, default: 0] - watch.startLoops
-        let watched = Double(loops) * durationSeconds + position(of: watch.id) - watch.startSeconds
+        let durationSeconds = WatchMeasurement.durationSeconds(
+            declaredMs: reel.durationMs, itemSeconds: player.currentItem?.duration.seconds
+        )
+        guard let result = watch.finish(
+            atSeconds: position(of: watch.id), loops: loopCounts[watch.id, default: 0], durationSeconds: durationSeconds
+        ) else { return }
         onWatchFinished?(WatchSession(
             reel: reel,
-            watchedMs: Int((max(0, watched) * 1000).rounded()),
-            videoDurationMs: Int((durationSeconds * 1000).rounded()),
-            rewatchCount: max(0, loops)
+            watchedMs: result.watchedMs,
+            videoDurationMs: result.videoDurationMs,
+            rewatchCount: result.rewatchCount
         ))
     }
 

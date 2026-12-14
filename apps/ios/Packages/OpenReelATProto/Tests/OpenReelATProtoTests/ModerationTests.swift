@@ -90,6 +90,42 @@ final class ModerationTests: XCTestCase {
         XCTAssertEqual(decision.coverCauses.map(\.value), ["!warn"])
     }
 
+    func testAnUnlabelledPostDisplaysNormally() {
+        let decision = ModerationPolicy.decide(causes([]), preferences: .default)
+        XCTAssertEqual(decision, .none)
+        XCTAssertFalse(decision.isHidden)
+        XCTAssertFalse(decision.isCovered)
+        XCTAssertEqual(decision.badges, [])
+    }
+
+    func testAWarningLabelShowsItsWarning() {
+        let decision = ModerationPolicy.decide(causes([label("graphic-violence")]), preferences: .default)
+        XCTAssertFalse(decision.isHidden)
+        XCTAssertTrue(decision.isCovered)
+        XCTAssertEqual(decision.coverCauses, [ModerationCause(value: "graphic-violence", source: labeler)])
+    }
+
+    func testPlatformRemovalsStayHiddenWhateverTheViewerAllows() {
+        var permissive = ModerationPreferences.default
+        for category in ContentCategory.allCases { permissive[category] = .show }
+        for value in ["!hide", "!takedown"] {
+            // Alone, alongside a category the viewer shows, and on the account.
+            for labels in [[label(value)], [label("porn"), label(value)], [label(value, uri: author)]] {
+                let decision = ModerationPolicy.decide(causes(labels), preferences: permissive)
+                XCTAssertTrue(decision.isHidden, "\(value) with \(labels.map(\.val))")
+                XCTAssertFalse(decision.isCovered, "a hidden post is not also offered behind a cover")
+            }
+        }
+    }
+
+    func testARetractedRemovalNoLongerHides() {
+        let decision = ModerationPolicy.decide(causes([
+            label("!takedown", cts: "2026-11-01T00:00:00.000Z"),
+            label("!takedown", neg: true, cts: "2026-11-02T00:00:00.000Z"),
+        ]), preferences: .default)
+        XCTAssertEqual(decision, .none)
+    }
+
     func testUnknownLabelsDoNothing() {
         XCTAssertEqual(ModerationPolicy.decide(causes([label("something-new")]), preferences: .default), .none)
     }

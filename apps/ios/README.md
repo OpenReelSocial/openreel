@@ -25,7 +25,7 @@ environment variable.
 | Path | Contents |
 | --- | --- |
 | `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos and recording them in the app (`Create/`, `Create/Capture/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), and onboarding (create an account or sign in) and the account UI under `Auth/` |
-| `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, service-auth tokens, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), comments (`Comments/`), follows (`Graph/`), and moving an account to another PDS (`Migration/`, ADR-0011). No UI. See ADR-0004 |
+| `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, service-auth tokens, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), comments (`Comments/`), follows (`Graph/`), moving an account to another PDS (`Migration/`, ADR-0011), and the app's feed-paging and playback decisions (`Feed/FeedPaging.swift`; `Playback/`: preload window, watch timing, when a watch is shared), kept here so they are unit-tested. No UI. See ADR-0004 |
 | `OAuth/ios-client-metadata.json` | The OAuth client-metadata document; must be hosted at `https://openreel.social/oauth/ios-client-metadata.json` for release builds. Declares `identity:*` for account migration (ADR-0011) |
 | `Supporting/Info.plist` | URL schemes for the OAuth redirects (release, AWS, Hetzner dev server) and the local-networking ATS exception |
 
@@ -250,4 +250,9 @@ with the Lexicon's limits, `getFeed` and `getAuthorFeed` request building and re
 follow records, profile and relationship reads, service-auth tokens, and the
 account-migration sequence (ordering, scope checks, the copy check, resuming,
 cancelling, and destination token refresh), against a stubbed HTTP transport.
-Feed UI and playback have no automated tests yet.
+They also cover the decisions the feed and player make, which live in the
+package for that reason: when to request the next page and how many empty
+pages to follow, dropping repeated posts, which reels to preload, how long a
+watch lasted across loops and seeks, and when a watch is shared. The app
+target has no test target, so the feed UI and AVFoundation playback itself
+(players, buffering, audio) have no automated tests yet.
