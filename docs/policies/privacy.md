@@ -203,8 +203,10 @@ This is turned off on our deployment today. When it is on:
   retention].
 - **Debugging page.** Our development environment has a debugging page
   that shows recent requests and database queries live, which can include
-  account identifiers and the content of requests. [Must be restricted or
-  turned off before the service is offered to the public.]
+  account identifiers and the content of requests. It is publicly reachable
+  without a password, a deliberate choice for the development and demo
+  environment, so anyone can see this activity while it is shown. [Must be
+  restricted or turned off before the service is offered to the public.]
 - **Backups.** We back up our PDS (accounts, repositories, uploaded files),
   PLC directory, and AppView database to a private, encrypted Amazon S3
   bucket. Each backup is deleted automatically after 30 days, so deleted
