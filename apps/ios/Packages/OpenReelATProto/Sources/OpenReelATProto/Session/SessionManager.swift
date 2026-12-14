@@ -76,6 +76,12 @@ enum SignInInput: Equatable {
     }
 }
 
+/// The account the current task's requests belong to; see
+/// `ATProtoSessionManager.withAccount`.
+enum BoundAccount {
+    @TaskLocal static var did: DID?
+}
+
 /// Owns the signed-in session: starting and finishing the OAuth flow,
 /// persisting tokens, refreshing them, signing out, and attaching DPoP proofs
 /// to PDS requests. An actor so refresh/nonce bookkeeping cannot race.
@@ -350,30 +356,75 @@ public actor ATProtoSessionManager {
 
     // MARK: - Authenticated requests
 
+    /// How many times one request is sent again for a new `DPoP-Nonce`. A
+    /// server that keeps asking is broken, not rejecting the token.
+    static let maxNonceRetries = 2
+
     /// Sends `request` with the session's DPoP-bound access token, refreshing
     /// first if it is about to expire. Handles the two retry cases the spec
-    /// requires: a nonce rotation (`use_dpop_nonce`) and a token the server
-    /// rejects early (401), each retried once. A retry sends the body again,
-    /// so `uploadProgress` can start over from zero.
+    /// requires: a nonce rotation (`use_dpop_nonce`), retried up to
+    /// `maxNonceRetries` times and then reported as a server error, and a
+    /// token the server rejects early (401), refreshed and retried once. A
+    /// nonce challenge never counts as a rejected token, so it never signs
+    /// the user out. A retry sends the body again, so `uploadProgress` can
+    /// start over from zero.
+    ///
+    /// Inside `withAccount`, every send first checks that the account is
+    /// still the signed-in one.
     public func authorizedSend(_ request: URLRequest, uploadProgress: UploadProgressHandler? = nil) async throws -> HTTPResponse {
         guard var current = session else { throw ATProtoError.notSignedIn }
+        try checkBoundAccount()
         if current.needsRefresh(at: now()) {
             current = try await refreshSession()
         }
-        var response = try await sendWithProof(request, session: current, uploadProgress: uploadProgress)
-        if DPoPResponse.requiresNewNonce(response) {
-            response = try await sendWithProof(request, session: current, uploadProgress: uploadProgress)
-        }
+        var response = try await sendAnsweringNonces(request, session: current, uploadProgress: uploadProgress)
         guard response.statusCode == 401 else { return response }
 
         let refreshed = try await refreshSession()
-        response = try await sendWithProof(request, session: refreshed, uploadProgress: uploadProgress)
-        if DPoPResponse.requiresNewNonce(response) {
-            response = try await sendWithProof(request, session: refreshed, uploadProgress: uploadProgress)
-        }
+        response = try await sendAnsweringNonces(request, session: refreshed, uploadProgress: uploadProgress)
         if response.statusCode == 401 {
             invalidateSession()
             throw ATProtoError.sessionExpired
+        }
+        return response
+    }
+
+    /// Runs `operation` with every authenticated request it makes tied to
+    /// `account`: once that account signs out, or another signs in, the
+    /// next request throws `accountChanged` instead of being sent. For
+    /// writes that outlive the screen that started them, such as a like or
+    /// an upload, so they cannot land in whichever account is signed in by
+    /// the time they reach the PDS.
+    public static func withAccount<T: Sendable>(_ account: DID,
+                                                _ operation: @Sendable () async throws -> T) async throws -> T {
+        try await BoundAccount.$did.withValue(account) {
+            try await operation()
+        }
+    }
+
+    /// Throws unless the request's bound account, if any, is signed in.
+    private func checkBoundAccount() throws {
+        guard let expected = BoundAccount.did else { return }
+        guard let current = session?.did, current == expected else {
+            throw ATProtoError.accountChanged(expected: expected.rawValue, current: session?.did.rawValue)
+        }
+    }
+
+    /// Sends, then sends again while the server asks for a new nonce, at
+    /// most `maxNonceRetries` more times.
+    private func sendAnsweringNonces(_ request: URLRequest, session: OAuthSession,
+                                     uploadProgress: UploadProgressHandler?) async throws -> HTTPResponse {
+        try checkBoundAccount()
+        var response = try await sendWithProof(request, session: session, uploadProgress: uploadProgress)
+        var retries = 0
+        while DPoPResponse.requiresNewNonce(response) {
+            guard retries < Self.maxNonceRetries else {
+                let host = request.url?.hostName ?? "unknown host"
+                throw ATProtoError.serverUnavailable(.serverError(host: host, status: response.statusCode))
+            }
+            retries += 1
+            try checkBoundAccount()
+            response = try await sendWithProof(request, session: session, uploadProgress: uploadProgress)
         }
         return response
     }

@@ -45,6 +45,8 @@ enum UserFacingError {
             return "Your session has expired. Please sign in again."
         case .notSignedIn:
             return "You are not signed in."
+        case .accountChanged:
+            return "You signed out before this finished, so it was not sent."
         case .xrpc(_, .some("AuthenticationRequired"), _):
             // A feed built for the viewer, such as Following.
             return "Sign in to see this feed."

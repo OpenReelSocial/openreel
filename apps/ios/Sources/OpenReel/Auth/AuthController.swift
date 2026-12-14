@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import Observation
 import OpenReelATProto
@@ -149,7 +150,8 @@ final class AuthController {
             do {
                 let session = try await authorize(request)
                 phase = .signedIn(session)
-            } catch is CancellationError {
+            } catch let error where Self.isUserCancellation(error) || Task.isCancelled {
+                // Closing the browser sheet or tapping Cancel is not a failure.
                 phase = .signedOut(message: nil)
             } catch ATProtoError.invalidIdentifier where request.isAccountCreation {
                 // The generic message asks for a handle, which does not apply here.
@@ -158,6 +160,15 @@ final class AuthController {
                 phase = .signedOut(message: UserFacingError.message(for: error))
             }
         }
+    }
+
+    /// The user closed the browser sheet (`canceledLogin`, also what the
+    /// loopback flow sees when its sheet is dismissed) or the in-app Cancel
+    /// cancelled the task.
+    private static func isUserCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin { return true }
+        return false
     }
 
     private func begin(_ request: AuthorizationRequest, redirectURI: String? = nil) async throws -> PendingAuthorization {

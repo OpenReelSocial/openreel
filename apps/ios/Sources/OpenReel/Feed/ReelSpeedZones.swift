@@ -11,9 +11,12 @@ import UIKit
 /// The hold is a UIKit long press rather than a SwiftUI long press sequenced
 /// into a drag: SwiftUI treats that sequence as a drag from the first touch,
 /// which stops the feed's scroll view from paging, while a long press simply
-/// fails once the finger moves. Bridging UIKit recognizers needs iOS 18.
-@available(iOS 18.0, *)
+/// fails once the finger moves. Bridging UIKit recognizers needs iOS 18, so
+/// on iOS 17 a plain SwiftUI long press, which also fails once the finger
+/// moves, toggles the lock instead: hold an edge to lock 2×, hold again to
+/// return to 1×. There is no temporary hold or swipe there.
 struct ReelSpeedZones: View {
+    let isLocked: Bool
     let onHold: (Bool) -> Void
     let onLock: (Bool) -> Void
 
@@ -31,11 +34,29 @@ struct ReelSpeedZones: View {
         .accessibilityHidden(true)
     }
 
+    @ViewBuilder
     private var zone: some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .gesture(SpeedHoldGesture(onHold: onHold, onLock: onLock))
+        if #available(iOS 18.0, *) {
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(SpeedHoldGesture(onHold: onHold, onLock: onLock))
+        } else {
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(
+                    LongPressGesture(minimumDuration: SpeedHold.duration, maximumDistance: SpeedHold.slop)
+                        .onEnded { _ in onLock(!isLocked) }
+                )
+        }
     }
+}
+
+/// Timing shared by the iOS 18 hold and the iOS 17 toggle.
+private enum SpeedHold {
+    static let duration: TimeInterval = 0.3
+    /// How far the finger may move before the iOS 17 press fails and the
+    /// feed pages instead.
+    static let slop: CGFloat = 10
 }
 
 /// A long press that reports the hold, then each swipe down (lock) or up
@@ -45,7 +66,6 @@ private struct SpeedHoldGesture: UIGestureRecognizerRepresentable {
     let onHold: (Bool) -> Void
     let onLock: (Bool) -> Void
 
-    private static let holdDuration: TimeInterval = 0.3
     /// Vertical travel during a hold that counts as a swipe.
     private static let swipeDistance: CGFloat = 50
 
@@ -61,7 +81,7 @@ private struct SpeedHoldGesture: UIGestureRecognizerRepresentable {
 
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let recognizer = UILongPressGestureRecognizer()
-        recognizer.minimumPressDuration = Self.holdDuration
+        recognizer.minimumPressDuration = SpeedHold.duration
         return recognizer
     }
 

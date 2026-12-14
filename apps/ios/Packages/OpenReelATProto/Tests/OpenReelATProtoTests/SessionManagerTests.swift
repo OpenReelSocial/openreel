@@ -540,6 +540,128 @@ final class SessionManagerTests: XCTestCase {
         XCTAssertNil(live)
     }
 
+    func testEndlessNonceChallengesAreAServerErrorAndKeepTheSession() async throws {
+        try store.save(Fixtures.session(expiresAt: clock.now.addingTimeInterval(600)))
+        try await manager.restore()
+        transport.json("POST", tokenURL, Fixtures.tokenJSON(access: "access-2"))
+        // Asks for a nonce every time and never accepts one.
+        transport.on("GET", sessionURL) { _ in
+            HTTPResponse(statusCode: 401, headers: ["DPoP-Nonce": "n", "WWW-Authenticate": #"DPoP error="use_dpop_nonce""#])
+        }
+
+        do {
+            _ = try await manager.authorizedSend(XRPC.queryRequest(service: Fixtures.pds, nsid: "com.atproto.server.getSession", parameters: [:]))
+            XCTFail("expected a server error")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .serverUnavailable(.serverError(host: Fixtures.pds.hostName!, status: 401)))
+        }
+        XCTAssertEqual(transport.requests(matching: sessionURL).count, 1 + ATProtoSessionManager.maxNonceRetries)
+        XCTAssertTrue(transport.requests(matching: tokenURL).isEmpty, "a nonce challenge is not a rejected token")
+        XCTAssertEqual(try store.load()?.accessToken, "access-0")
+        let live = await manager.session
+        XCTAssertNotNil(live, "the user stays signed in")
+    }
+
+    func testNonceChallengesAfterARefreshAreAlsoBounded() async throws {
+        try store.save(Fixtures.session(expiresAt: clock.now.addingTimeInterval(600)))
+        try await manager.restore()
+        transport.json("POST", tokenURL, Fixtures.tokenJSON(access: "access-2", refresh: "refresh-2"))
+        transport.on("GET", sessionURL) { request in
+            if request.value(forHTTPHeaderField: "Authorization") == "DPoP access-0" {
+                return HTTPResponse(statusCode: 401, headers: ["WWW-Authenticate": #"DPoP error="invalid_token""#])
+            }
+            return HTTPResponse(statusCode: 401, headers: ["DPoP-Nonce": "n", "WWW-Authenticate": #"DPoP error="use_dpop_nonce""#])
+        }
+
+        do {
+            _ = try await manager.authorizedSend(XRPC.queryRequest(service: Fixtures.pds, nsid: "com.atproto.server.getSession", parameters: [:]))
+            XCTFail("expected a server error")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .serverUnavailable(.serverError(host: Fixtures.pds.hostName!, status: 401)))
+        }
+        XCTAssertEqual(transport.requests(matching: sessionURL).count, 1 + 1 + ATProtoSessionManager.maxNonceRetries)
+        XCTAssertEqual(transport.requests(matching: tokenURL).count, 1)
+        XCTAssertEqual(try store.load()?.accessToken, "access-2", "the refreshed session is kept")
+    }
+
+    // MARK: - Requests tied to an account
+
+    func testBoundRequestIsSentWhileItsAccountIsSignedIn() async throws {
+        try store.save(Fixtures.session(expiresAt: clock.now.addingTimeInterval(600)))
+        try await manager.restore()
+        transport.json("GET", sessionURL, ["did": Fixtures.did.rawValue])
+        let manager = self.manager!
+
+        let response = try await ATProtoSessionManager.withAccount(Fixtures.did) {
+            try await manager.authorizedSend(XRPC.queryRequest(service: Fixtures.pds, nsid: "com.atproto.server.getSession", parameters: [:]))
+        }
+
+        XCTAssertEqual(response.statusCode, 200)
+    }
+
+    func testBoundRequestIsNotSentForAnotherAccount() async throws {
+        try store.save(Fixtures.session(expiresAt: clock.now.addingTimeInterval(600)))
+        try await manager.restore()
+        transport.json("GET", sessionURL, ["did": Fixtures.did.rawValue])
+        let manager = self.manager!
+        let other = try DID("did:plc:someoneelse")
+
+        do {
+            _ = try await ATProtoSessionManager.withAccount(other) {
+                try await manager.authorizedSend(XRPC.queryRequest(service: Fixtures.pds, nsid: "com.atproto.server.getSession", parameters: [:]))
+            }
+            XCTFail("expected accountChanged")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .accountChanged(expected: other.rawValue, current: Fixtures.did.rawValue))
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    func testBoundWriteStopsWhenItsAccountSignsOutMidway() async throws {
+        try store.save(Fixtures.session(expiresAt: clock.now.addingTimeInterval(600)))
+        try await manager.restore()
+        transport.json("POST", revokeURL, [String: Any]())
+        let manager = self.manager!
+        let createURL = Fixtures.pds.appending(path: "xrpc/\(ATProtoSessionManager.createRecordNSID)").absoluteString
+        // The first attempt is told to use a nonce; the user signs out
+        // before the retry would go out.
+        transport.on("POST", createURL) { _ in
+            let signedOut = DispatchSemaphore(value: 0)
+            Task {
+                await manager.signOut()
+                signedOut.signal()
+            }
+            _ = signedOut.wait(timeout: .now() + 5)
+            return HTTPResponse(statusCode: 401, headers: ["DPoP-Nonce": "n", "WWW-Authenticate": #"DPoP error="use_dpop_nonce""#])
+        }
+
+        do {
+            _ = try await ATProtoSessionManager.withAccount(Fixtures.did) {
+                try await manager.createRecord(collection: LikeRecord.collection,
+                                               record: LikeRecord(subject: StrongRef(uri: "at://did:plc:x/p/1", cid: "c")))
+            }
+            XCTFail("expected accountChanged")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .accountChanged(expected: Fixtures.did.rawValue, current: nil))
+        }
+        XCTAssertEqual(transport.requests(matching: createURL).count, 1, "the retry is not sent")
+    }
+
+    func testUnboundRequestsAreUnaffected() async throws {
+        try store.save(Fixtures.session(expiresAt: clock.now.addingTimeInterval(600)))
+        try await manager.restore()
+        transport.json("GET", sessionURL, ["did": Fixtures.did.rawValue])
+        let manager = self.manager!
+        _ = try await ATProtoSessionManager.withAccount(try DID("did:plc:someoneelse")) { () -> Int in
+            // A request started outside the bound task is not tied to it.
+            let response = try await Task.detached {
+                try await manager.authorizedSend(XRPC.queryRequest(service: Fixtures.pds, nsid: "com.atproto.server.getSession", parameters: [:]))
+            }.value
+            return response.statusCode
+        }
+        XCTAssertEqual(transport.requests(matching: sessionURL).count, 1)
+    }
+
     func testAuthorizedSendRefreshesProactivelyWhenTokenIsAboutToExpire() async throws {
         try store.save(Fixtures.session(expiresAt: clock.now.addingTimeInterval(600)))
         try await manager.restore()

@@ -30,11 +30,11 @@ Rows at a glance:
 | 5   | Account switching                         | Manual only                                 |
 | 6   | In-app recording                          | Manual only (physical iPhone)               |
 | 7   | Posting                                   | Manual only                                 |
-| 22  | Feed load and refresh                     | Partly blocked (no refresh-failure message) |
+| 22  | Feed load and refresh                     | Manual only                                 |
 | 23  | Switching feeds                           | Manual only                                 |
 | 25  | Only the visible video plays              | Manual only                                 |
 | 26  | Pause and scrub                           | Manual only                                 |
-| 27  | Double speed                              | Manual only (gestures need iOS 18)          |
+| 27  | Double speed                              | Manual only (iOS 17 has a simpler gesture)  |
 | 28  | Likes                                     | Manual only                                 |
 | 29  | Watch events                              | Manual only (exact 2,000 ms boundary is not hand-testable) |
 | 40  | Device compatibility                      | Manual only                                 |
@@ -219,9 +219,8 @@ built; importing external videos is not.
 
 1. Tap **Sign In** with A's handle. When the browser sheet appears, tap
    **Cancel** in the sheet.
-   - Expected: the first screen again. Record whether any message shows; a
-     dismissed sheet may show "Sign-in was cancelled." (from
-     `UserFacingError.swift`). The plan expects no error; record the exact text.
+   - Expected: the first screen again with no message; the field keeps the
+     typed handle. Any red text here is a Fail; record it.
 2. Repeat, but tap the in-app **Cancel** next to "Waiting for your server…".
    - Expected: first screen, no message.
 
@@ -277,11 +276,13 @@ B has liked nothing. Know which reel you will like (note its caption).
    - Expected: no `social.openreel.video.post` with caption "from A" and no
      like from step 2 exists in B's repository (check with the
      `listRecords` commands under Inspecting records, `repo=<B>`). The Create
-     tab should not show A's draft (caption, video) to B.
-   - Risk to watch for: `PostStore` and the like writes are shared across
-     accounts in `ContentView.swift` and run against the session manager's
-     current session when they reach the PDS. A record from A appearing in
-     B's repository, or A's draft visible to B, is a Fail; file it as a bug.
+     tab is empty for B (no caption, no video), and B's hearts do not show
+     A's like.
+   - How the app ensures it: signing out or in resets the Create draft, and
+     likes, follows, posts, comments and watch events are each tied to the
+     account that started them (`ATProtoSessionManager.withAccount`), so a
+     write still in flight when that account signs out is not sent. A record
+     from A in B's repository, or A's draft visible to B, is a Fail.
 
 **Scenario 3: checking B again does not reload unchanged data**
 
@@ -429,8 +430,7 @@ Conditioner "3G".
 
 ## Row 22: Load and refresh a feed
 
-**Status:** Partly blocked: a failed refresh keeps the videos on screen but
-shows no message (see scenario 4).
+**Status:** Manual only.
 
 **Preconditions:** `make seed-videos`; signed in as A.
 
@@ -466,10 +466,14 @@ shows no message (see scenario 4).
    - Expected: an error message (for example "Could not reach localhost.")
      with **Try again**. Start appview, tap **Try again**: the feed loads.
 2. With the feed loaded, stop appview again and pull to refresh.
-   - Expected: the existing reels stay visible and keep playing.
-   - **Not implemented:** no error is shown for the failed refresh.
-     `FeedStore.pagingError` is set but `FeedView.swift` never displays it.
-     Record "videos kept: Pass; message: Not implemented".
+   - Expected: the existing reels stay visible and keep playing, and an
+     orange banner under the feed wheel shows the error (for example "Could
+     not reach localhost.") with **Retry**. Tapping **Retry** while appview
+     is still stopped keeps the banner.
+3. Start appview and tap **Retry**.
+   - Expected: the banner goes away and the feed is replaced by its first
+     page, as in scenario 2. A failure while loading the next page shows the
+     same banner; **Retry** then loads that page without leaving your place.
 
 | Date | Tester | Device | iOS | Build | Backend | Scenario | Result | Notes |
 | ---- | ------ | ------ | --- | ----- | ------- | -------- | ------ | ----- |
@@ -609,9 +613,9 @@ Watch History on (Profile > Account settings > Engagement).
 
 ## Row 27: Temporary and locked double speed
 
-**Status:** Manual only. The hold gestures need **iOS 18**
-(`ReelSpeedZones` is `@available(iOS 18.0, *)`). On iOS 17 there is no
-gesture; double speed is reachable only through the VoiceOver action "Play at
+**Status:** Manual only. Scenarios 1–4 need **iOS 18**: the hold-and-swipe
+gesture bridges a UIKit recognizer, which SwiftUI allows only from iOS 18. On
+iOS 17 run scenario 5 instead. Both also offer the VoiceOver action "Play at
 double speed". Record the iOS version.
 
 The speed zones are the outer 28% of the reel's width on the left and right.
@@ -637,6 +641,15 @@ The speed zones are the outer 28% of the reel's width on the left and right.
 
 1. Lock 2x, swipe to the next reel. Expected: the new reel plays at 1x. Swipe
    back and record whether the first reel is at 1x or 2x.
+
+**Scenario 5 (iOS 17 only): hold to lock and unlock 2x**
+
+1. Touch and hold an edge (about 0.3 s), then lift. Expected: a brief "2×
+   locked" confirmation and 2x playback that continues after lifting. There
+   is no temporary 2x while holding and no swipe.
+2. Hold an edge again and lift. Expected: back to 1x.
+3. Swipe up starting from an edge without pausing first. Expected: the feed
+   pages to the next reel; the speed does not change.
 
 Also check that a hold on an edge does not page the feed or the tabs, and that
 a quick tap on an edge still pauses.
@@ -740,7 +753,7 @@ newest watch event before starting.
 
 | Slot          | Example                                   | Why                                   |
 | ------------- | ----------------------------------------- | ------------------------------------- |
-| Oldest OS     | Any device or Simulator on iOS 17.x       | Deployment target; no 2x hold gesture |
+| Oldest OS     | Any device or Simulator on iOS 17.x       | Deployment target; 2x hold toggles    |
 | Small screen  | iPhone SE (3rd gen) Simulator or device   | 4.7-inch, home button, no notch       |
 | Current       | A recent iPhone on the latest iOS         | Main target                           |
 | Large screen  | iPhone 16 Pro Max Simulator or device     | Largest layout                        |
@@ -749,7 +762,8 @@ newest watch event before starting.
 
 1. Sign in (Row 4 scenario 1).
 2. Browse 10 reels, switch feeds, open a profile and play from its grid.
-3. Like, pause, scrub, and (iOS 18+) hold for 2x.
+3. Like, pause, scrub, and hold an edge for 2x (on iOS 17 the hold locks 2x;
+   Row 27 scenario 5).
 4. Post a clip from the library (Row 7 scenario 1); on a physical device also
    record one (Row 6 scenario 1).
 5. Settings > Accessibility > Display & Text Size > Larger Text: set to the
@@ -837,7 +851,8 @@ Success: each done unaided within 1 minute. Note which gestures were not
 discovered (wheel drag, the My feeds button, tap-to-pause, the bottom
 scrubber, edge hold for 2x and swipe to lock), whether the selected feed and
 paused or 2x state were clear, and any accidental feed or tab swipes.
-Task 5 on iOS 17 is expected to fail (no gesture); run it on iOS 18 or later.
+On iOS 17 task 5 uses the simpler gesture (hold an edge to lock 2x, hold
+again to return to 1x; Row 27 scenario 5); record the iOS version.
 
 ## Row 43: Posting usability
 
@@ -943,6 +958,13 @@ gives roughly 120 MB; check with `ls -l`).
    that on AWS.)
    - Expected: "Your session has expired. Sign in again to post." and a
      **Sign in again** button that returns to the sign-in screen.
+2. A server stuck asking for a DPoP nonce is not an expired session. With
+   Proxyman, answer every `uploadBlob` with HTTP 401, header
+   `WWW-Authenticate: DPoP error="use_dpop_nonce"`, and a new `DPoP-Nonce`
+   header each time. Tap **Post**.
+   - Expected: "<host> is having trouble right now (HTTP 401)."; the draft is
+     kept, no **Sign in again** button, and Profile still shows the account.
+     Proxyman shows three `uploadBlob` attempts and no `/oauth/token` call.
 
 **Scenario 3: HTTP 413 explains the size limit; other errors explain the failure**
 

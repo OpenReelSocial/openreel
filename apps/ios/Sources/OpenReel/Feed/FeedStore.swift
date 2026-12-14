@@ -43,6 +43,9 @@ final class FeedStore {
     private(set) var loadedReels: [Reel] = []
     /// Set when refreshing or paging fails while reels are already on screen.
     private(set) var pagingError: String?
+    /// Whether `pagingError` came from a refresh rather than the next page,
+    /// so retrying repeats the right request.
+    @ObservationIgnored private var pagingErrorIsFromRefresh = false
     /// A reel the view should scroll to, such as a video the viewer just
     /// posted; cleared with `didReveal()`.
     private(set) var revealedReelID: String?
@@ -237,6 +240,18 @@ final class FeedStore {
         }
     }
 
+    /// Drops what was loaded for the previous viewer (a feed such as
+    /// Following is built for them) and loads the feed again for the new
+    /// one. Before the first load there is nothing to drop.
+    func accountDidChange() async {
+        guard phase != .idle else { return }
+        loadedReels = []
+        cursor = nil
+        pagingError = nil
+        phase = .loading
+        await refresh()
+    }
+
     func didReveal() {
         revealedReelID = nil
     }
@@ -264,6 +279,7 @@ final class FeedStore {
                 phase = .failed(message)
             } else {
                 pagingError = message
+                pagingErrorIsFromRefresh = true
             }
         }
     }
@@ -273,9 +289,24 @@ final class FeedStore {
         guard FeedPaging.shouldLoadMore(isLoaded: phase == .loaded, isLoadingMore: isLoadingMore, cursor: cursor,
                                         index: index, count: reels.count,
                                         threshold: FeedConfiguration.loadMoreThreshold),
-              let cursor
+              cursor != nil
         else { return }
+        await loadMore()
+    }
 
+    /// Repeats the request that set `pagingError`: the refresh, or the next
+    /// page. The reels on screen stay either way.
+    func retryAfterPagingError() async {
+        guard pagingError != nil else { return }
+        if pagingErrorIsFromRefresh {
+            await refresh()
+        } else {
+            await loadMore()
+        }
+    }
+
+    private func loadMore() async {
+        guard !isLoadingMore, let cursor else { return }
         isLoadingMore = true
         defer { isLoadingMore = false }
         let current = generation
@@ -289,6 +320,7 @@ final class FeedStore {
             guard current == generation else { return }
             // Keep the cursor; the next scroll retries.
             pagingError = UserFacingError.message(for: error)
+            pagingErrorIsFromRefresh = false
         }
     }
 

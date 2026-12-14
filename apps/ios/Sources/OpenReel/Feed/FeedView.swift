@@ -48,6 +48,10 @@ struct FeedView: View {
                         recenter: switcherRecenter
                     )
                 }
+                // A failed refresh or next page keeps the reels playing.
+                if let pagingError = store.pagingError, store.phase == .loaded {
+                    pagingErrorBanner(pagingError)
+                }
                 if isShowingSpeedBadge {
                     ReelSpeedBadge(isHeld: playback.isSpeedHeld, isLocked: playback.isSpeedLocked)
                         .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -269,6 +273,25 @@ struct FeedView: View {
         }
         .foregroundStyle(.white)
         .padding(32)
+    }
+
+    /// Same shape as the profile's unavailable banner, on a solid backing so
+    /// it reads over video.
+    private func pagingErrorBanner(_ message: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "wifi.exclamationmark")
+            Text(message)
+                .font(.footnote)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Retry") {
+                Task { await store.retryAfterPagingError() }
+            }
+            .font(.footnote.weight(.semibold))
+        }
+        .foregroundStyle(.orange)
+        .padding(12)
+        .background(MonoTheme.background.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 16)
     }
 
     /// Points playback at the visible reel and pages in more when near the

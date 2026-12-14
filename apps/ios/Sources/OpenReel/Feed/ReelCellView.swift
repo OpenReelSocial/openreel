@@ -72,9 +72,7 @@ struct ReelCellView: View {
                     .blur(radius: isCovered ? 60 : 0, opaque: true)
                 scrims
                 status
-                if #available(iOS 18.0, *) {
-                    ReelSpeedZones(onHold: onSpeedHold, onLock: onSpeedLock)
-                }
+                ReelSpeedZones(isLocked: isSpeedLocked, onHold: onSpeedHold, onLock: onSpeedLock)
             }
         }
         .contentShape(Rectangle())
