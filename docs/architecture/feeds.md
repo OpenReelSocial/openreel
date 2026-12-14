@@ -425,7 +425,9 @@ iOS app ──getFeed(at://feeds.example.com/…/cats)──▶ AppView ──ge
 ```
 
 A generator serves `social.openreel.feed.describeFeedGenerator` and
-`social.openreel.feed.getFeedSkeleton` over HTTPS at its domain. Its feed URIs
+`social.openreel.feed.getFeedSkeleton` over HTTPS at its domain.
+[Building a feed generator](../guides/feed-generator.md) is the guide for
+someone writing one, with a working example in `examples/feed-generator/`. Its feed URIs
 use that domain, or `did:web:` plus the domain, as the authority:
 `at://feeds.example.com/social.openreel.feed.generator/cats`.
 

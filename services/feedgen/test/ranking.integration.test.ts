@@ -83,6 +83,73 @@ describe.skipIf(!hasDb)('weighted ranking against Postgres', () => {
     return page.feed.map((item) => item.post.split('/').pop() ?? '')
   }
 
+  it('ranks a post with 10 likes above one with 2 in a likes-only feed', async () => {
+    // The less-liked post is newer, so newest-first cannot explain the order.
+    await post('ten', { ageHours: 5, stats: { likes: 10 } })
+    await post('two', { ageHours: 1, stats: { likes: 2 } })
+
+    expect(await rank([{ signal: 'likes', weight: 1 }])).toEqual(['ten', 'two'])
+  })
+
+  it('ranks by views in a views-only feed', async () => {
+    await post('few', { ageHours: 1, stats: { views: 3 } })
+    await post('many', { ageHours: 5, stats: { views: 30 } })
+
+    expect(await rank([{ signal: 'views', weight: 1 }])).toEqual(['many', 'few'])
+  })
+
+  it('puts the newer of two equally liked and watched posts first when recency counts', async () => {
+    const same = { views: 20, completion: 0.5, likes: 4, viewers: 20, viewerLikes: 4 }
+    await post('older', { ageHours: 48, stats: same })
+    await post('newer', { ageHours: 2, stats: same })
+
+    expect(
+      await rank([
+        { signal: 'likes', weight: 0.4 },
+        { signal: 'views', weight: 0.3 },
+        { signal: 'recency', weight: 0.3, halfLifeHours: 24 },
+      ]),
+    ).toEqual(['newer', 'older'])
+  })
+
+  it('lets the recency weight outrank a small lead in likes', async () => {
+    await post('older', { ageHours: 72, stats: { likes: 10 } })
+    await post('newer', { ageHours: 0, stats: { likes: 9 } })
+
+    // likes alone: 1.0 vs 0.9.
+    expect(await rank([{ signal: 'likes', weight: 1 }])).toEqual(['older', 'newer'])
+    // Half recency (halving every 24 h): older 0.5 + 0.0625, newer 0.45 + 0.5.
+    expect(
+      await rank([
+        { signal: 'likes', weight: 0.5 },
+        { signal: 'recency', weight: 0.5, halfLifeHours: 24 },
+      ]),
+    ).toEqual(['newer', 'older'])
+  })
+
+  it('counts missing like and view totals as zero, and puts newer posts first on equal scores', async () => {
+    // No stats row at all, a stats row of zeros, and a liked and viewed post.
+    await post('nostats-old', { ageHours: 4 })
+    await post('zeros', { ageHours: 3, stats: { views: 0, likes: 0 } })
+    await post('nostats-new', { ageHours: 2 })
+    await post('engaged', { ageHours: 10, stats: { views: 5, likes: 1 } })
+
+    const weights: SignalWeight[] = [
+      { signal: 'likes', weight: 0.5 },
+      { signal: 'views', weight: 0.5 },
+    ]
+    expect(await rank(weights)).toEqual(['engaged', 'nostats-new', 'zeros', 'nostats-old'])
+  })
+
+  it('is newest first when no post has likes or views at all', async () => {
+    await post('b', { ageHours: 2 })
+    await post('a', { ageHours: 1 })
+    await post('c', { ageHours: 3, stats: {} })
+
+    expect(await rank([{ signal: 'likes', weight: 1 }])).toEqual(['a', 'b', 'c'])
+    expect(await rank([{ signal: 'views', weight: 1 }])).toEqual(['a', 'b', 'c'])
+  })
+
   it('scores a post with no stats or no views at the site mean completion', async () => {
     // Site mean is (40 * 0.9 + 40 * 0.3) / 80 = 0.6.
     await post('high', { ageHours: 3, stats: { views: 40, completion: 0.9 } })
