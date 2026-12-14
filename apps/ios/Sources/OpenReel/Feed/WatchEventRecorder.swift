@@ -10,7 +10,7 @@ final class WatchEventRecorder {
     /// `UserDefaults` key of the opt-in. Off unless the viewer turns it on.
     static let sharingKey = "shareWatchHistory"
     /// A shorter watch is a scroll past, not a view.
-    static let minimumWatchMs = 2_000
+    static let minimumWatchMs = WatchSharingPolicy.minimumWatchMs
 
     private let auth: AuthController
 
@@ -21,20 +21,17 @@ final class WatchEventRecorder {
     /// `context` is the surface it was watched from, one of the Lexicon's
     /// known values (`feed`, `profile`).
     func record(_ watch: WatchSession, context: String = "feed") {
-        guard UserDefaults.standard.bool(forKey: Self.sharingKey),
-              auth.session != nil,
-              watch.watchedMs >= Self.minimumWatchMs
-        else { return }
-
-        let record = WatchEventRecord(
+        // The conditions and the record's contents are `WatchSharingPolicy`'s.
+        guard let record = WatchSharingPolicy.record(
             subject: StrongRef(uri: watch.reel.id, cid: watch.reel.cid),
-            watchDurationMs: watch.watchedMs,
+            watchedMs: watch.watchedMs,
             videoDurationMs: watch.videoDurationMs,
-            // The feed has no mute control; clips always play with sound.
-            soundEnabled: true,
             rewatchCount: watch.rewatchCount,
-            context: context
-        )
+            context: context,
+            sharingEnabled: UserDefaults.standard.bool(forKey: Self.sharingKey),
+            signedIn: auth.session != nil
+        ) else { return }
+
         let manager = auth.manager
         let uri = watch.reel.id
         Task {

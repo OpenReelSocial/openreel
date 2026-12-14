@@ -23,6 +23,35 @@ final class SignInInputTests: XCTestCase {
         }
     }
 
+    func testAcceptsDIDWebAndNormalisesTypedIdentifiers() throws {
+        XCTAssertEqual(try SignInInput.parse("did:web:pds.example.com", allowInsecureLocalhost: false), .identity("did:web:pds.example.com"))
+        XCTAssertEqual(try SignInInput.parse("  did:plc:abc123\n", allowInsecureLocalhost: false), .identity("did:plc:abc123"))
+        XCTAssertEqual(try SignInInput.parse("Alice.Example.COM", allowInsecureLocalhost: false), .identity("alice.example.com"))
+        XCTAssertEqual(try SignInInput.parse("@bob.example.com", allowInsecureLocalhost: false), .identity("bob.example.com"))
+        XCTAssertEqual(try SignInInput.parse("https://pds.example.com", allowInsecureLocalhost: false),
+                       .server(URL(string: "https://pds.example.com")!))
+        XCTAssertEqual(try SignInInput.parse("http://127.0.0.1:2583", allowInsecureLocalhost: true),
+                       .server(URL(string: "http://127.0.0.1:2583")!))
+    }
+
+    func testRejectsMalformedHandlesAndUnsupportedDIDs() {
+        for bad in [
+            "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK", "did:example:123", "did:plc:", "did:web:",
+            "alice..example.com", "-alice.example.com", "alice-.example.com", "alice@example.com", "@@alice.example.com",
+            "alice.example.com/path", "alice.local", "ftp://pds.example.com", "pds.example.com:443",
+        ] {
+            XCTAssertThrowsError(try SignInInput.parse(bad, allowInsecureLocalhost: false), bad) {
+                XCTAssertEqual($0 as? ATProtoError, .invalidIdentifier(bad), bad)
+            }
+        }
+    }
+
+    func testPlainHTTPIsRefusedForAnyNonLoopbackHost() {
+        for bad in ["http://pds.example.com", "http://192.168.1.10:3000", "http://localhost.example.com"] {
+            XCTAssertThrowsError(try SignInInput.parse(bad, allowInsecureLocalhost: true), bad)
+        }
+    }
+
     func testServerAddressesTreatBareNamesAsHosts() throws {
         // On the sign-in screen this would be a handle; here it is a server.
         XCTAssertEqual(try SignInInput.parseServer(" pds.example.com ", allowInsecureLocalhost: false),
@@ -222,6 +251,42 @@ final class SessionManagerTests: XCTestCase {
             XCTAssertEqual(error as? ATProtoError, .accountMismatch(expected: Fixtures.did.rawValue, received: "did:plc:mallory"))
         }
         XCTAssertNil(try store.load())
+    }
+
+    func testNoRejectedSignInResponseSavesASession() async throws {
+        // Each case: a callback the app must refuse, and the token response
+        // the server would give if the code were (wrongly) exchanged.
+        let cases: [(name: String, callback: (String) -> URL, token: [String: Any])] = [
+            ("changed state", { _ in self.callback(state: "tampered") }, Fixtures.tokenJSON()),
+            ("wrong server", { self.callback(state: $0, iss: "https://evil.example.com") }, Fixtures.tokenJSON()),
+            ("missing server", { state in
+                URL(string: Fixtures.client.redirectURI)!.appendingQueryItems(["state": state, "code": "code-1"])
+            }, Fixtures.tokenJSON()),
+            ("denied", { state in
+                URL(string: Fixtures.client.redirectURI)!.appendingQueryItems(["state": state, "error": "access_denied", "iss": Fixtures.pds.absoluteString])
+            }, Fixtures.tokenJSON()),
+            ("missing code", { state in
+                URL(string: Fixtures.client.redirectURI)!.appendingQueryItems(["state": state, "iss": Fixtures.pds.absoluteString])
+            }, Fixtures.tokenJSON()),
+            ("another account", { self.callback(state: $0) }, Fixtures.tokenJSON(sub: "did:plc:mallory")),
+        ]
+        for testCase in cases {
+            transport = StubTransport()
+            store = InMemorySessionStore()
+            manager = makeManager()
+            Fixtures.stubIdentityAndDiscovery(transport)
+            stubPAR()
+            transport.json("POST", tokenURL, testCase.token)
+            let pending = try await manager.beginSignIn(identifier: "alice.example.com")
+
+            do {
+                _ = try await manager.completeSignIn(callbackURL: testCase.callback(pending.state), pending: pending)
+                XCTFail("\(testCase.name): expected the sign-in to be rejected")
+            } catch {}
+            XCTAssertNil(try store.load(), testCase.name)
+            let live = await manager.session
+            XCTAssertNil(live, testCase.name)
+        }
     }
 
     func testServerFirstSignInResolvesAccountFromToken() async throws {
@@ -505,6 +570,64 @@ final class SessionManagerTests: XCTestCase {
         XCTAssertEqual(transport.requests(matching: tokenURL).count, 1, "a single-use refresh token must only be presented once")
     }
 
+    func testConcurrentCallersAllUseTheRenewedToken() async throws {
+        try store.save(Fixtures.session(expiresAt: clock.now.addingTimeInterval(600)))
+        try await manager.restore()
+        transport.json("POST", tokenURL, Fixtures.tokenJSON(access: "access-2"))
+        transport.json("GET", sessionURL, ["did": Fixtures.did.rawValue])
+        clock.now = clock.now.addingTimeInterval(600)
+        let request = XRPC.queryRequest(service: Fixtures.pds, nsid: "com.atproto.server.getSession", parameters: [:])
+
+        let manager = self.manager!
+        async let first = manager.authorizedSend(request)
+        async let second = manager.authorizedSend(request)
+        async let third = manager.authorizedSend(request)
+        _ = try await (first, second, third)
+
+        XCTAssertEqual(transport.requests(matching: tokenURL).count, 1)
+        let sent = transport.requests(matching: sessionURL)
+        XCTAssertEqual(sent.count, 3)
+        for request in sent {
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "DPoP access-2")
+            let proof = decodeProof(try XCTUnwrap(request.value(forHTTPHeaderField: "DPoP")))
+            XCTAssertEqual(proof.payload["ath"] as? String, SHA256Digest.base64URL(of: "access-2"))
+        }
+    }
+
+    func testRejectedRenewalBeforeARequestRequiresSignIn() async throws {
+        try store.save(Fixtures.session(expiresAt: clock.now.addingTimeInterval(600)))
+        try await manager.restore()
+        transport.json("POST", tokenURL, status: 400, ["error": "invalid_grant"])
+        transport.json("GET", sessionURL, ["did": Fixtures.did.rawValue])
+        clock.now = clock.now.addingTimeInterval(600)
+
+        do {
+            _ = try await manager.authorizedSend(XRPC.queryRequest(service: Fixtures.pds, nsid: "com.atproto.server.getSession", parameters: [:]))
+            XCTFail("expected sessionExpired")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .sessionExpired)
+        }
+        XCTAssertTrue(transport.requests(matching: sessionURL).isEmpty, "the stale token is not sent")
+        XCTAssertNil(try store.load())
+        let live = await manager.session
+        XCTAssertNil(live)
+    }
+
+    func testRenewalIssuedForAnotherAccountIsRejected() async throws {
+        try store.save(Fixtures.session(expiresAt: clock.now))
+        transport.json("POST", tokenURL, Fixtures.tokenJSON(access: "access-2", sub: "did:plc:mallory"))
+
+        do {
+            try await manager.restore()
+            XCTFail("expected accountMismatch")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .accountMismatch(expected: Fixtures.did.rawValue, received: "did:plc:mallory"))
+        }
+        XCTAssertNil(try store.load())
+        let live = await manager.session
+        XCTAssertNil(live)
+    }
+
     func testRequestsWithoutSessionFail() async {
         do {
             _ = try await manager.authorizedSend(URLRequest(url: Fixtures.pds))
@@ -546,6 +669,30 @@ final class SessionManagerTests: XCTestCase {
             XCTFail("expected notSignedIn")
         } catch {
             XCTAssertEqual(error as? ATProtoError, .notSignedIn)
+        }
+    }
+
+    func testSignedOutSessionIsGoneAfterRelaunch() async throws {
+        for serverOnline in [true, false] {
+            transport = StubTransport()
+            store = InMemorySessionStore()
+            manager = makeManager()
+            try store.save(Fixtures.session(expiresAt: clock.now.addingTimeInterval(600)))
+            try await manager.restore()
+            if serverOnline {
+                transport.json("POST", revokeURL, [String: Any]())
+            } else {
+                transport.unavailable("POST", revokeURL)
+            }
+
+            await manager.signOut()
+
+            // Reopening the app builds a new manager over the same store.
+            let relaunched = makeManager(store: store)
+            let restored = try await relaunched.restore()
+            XCTAssertNil(restored, serverOnline ? "online" : "offline")
+            XCTAssertEqual(transport.requests.map { $0.url?.absoluteString ?? "" }, [revokeURL],
+                           "only the revocation; restoring an empty store makes no request")
         }
     }
 

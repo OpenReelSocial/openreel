@@ -270,8 +270,10 @@ final class FeedStore {
 
     /// Fetches the next page once `index` is close enough to the end.
     func loadMoreIfNeeded(currentIndex index: Int) async {
-        guard phase == .loaded, !isLoadingMore, let cursor,
-              index >= reels.count - FeedConfiguration.loadMoreThreshold
+        guard FeedPaging.shouldLoadMore(isLoaded: phase == .loaded, isLoadingMore: isLoadingMore, cursor: cursor,
+                                        index: index, count: reels.count,
+                                        threshold: FeedConfiguration.loadMoreThreshold),
+              let cursor
         else { return }
 
         isLoadingMore = true
@@ -311,27 +313,23 @@ final class FeedStore {
     /// empty with a cursor, and the viewer's preferences can hide every post
     /// on a page. Follow a few of those before showing nothing.
     private func fetch(after cursor: String?) async throws -> ([VideoPostView], String?) {
-        var cursor = cursor
-        var posts: [VideoPostView] = []
+        var follower = FeedPageFollower(after: cursor)
         let feed = selectedFeedURI
         // Only the AppView's own feeds get the viewer's identity; feeds added
         // from other domains are requested anonymously (ADR-0010). A
         // personalized feed gets it only once the viewer agreed (ADR-0014).
         let generator = feeds.first { $0.uri == feed && consents.allows($0) }?.did
-        for _ in 0..<3 {
-            let page = try await loadPage(feed, generator, cursor)
-            posts += page.feed
-            cursor = page.cursor
-            let showsSomething = posts.contains { !moderation.isHidden(Reel(post: $0)) }
-            if showsSomething || cursor == nil { break }
+        var wantsMore = true
+        while wantsMore {
+            let page = try await loadPage(feed, generator, follower.cursor)
+            wantsMore = follower.add(page) { !moderation.isHidden(Reel(post: $0)) }
         }
-        return (posts, cursor)
+        return (follower.posts, follower.cursor)
     }
 
     /// `ForEach` and the scroll position need unique IDs; a post can reappear
     /// across pages if the feed changed between requests.
     private static func unique(_ reels: [Reel], excluding seen: Set<String>) -> [Reel] {
-        var seen = seen
-        return reels.filter { seen.insert($0.id).inserted }
+        FeedPaging.unique(reels, excluding: seen) { $0.id }
     }
 }

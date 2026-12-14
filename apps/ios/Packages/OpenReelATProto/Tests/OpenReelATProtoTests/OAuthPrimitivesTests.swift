@@ -113,6 +113,82 @@ final class ServerMetadataTests: XCTestCase {
         XCTAssertThrowsError(try metadata.validate(fetchedFrom: "https://pds.example.com", client: Fixtures.client))
     }
 
+    func testRejectsServersThatDoNotAdvertiseES256OrS256() throws {
+        for key in ["dpop_signing_alg_values_supported", "code_challenge_methods_supported"] {
+            var json = Fixtures.authServerJSON
+            json.removeValue(forKey: key)
+            let metadata = try JSONDecoder().decode(AuthorizationServerMetadata.self, from: JSONSerialization.data(withJSONObject: json))
+            XCTAssertThrowsError(try metadata.validate(fetchedFrom: "https://pds.example.com", client: Fixtures.client), key) {
+                guard case .invalidServerMetadata = $0 as? ATProtoError else { return XCTFail("unexpected \($0)") }
+            }
+        }
+    }
+
+    func testRejectsAnIssuerWithAPathOrAnotherPort() throws {
+        for issuer in ["https://pds.example.com/oauth", "https://pds.example.com:8443"] {
+            var json = Fixtures.authServerJSON
+            json["issuer"] = issuer
+            let metadata = try JSONDecoder().decode(AuthorizationServerMetadata.self, from: JSONSerialization.data(withJSONObject: json))
+            XCTAssertThrowsError(try metadata.validate(fetchedFrom: "https://pds.example.com", client: Fixtures.client), issuer)
+        }
+    }
+
+    func testRejectsPlainHTTPForNonLoopbackHostsEvenForTheLoopbackClient() throws {
+        var json = Fixtures.authServerJSON
+        json["issuer"] = "http://pds.example.com"
+        let metadata = try JSONDecoder().decode(AuthorizationServerMetadata.self, from: JSONSerialization.data(withJSONObject: json))
+        let loopback = OAuthClientConfiguration.loopback(redirectURI: URL(string: "http://127.0.0.1:49152/oauth/callback")!)
+        XCTAssertThrowsError(try metadata.validate(fetchedFrom: "http://pds.example.com", client: loopback))
+        XCTAssertThrowsError(try metadata.validate(fetchedFrom: "http://pds.example.com", client: Fixtures.client))
+    }
+
+    func testDiscoveryRejectsMetadataNamingAnotherIssuer() async {
+        let transport = StubTransport()
+        Fixtures.stubIdentityAndDiscovery(transport)
+        var json = Fixtures.authServerJSON
+        json["issuer"] = "https://evil.example.com"
+        transport.json("GET", Fixtures.pds.appending(path: ".well-known/oauth-authorization-server").absoluteString, json)
+        let discovery = OAuthServerDiscovery(client: Fixtures.client, transport: transport)
+
+        do {
+            _ = try await discovery.authorizationServer(forPDS: Fixtures.pds)
+            XCTFail("expected invalidServerMetadata")
+        } catch {
+            guard case .invalidServerMetadata = error as? ATProtoError else { return XCTFail("unexpected \(error)") }
+        }
+    }
+
+    func testDiscoveryRequiresExactlyOneAuthorizationServer() async {
+        for servers in [[String](), ["https://a.example.com", "https://b.example.com"]] {
+            let transport = StubTransport()
+            transport.json("GET", Fixtures.pds.appending(path: ".well-known/oauth-protected-resource").absoluteString,
+                           ["resource": Fixtures.pds.absoluteString, "authorization_servers": servers])
+            let discovery = OAuthServerDiscovery(client: Fixtures.client, transport: transport)
+            do {
+                _ = try await discovery.authorizationServer(forPDS: Fixtures.pds)
+                XCTFail("expected invalidServerMetadata for \(servers)")
+            } catch {
+                guard case .invalidServerMetadata = error as? ATProtoError else { return XCTFail("unexpected \(error)") }
+            }
+        }
+    }
+
+    func testDiscoveryFailsWhenTheAuthorizationServerIsDown() async {
+        let transport = StubTransport()
+        let entryway = URL(string: "https://entryway.example.com")!
+        transport.json("GET", Fixtures.pds.appending(path: ".well-known/oauth-protected-resource").absoluteString,
+                       ["resource": Fixtures.pds.absoluteString, "authorization_servers": [entryway.absoluteString]])
+        transport.unavailable("GET", entryway.absoluteString)
+        let discovery = OAuthServerDiscovery(client: Fixtures.client, transport: transport)
+
+        do {
+            _ = try await discovery.authorizationServer(forPDS: Fixtures.pds)
+            XCTFail("expected serverUnavailable")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .serverUnavailable(.unreachable(host: "entryway.example.com")))
+        }
+    }
+
     func testDiscoveryFollowsProtectedResourceToAuthorizationServer() async throws {
         let transport = StubTransport()
         let entryway = URL(string: "https://entryway.example.com")!
@@ -188,6 +264,49 @@ final class OAuthTokenClientTests: XCTestCase {
         XCTAssertEqual(body["grant_type"], "authorization_code")
         XCTAssertEqual(body["code_verifier"], "verifier")
         XCTAssertEqual(body["client_id"], Fixtures.client.clientID)
+    }
+
+    func testRetriesANonceChallengeOnlyOnce() async {
+        let transport = StubTransport()
+        let tokenURL = Fixtures.authServer.tokenEndpoint.absoluteString
+        transport.on("POST", tokenURL) { _ in
+            HTTPResponse(statusCode: 400, headers: ["DPoP-Nonce": "nonce-\(UUID().uuidString)"],
+                         body: try JSONSerialization.data(withJSONObject: ["error": "use_dpop_nonce"]))
+        }
+
+        do {
+            _ = try await makeClient(transport).exchangeCode("code", codeVerifier: "verifier", redirectURI: Fixtures.client.redirectURI)
+            XCTFail("expected the challenge to surface")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .oauth(error: "use_dpop_nonce", description: nil))
+        }
+        XCTAssertEqual(transport.requests(matching: tokenURL).count, 2)
+    }
+
+    func testTokenRequestProofsNameTheTokenEndpoint() async throws {
+        let transport = StubTransport()
+        let tokenURL = Fixtures.authServer.tokenEndpoint.absoluteString
+        transport.json("POST", tokenURL, Fixtures.tokenJSON())
+
+        _ = try await makeClient(transport).refresh(refreshToken: "refresh-0")
+
+        let proof = decodeProof(try XCTUnwrap(transport.requests(matching: tokenURL).last?.value(forHTTPHeaderField: "DPoP")))
+        XCTAssertEqual(proof.payload["htm"] as? String, "POST")
+        XCTAssertEqual(proof.payload["htu"] as? String, tokenURL)
+        XCTAssertNil(proof.payload["ath"], "no access token is bound when asking for one")
+        XCTAssertEqual(proof.header["jwk"] as? [String: String], FakeDPoPKey(rawRepresentation: Data()).publicJWK)
+    }
+
+    func testAcceptsADPoPTokenWithTheAtprotoScope() async throws {
+        let transport = StubTransport()
+        var json = Fixtures.tokenJSON()
+        json["token_type"] = "dpop"
+        transport.json("POST", Fixtures.authServer.tokenEndpoint.absoluteString, json)
+
+        let token = try await makeClient(transport).exchangeCode("c", codeVerifier: "v", redirectURI: "r")
+
+        XCTAssertEqual(token.accessToken, "access-1")
+        XCTAssertTrue(token.scopes.contains("atproto"))
     }
 
     func testRefreshWithInvalidGrantIsSessionExpired() async {

@@ -169,4 +169,83 @@ final class IdentityResolverTests: XCTestCase {
             XCTAssertEqual(error as? ATProtoError, .didResolutionFailed(did: Fixtures.did.rawValue, detail: "no #atproto_pds service"))
         }
     }
+
+    func testUnreadableWellKnownAnswerFallsBackToTheLookupService() async throws {
+        Fixtures.stubIdentityAndDiscovery(transport)
+        transport.on("GET", "https://alice.example.com/.well-known/atproto-did") { _ in
+            HTTPResponse(statusCode: 200, body: Data("<html>not a DID</html>".utf8))
+        }
+
+        let identity = try await resolver.resolveIdentity("alice.example.com")
+
+        XCTAssertEqual(identity.did, Fixtures.did)
+        XCTAssertEqual(transport.requests(matching: Fixtures.pds.absoluteString + "/xrpc/com.atproto.identity.resolveHandle").count, 1)
+    }
+
+    func testDocumentForADifferentDIDIsRejected() async {
+        Fixtures.stubIdentityAndDiscovery(transport)
+        var document = Fixtures.didDocumentJSON
+        document["id"] = "did:plc:impostor"
+        transport.json("GET", Fixtures.plc.appending(path: Fixtures.did.rawValue).absoluteString, document)
+
+        do {
+            _ = try await resolver.resolveIdentity("alice.example.com")
+            XCTFail("expected didResolutionFailed")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .didResolutionFailed(did: Fixtures.did.rawValue, detail: "document id is did:plc:impostor"))
+        }
+    }
+
+    func testHandleWhoseDocumentNamesNoPDSFails() async {
+        Fixtures.stubIdentityAndDiscovery(transport)
+        var document = Fixtures.didDocumentJSON
+        document["service"] = [Any]()
+        transport.json("GET", Fixtures.plc.appending(path: Fixtures.did.rawValue).absoluteString, document)
+
+        do {
+            _ = try await resolver.resolveIdentity("alice.example.com")
+            XCTFail("expected didResolutionFailed")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .didResolutionFailed(did: Fixtures.did.rawValue, detail: "no #atproto_pds service"))
+        }
+    }
+
+    func testPlainHTTPPDSIsRejected() async {
+        Fixtures.stubIdentityAndDiscovery(transport)
+        var document = Fixtures.didDocumentJSON
+        document["service"] = [["id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "http://pds.example.com"]]
+        transport.json("GET", Fixtures.plc.appending(path: Fixtures.did.rawValue).absoluteString, document)
+
+        do {
+            _ = try await resolver.resolveIdentity("alice.example.com")
+            XCTFail("expected didResolutionFailed")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .didResolutionFailed(did: Fixtures.did.rawValue, detail: "PDS endpoint must use https"))
+        }
+    }
+
+    func testUnknownDIDIsNotFound() async {
+        transport.json("GET", Fixtures.plc.appending(path: "did:plc:nobody").absoluteString, status: 404, ["message": "DID not registered"])
+
+        do {
+            _ = try await resolver.resolveIdentity("did:plc:nobody")
+            XCTFail("expected identityNotFound")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .identityNotFound("did:plc:nobody"))
+        }
+    }
+
+    func testHandleLookupOutageIsUnavailableNotUnknown() async {
+        transport.unavailable("GET", "https://alice.example.com")
+        transport.on("GET", Fixtures.pds.appending(path: "xrpc/com.atproto.identity.resolveHandle").absoluteString) { _ in
+            HTTPResponse(statusCode: 503)
+        }
+
+        do {
+            _ = try await resolver.resolveIdentity("alice.example.com")
+            XCTFail("expected serverUnavailable")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .serverUnavailable(.serverError(host: "pds.example.com", status: 503)))
+        }
+    }
 }
