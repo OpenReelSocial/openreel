@@ -87,48 +87,58 @@ final class LikeStore {
     }
 
     func toggle(_ reel: Reel) {
-        guard auth.session != nil, !pending.contains(reel.id) else { return }
+        guard let account = auth.session?.did, account.rawValue == loadedDID, !pending.contains(reel.id) else { return }
         if let uris = likes[reel.id] {
-            unlike(reel, records: uris)
+            unlike(reel, records: uris, as: account)
         } else {
-            like(reel)
+            like(reel, as: account)
         }
     }
 
-    private func like(_ reel: Reel) {
+    /// The write is tied to `account`: it is not sent once that account signs
+    /// out, and a result arriving after the likes shown became another
+    /// account's is dropped.
+    private func like(_ reel: Reel, as account: DID) {
         likes[reel.id] = []
         adjust(reel, by: 1)
         pending.insert(reel.id)
         let record = LikeRecord(subject: StrongRef(uri: reel.id, cid: reel.cid))
         let manager = auth.manager
         Task {
-            defer { pending.remove(reel.id) }
+            defer { if loadedDID == account.rawValue { pending.remove(reel.id) } }
             do {
-                let output = try await manager.createRecord(collection: LikeRecord.collection, record: record)
+                let output = try await ATProtoSessionManager.withAccount(account) {
+                    try await manager.createRecord(collection: LikeRecord.collection, record: record)
+                }
+                guard loadedDID == account.rawValue else { return }
                 likes[reel.id] = [output.uri]
             } catch {
                 print("[likes] could not like \(reel.id): \(error)")
+                guard loadedDID == account.rawValue else { return }
                 likes[reel.id] = nil
                 adjust(reel, by: -1)
             }
         }
     }
 
-    private func unlike(_ reel: Reel, records uris: [String]) {
+    private func unlike(_ reel: Reel, records uris: [String], as account: DID) {
         likes[reel.id] = nil
         adjust(reel, by: -1)
         pending.insert(reel.id)
         let manager = auth.manager
         Task {
-            defer { pending.remove(reel.id) }
+            defer { if loadedDID == account.rawValue { pending.remove(reel.id) } }
             do {
-                for uri in uris {
-                    // at://<did>/<collection>/<rkey>
-                    guard let rkey = uri.split(separator: "/").last else { continue }
-                    try await manager.deleteRecord(collection: LikeRecord.collection, rkey: String(rkey))
+                try await ATProtoSessionManager.withAccount(account) {
+                    for uri in uris {
+                        // at://<did>/<collection>/<rkey>
+                        guard let rkey = uri.split(separator: "/").last else { continue }
+                        try await manager.deleteRecord(collection: LikeRecord.collection, rkey: String(rkey))
+                    }
                 }
             } catch {
                 print("[likes] could not unlike \(reel.id): \(error)")
+                guard loadedDID == account.rawValue else { return }
                 likes[reel.id] = uris
                 adjust(reel, by: 1)
             }

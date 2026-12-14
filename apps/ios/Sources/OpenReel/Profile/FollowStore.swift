@@ -126,29 +126,34 @@ final class FollowStore {
     }
 
     func toggle(_ did: String) {
-        guard let viewer = auth.session?.did.rawValue, viewer == loadedDID, did != viewer,
+        guard let viewer = auth.session?.did, viewer.rawValue == loadedDID, did != viewer.rawValue,
               !pending.contains(did)
         else { return }
         if let uris = follows[did] {
-            unfollow(did, records: uris)
+            unfollow(did, records: uris, as: viewer)
         } else {
-            follow(did)
+            follow(did, as: viewer)
         }
     }
 
-    private func follow(_ did: String) {
+    /// Tied to `account` the same way as `LikeStore`'s writes.
+    private func follow(_ did: String, as account: DID) {
         follows[did] = []
         notFollowed.remove(did)
         adjust(by: 1)
         pending.insert(did)
         let manager = auth.manager
         Task {
-            defer { pending.remove(did) }
+            defer { if loadedDID == account.rawValue { pending.remove(did) } }
             do {
-                let output = try await manager.follow(did)
+                let output = try await ATProtoSessionManager.withAccount(account) {
+                    try await manager.follow(did)
+                }
+                guard loadedDID == account.rawValue else { return }
                 follows[did] = [output.uri]
             } catch {
                 print("[follows] could not follow \(did): \(error)")
+                guard loadedDID == account.rawValue else { return }
                 follows[did] = nil
                 notFollowed.insert(did)
                 adjust(by: -1)
@@ -156,20 +161,23 @@ final class FollowStore {
         }
     }
 
-    private func unfollow(_ did: String, records uris: [String]) {
+    private func unfollow(_ did: String, records uris: [String], as account: DID) {
         follows[did] = nil
         notFollowed.insert(did)
         adjust(by: -1)
         pending.insert(did)
         let manager = auth.manager
         Task {
-            defer { pending.remove(did) }
+            defer { if loadedDID == account.rawValue { pending.remove(did) } }
             do {
-                for uri in uris {
-                    try await manager.unfollow(recordURI: uri)
+                try await ATProtoSessionManager.withAccount(account) {
+                    for uri in uris {
+                        try await manager.unfollow(recordURI: uri)
+                    }
                 }
             } catch {
                 print("[follows] could not unfollow \(did): \(error)")
+                guard loadedDID == account.rawValue else { return }
                 follows[did] = uris
                 notFollowed.remove(did)
                 adjust(by: 1)

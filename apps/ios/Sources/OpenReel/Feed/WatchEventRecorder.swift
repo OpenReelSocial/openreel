@@ -30,13 +30,16 @@ final class WatchEventRecorder {
             context: context,
             sharingEnabled: UserDefaults.standard.bool(forKey: Self.sharingKey),
             signedIn: auth.session != nil
-        ) else { return }
+        ), let account = auth.session?.did else { return }
 
         let manager = auth.manager
         let uri = watch.reel.id
         Task {
             do {
-                _ = try await manager.createRecord(collection: WatchEventRecord.collection, record: record)
+                // Not written to whichever account signs in next.
+                _ = try await ATProtoSessionManager.withAccount(account) {
+                    try await manager.createRecord(collection: WatchEventRecord.collection, record: record)
+                }
             } catch {
                 // A lost view is not worth interrupting the viewer over.
                 print("[watch] could not publish watch of \(uri): \(error)")

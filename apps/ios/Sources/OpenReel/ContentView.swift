@@ -76,6 +76,12 @@ struct ContentView: View {
         .task(id: auth.session?.did.rawValue) { await likes.sync() }
         // Follow buttons and profile counts are the signed-in account's.
         .task(id: auth.session?.did.rawValue) { await follows.sync() }
+        // Nothing one account started carries over to the next: a draft,
+        // an upload in progress, or a feed built for the viewer.
+        .onChange(of: auth.session?.did.rawValue) { _, _ in
+            posts.reset()
+            Task { await feed.accountDidChange() }
+        }
         .onChange(of: auth.session?.did.rawValue, initial: true) { _, _ in
             ownProfile = auth.session.map { session in
                 ProfileStore(

@@ -151,11 +151,22 @@ final class PostStore {
             errorMessage = Self.message(for: error)
             return
         }
+        guard let account = auth.session?.did else {
+            needsSignIn = true
+            errorMessage = Self.message(for: ATProtoError.notSignedIn)
+            return
+        }
         errorMessage = nil
         needsSignIn = false
         phase = .uploading(0)
         let manager = auth.manager
         let started = Date()
+        let mimeType = video.mimeType
+        let durationMs = video.durationMs
+        let aspectRatio = video.aspectRatio
+        let progress: UploadProgressHandler = { [weak self] fraction in
+            Task { @MainActor in self?.uploadProgressed(fraction) }
+        }
 
         postTask = Task {
             // Lets the upload finish if the user leaves the app mid-way.
@@ -165,19 +176,22 @@ final class PostStore {
             let output: CreateRecordOutput
             do {
                 let data = try Data(contentsOf: video.fileURL, options: .alwaysMapped)
-                output = try await manager.postVideo(
-                    data,
-                    mimeType: video.mimeType,
-                    durationMs: video.durationMs,
-                    aspectRatio: video.aspectRatio,
-                    caption: caption,
-                    tags: tags,
-                    selfLabels: selfLabels,
-                    visibility: visibility,
-                    uploadProgress: { [weak self] fraction in
-                        Task { @MainActor in self?.uploadProgressed(fraction) }
-                    }
-                )
+                // The upload and the record are sent only while the account
+                // that wrote the draft is signed in (ContentView also resets
+                // the draft when the account changes).
+                output = try await ATProtoSessionManager.withAccount(account) {
+                    try await manager.postVideo(
+                        data,
+                        mimeType: mimeType,
+                        durationMs: durationMs,
+                        aspectRatio: aspectRatio,
+                        caption: caption,
+                        tags: tags,
+                        selfLabels: selfLabels,
+                        visibility: visibility,
+                        uploadProgress: progress
+                    )
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 phase = .ready
@@ -187,6 +201,8 @@ final class PostStore {
                 print("[post] could not post: \(error)")
                 return
             }
+            // Reset (another account signed in) while the record was written.
+            guard !Task.isCancelled else { return }
 
             print("[post] created \(output.uri) after \(Int(Date().timeIntervalSince(started)))s")
             video.discard()

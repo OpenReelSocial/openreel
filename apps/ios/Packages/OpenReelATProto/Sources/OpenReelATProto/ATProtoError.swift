@@ -46,6 +46,11 @@ public enum ATProtoError: Error, Equatable, Sendable {
     /// An authenticated call was attempted with no stored session.
     case notSignedIn
 
+    /// A request made for one account (`ATProtoSessionManager.withAccount`)
+    /// was about to be sent after that account signed out or another signed
+    /// in. Nothing was sent. `current` is the signed-in DID, if any.
+    case accountChanged(expected: String, current: String?)
+
     /// An XRPC endpoint returned a 4xx error body.
     case xrpc(status: Int, error: String?, message: String?)
 

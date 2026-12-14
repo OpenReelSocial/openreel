@@ -302,8 +302,14 @@ final class CommentStore {
     }
 
     private func write(_ item: CommentItem, text: String, parent: StrongRef?) async {
+        let manager = auth.manager
+        let subject = reel.strongRef
         do {
-            let output = try await auth.manager.postComment(text, on: reel.strongRef, parent: parent)
+            // Sent only while the comment's author is still signed in, so a
+            // retry or a slow send never posts it as another account.
+            let output = try await ATProtoSessionManager.withAccount(try DID(item.authorDID)) {
+                try await manager.postComment(text, on: subject, parent: parent)
+            }
             let posted = item.posted(as: output)
             replace(item.id, with: posted)
             ownPosts.append(posted)
