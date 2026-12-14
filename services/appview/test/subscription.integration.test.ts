@@ -266,6 +266,11 @@ describe.skipIf(!hasDb)('Jetstream subscription against Postgres', () => {
       expect.objectContaining({ message: 'boom' }),
     )
     expect(warnings).toHaveBeenCalledWith(expect.stringContaining('3kbad'))
+    // The unreadable messages get one concise warning, not one per message.
+    const dropped = warnings.mock.calls.filter(([message]) =>
+      String(message).includes('dropped unparseable Jetstream message'),
+    )
+    expect(dropped).toEqual([[expect.stringContaining('"not json"')]])
     // Progress moves past the failures rather than wedging on them.
     await subscription?.stop()
     expect(await savedCursor()).toBe(last.time_us)

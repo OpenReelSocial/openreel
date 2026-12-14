@@ -7,6 +7,8 @@ import type { Indexer } from './indexer.ts'
 
 const RECONNECT_DELAY_MS = 1_000
 const CURSOR_FLUSH_MS = 1_000
+const UNPARSEABLE_WARN_INTERVAL_MS = 60_000
+const UNPARSEABLE_PREFIX_CHARS = 80
 
 /**
  * Name of the saved cursor for a set of collections. Subscribing to a new
@@ -22,6 +24,46 @@ function decode(data: RawData): string {
   if (Array.isArray(data)) return Buffer.concat(data).toString('utf8')
   if (data instanceof ArrayBuffer) return Buffer.from(new Uint8Array(data)).toString('utf8')
   return data.toString('utf8')
+}
+
+/**
+ * Warns about Jetstream messages that are not events at all (bad JSON,
+ * missing fields, unknown kinds): the first at once, then at most one line per
+ * interval, counting the ones skipped in between. Only a short prefix of the
+ * message is logged; firehose messages carry public repository data.
+ */
+export class UnparseableLog {
+  readonly #intervalMs: number
+  readonly #now: () => number
+  readonly #warn: (message: string) => void
+  #lastWarnedAt: number | undefined
+  #suppressed = 0
+
+  constructor({
+    intervalMs = UNPARSEABLE_WARN_INTERVAL_MS,
+    now = Date.now,
+    warn = (message: string) => console.warn(message),
+  }: { intervalMs?: number; now?: () => number; warn?: (message: string) => void } = {}) {
+    this.#intervalMs = intervalMs
+    this.#now = now
+    this.#warn = warn
+  }
+
+  dropped(payload: string): void {
+    const now = this.#now()
+    if (this.#lastWarnedAt !== undefined && now - this.#lastWarnedAt < this.#intervalMs) {
+      this.#suppressed++
+      return
+    }
+    const prefix = JSON.stringify(payload.slice(0, UNPARSEABLE_PREFIX_CHARS))
+    const more =
+      this.#suppressed > 0 ? `; ${this.#suppressed} more dropped since the last warning` : ''
+    this.#warn(
+      `[appview] dropped unparseable Jetstream message (${payload.length} chars): ${prefix}${more}`,
+    )
+    this.#lastWarnedAt = now
+    this.#suppressed = 0
+  }
 }
 
 /** How the system map shows an event: what changed, and how long it took to reach us. */
@@ -77,6 +119,7 @@ export class JetstreamSubscription {
   #queue: Promise<void> = Promise.resolve()
   #cursor: number | undefined
   #savedCursor: number | undefined
+  readonly #unparseable = new UnparseableLog()
 
   constructor(baseUrl: string, collections: string[], db: Kysely<Database>, indexer: Indexer) {
     this.#baseUrl = baseUrl
@@ -119,8 +162,12 @@ export class JetstreamSubscription {
 
     socket.on('open', () => console.log(`[appview] indexing from ${url}`))
     socket.on('message', (data: RawData) => {
-      const event = parseEvent(decode(data))
-      if (event === undefined) return
+      const payload = decode(data)
+      const event = parseEvent(payload)
+      if (event === undefined) {
+        this.#unparseable.dropped(payload)
+        return
+      }
       this.#queue = this.#queue.then(async () => {
         try {
           await traceRoot(traceFields(event), () => this.#indexer.handle(event))

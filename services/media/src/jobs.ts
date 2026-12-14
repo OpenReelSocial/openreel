@@ -15,11 +15,16 @@ const STALE_CLAIM = sql`interval '15 minutes'`
  * a minute per attempt), or claimed by a worker that went quiet. `SKIP LOCKED`
  * lets several workers poll the same table without blocking each other. Blobs
  * no post references any more (deleted before transcoding) are skipped.
+ *
+ * A worker that went quiet on a job's last attempt has used up its retries, so
+ * that job is marked failed first rather than left `processing` forever.
  */
 export async function claimJob(
   db: Kysely<Database>,
   maxAttempts: number,
 ): Promise<Job | undefined> {
+  await failAbandoned(db, maxAttempts)
+
   const query = sql<{ author_did: string; video_cid: string; attempts: number }>`
     update video_media
     set status = 'processing', claimed_at = now(), attempts = attempts + 1, updated_at = now()
@@ -46,6 +51,23 @@ export async function claimJob(
 
   const row = result.rows[0]
   return row && { authorDid: row.author_did, videoCid: row.video_cid, attempts: row.attempts }
+}
+
+/** Marks failed every job abandoned (stale `processing`) on its last attempt. */
+async function failAbandoned(db: Kysely<Database>, maxAttempts: number): Promise<void> {
+  const query = sql`
+    update video_media
+    set status = 'failed',
+        last_error = 'Worker stopped responding during the final attempt (claim older than 15 minutes)',
+        updated_at = now()
+    where (author_did, video_cid) in (
+      select m.author_did, m.video_cid from video_media m
+      where m.status = 'processing' and m.attempts >= ${maxAttempts}
+        and m.claimed_at < now() - ${STALE_CLAIM}
+      for update skip locked
+    )
+  `
+  await purpose('Fail abandoned final attempts', () => query.execute(db))
 }
 
 /** Renditions of a blob no indexed post uses any more, to delete. */

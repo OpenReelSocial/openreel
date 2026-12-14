@@ -73,7 +73,8 @@ are left behind, unreferenced.
 `video_media.status` goes `pending` → `processing` → `ready`, or → `failed`.
 Failed jobs are retried with a one-minute-per-attempt backoff, up to
 `MEDIA_MAX_ATTEMPTS` (3). A job left in `processing` for 15 minutes (a crashed
-worker) is reclaimed. `last_error` holds the most recent failure.
+worker) is reclaimed, or marked `failed` if that was its last attempt.
+`last_error` holds the most recent failure.
 
 When the last indexed post using a blob goes (deleted by its author, taken
 down, or purged with its account), the AppView sets the row to `removing`.
