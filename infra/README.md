@@ -357,11 +357,25 @@ in their own bucket.
 
 `make aws-restore` runs [`aws/scripts/restore.sh`](aws/scripts/restore.sh). It
 is destructive: it removes every container and volume on the host, restores the
-two databases and the PDS volume, migrates, and starts everything. It refuses a
-backup whose hostname differs from the host's `PDS_HOSTNAME`, since every DID
-document names it. The host needs the secrets the backup was taken with: the
-PDS's PLC rotation key signs every DID update, and its JWT secret signs every
-session.
+two databases and the PDS volume, migrates, and starts everything. Before any
+of that it downloads the whole backup to `/var/tmp` (so the root volume needs
+room for one copy) and checks it: a missing file, a dump or archive that does
+not read through to the end, an invalid manifest, or a backup whose hostname
+differs from the host's `PDS_HOSTNAME` (every DID document names it) stops the
+restore with nothing changed. The host needs the secrets the backup was taken
+with: the PDS's PLC rotation key signs every DID update, and its JWT secret
+signs every session. The second PDS's volume (`pds2-data`) is not in the
+backup, yet a restore removes it along with the others while that PDS runs.
+
+[`aws/test/backup-restore.sh`](aws/test/backup-restore.sh) runs both scripts,
+unmodified, on a developer machine against throwaway containers (PLC, a PDS,
+Postgres), with `BACKUP_DIR` standing in for the bucket. It creates an account
+and a post with a blob, backs up, checks the backup's contents and file modes,
+tries restores that must fail without changing anything, then restores and
+checks sign-in, the post, its blob, the DID, and the AppView data. It needs
+Docker, `curl`, `jq`, and `openssl`, and takes a few minutes. What it cannot
+cover is the S3 transfer and the SSM run itself; the bucket's access rules are
+CDK assertions in `test/security.test.ts`.
 
 ## Moving accounts
 

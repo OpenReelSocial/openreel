@@ -784,6 +784,16 @@ const SCRIPT = String.raw`
     }
   }
 
+  // Old counts would read as current, so show none while the database is out.
+  function countsUnavailable() {
+    for (const name in counts) {
+      const c = counts[name]
+      c.n = undefined
+      c.count.textContent = '–'
+      c.row.classList.remove('changed')
+    }
+  }
+
   async function poll() {
     try {
       const res = await fetch('/debug/api/snapshot')
@@ -797,9 +807,12 @@ const SCRIPT = String.raw`
           c.n = n
           c.count.textContent = n
         }
+      } else {
+        countsUnavailable()
       }
     } catch {
       // Try again on the next tick.
+      countsUnavailable()
     }
     setTimeout(poll, 3000)
   }

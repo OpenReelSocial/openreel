@@ -15,8 +15,13 @@
 #
 # Not copied: Redis and Jetstream (caches, rebuilt on start), and media
 # renditions (in their own S3 bucket, or regenerated from PDS blobs).
-: "${BACKUP_BUCKET:?S3 bucket, the BackupBucket stack output}"
+#
+# With BACKUP_DIR set instead of BACKUP_BUCKET, the same files go to
+# $BACKUP_DIR/$BACKUP_PREFIX/ on this machine (mode 700). That is how
+# infra/aws/test/backup-restore.sh runs these exact steps without AWS.
 : "${BACKUP_PREFIX:?key prefix for this backup, e.g. dev/2026-10-23T120000Z}"
+BACKUP_DIR="${BACKUP_DIR:-}"
+[[ -n "$BACKUP_DIR" ]] || : "${BACKUP_BUCKET:?S3 bucket, the BackupBucket stack output}"
 OPENREEL_DIR="${OPENREEL_DIR:-/srv/openreel}"
 
 set -euo pipefail
@@ -36,9 +41,22 @@ cd "$OPENREEL_DIR"
 grep -qE '^COMPOSE_PROFILES=.*ozone' .env && writers+=(ozone)
 hostname="$(sed -n 's/^PDS_HOSTNAME=//p' .env)"
 sha="$(sed -n 's/^IMAGE_TAG=//p' .env)"
-dest="s3://$BACKUP_BUCKET/$BACKUP_PREFIX"
-
-upload() { aws s3 cp --only-show-errors - "$dest/$1"; }
+if [[ -n "$BACKUP_DIR" ]]; then
+  dest="$BACKUP_DIR/$BACKUP_PREFIX"
+  [[ ! -e "$dest/manifest.json" ]] || {
+    echo "error: $dest already holds a backup" >&2
+    exit 1
+  }
+  # The PDS volume holds account signing keys: owner-only, like the bucket.
+  umask 077
+  mkdir -p "$dest"
+  upload() { cat >"$dest/$1"; }
+  list() { ls -lh "$dest/"; }
+else
+  dest="s3://$BACKUP_BUCKET/$BACKUP_PREFIX"
+  upload() { aws s3 cp --only-show-errors - "$dest/$1"; }
+  list() { aws s3 ls --human-readable "$dest/"; }
+fi
 
 step "Stopping writers: ${writers[*]}"
 trap 'step "Starting writers"; docker compose start "${writers[@]}"' EXIT
@@ -60,5 +78,5 @@ jq -n --arg hostname "$hostname" --arg sha "$sha" --arg taken "$(date -u +%FT%TZ
   '{hostname: $hostname, sha: $sha, takenAt: $taken, files: ["pds.tar", "plc.dump", "postgres.dump"]}' |
   upload manifest.json
 
-aws s3 ls --human-readable "$dest/"
+list
 step "Backed up to $dest/"

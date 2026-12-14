@@ -18,6 +18,45 @@ describe('host exposure', () => {
     expect(dev.findResources('AWS::EC2::SecurityGroupIngress')).toEqual({})
   })
 
+  it('admits web traffic from anywhere on 80 and 443 over TCP only', () => {
+    const groups = Object.values(dev.findResources('AWS::EC2::SecurityGroup')) as {
+      Properties: { SecurityGroupIngress?: Record<string, unknown>[] }
+    }[]
+    const ingress = groups.flatMap((group) => group.Properties.SecurityGroupIngress ?? [])
+    expect(
+      ingress.map(({ CidrIp, IpProtocol, FromPort, ToPort }) => ({
+        CidrIp,
+        IpProtocol,
+        FromPort,
+        ToPort,
+      })),
+    ).toEqual([
+      { CidrIp: '0.0.0.0/0', IpProtocol: 'tcp', FromPort: 80, ToPort: 80 },
+      { CidrIp: '0.0.0.0/0', IpProtocol: 'tcp', FromPort: 443, ToPort: 443 },
+    ])
+  })
+
+  it('gives the host no SSH key pair; shell access is through SSM only', () => {
+    const instances = Object.values(dev.findResources('AWS::EC2::Instance')) as {
+      Properties: Record<string, unknown>
+    }[]
+    expect(instances).toHaveLength(1)
+    expect(instances[0]?.Properties['KeyName']).toBeUndefined()
+    expect(dev.findResources('AWS::EC2::KeyPair')).toEqual({})
+    dev.hasResourceProperties('AWS::IAM::Role', {
+      AssumeRolePolicyDocument: Match.objectLike({
+        Statement: [Match.objectLike({ Principal: { Service: 'ec2.amazonaws.com' } })],
+      }),
+      ManagedPolicyArns: Match.arrayWith([
+        Match.objectLike({
+          'Fn::Join': Match.arrayWith([
+            Match.arrayWith([Match.stringLikeRegexp('AmazonSSMManagedInstanceCore')]),
+          ]),
+        }),
+      ]),
+    })
+  })
+
   it('requires IMDSv2', () => {
     dev.hasResourceProperties('AWS::EC2::LaunchTemplate', {
       LaunchTemplateData: { MetadataOptions: { HttpTokens: 'required' } },
@@ -100,6 +139,74 @@ describe('IAM', () => {
     })
   })
 
+  it('trusts only EC2 for the host role and only GitHub OIDC for the deploy role', () => {
+    const roles = dev.findResources('AWS::IAM::Role') as Record<
+      string,
+      {
+        Properties: {
+          AssumeRolePolicyDocument: { Statement: { Principal: Record<string, unknown> }[] }
+        }
+      }
+    >
+    const principals = Object.fromEntries(
+      Object.entries(roles).map(([id, role]) => [
+        id.replace(/[0-9A-F]{8}$/, ''),
+        role.Properties.AssumeRolePolicyDocument.Statement.map((s) => s.Principal),
+      ]),
+    )
+    expect(Object.keys(principals).sort()).toEqual(['DeployAccessRole', 'HostRole'])
+    expect(principals['HostRole']).toEqual([{ Service: 'ec2.amazonaws.com' }])
+    expect(JSON.stringify(principals['DeployAccessRole'])).toMatch(
+      /^\[\{"Federated":\{"Ref":"DeployAccessGitHubOidc[0-9A-F]+"\}\}\]$/,
+    )
+  })
+
+  it('creates no IAM users or long-lived access keys', () => {
+    expect(dev.findResources('AWS::IAM::User')).toEqual({})
+    expect(dev.findResources('AWS::IAM::AccessKey')).toEqual({})
+    expect(certificate.findResources('AWS::IAM::User')).toEqual({})
+  })
+
+  it('trusts GitHub tokens only for this audience', () => {
+    dev.hasResourceProperties('AWS::IAM::OIDCProvider', {
+      Url: 'https://token.actions.githubusercontent.com',
+      ClientIdList: ['sts.amazonaws.com'],
+    })
+  })
+
+  it('gives command execution on the host to the deploy role alone', () => {
+    const policies = Object.values(dev.findResources('AWS::IAM::Policy')) as {
+      Properties: {
+        Roles: unknown[]
+        PolicyDocument: { Statement: Parameters<typeof actionsOf>[0][] }
+      }
+    }[]
+    const holders = policies.filter((policy) =>
+      policy.Properties.PolicyDocument.Statement.some(
+        (s) => s.Effect === 'Allow' && actionsOf(s).includes('ssm:SendCommand'),
+      ),
+    )
+    expect(holders).toHaveLength(1)
+    expect(JSON.stringify(holders[0]?.Properties.Roles)).toMatch(/DeployAccessRole/)
+  })
+
+  it('lets the deploy role do nothing beyond images and host commands', () => {
+    const policies = Object.values(dev.findResources('AWS::IAM::Policy')) as {
+      Properties: {
+        Roles: unknown[]
+        PolicyDocument: { Statement: Parameters<typeof actionsOf>[0][] }
+      }
+    }[]
+    const deploy = policies.filter((policy) =>
+      JSON.stringify(policy.Properties.Roles).includes('DeployAccessRole'),
+    )
+    const actions = deploy.flatMap((policy) =>
+      policy.Properties.PolicyDocument.Statement.flatMap((s) => actionsOf(s)),
+    )
+    expect(actions.length).toBeGreaterThan(0)
+    for (const action of actions) expect(action).toMatch(/^(ecr|ssm):/)
+  })
+
   it('lets the deploy role run commands only through AWS-RunShellScript on the host', () => {
     const sendCommand = statements.find((s) => actionsOf(s).includes('ssm:SendCommand'))
     const resources = JSON.stringify(sendCommand?.Resource)
@@ -169,6 +276,45 @@ describe('media', () => {
         DefaultCacheBehavior: Match.objectLike({ ViewerProtocolPolicy: 'redirect-to-https' }),
       }),
     })
+  })
+
+  it('encrypts stored media at rest', () => {
+    const media = Object.entries(dev.findResources('AWS::S3::Bucket')).filter(([id]) =>
+      id.startsWith('MediaBucket'),
+    )
+    expect(media).toHaveLength(1)
+    expect(media[0]?.[1]).toMatchObject({
+      Properties: {
+        BucketEncryption: {
+          ServerSideEncryptionConfiguration: [
+            { ServerSideEncryptionByDefault: { SSEAlgorithm: 'AES256' } },
+          ],
+        },
+      },
+    })
+  })
+
+  it('delivers video only through CloudFront reading the bucket with Origin Access Control', () => {
+    dev.resourceCountIs('AWS::CloudFront::Distribution', 1)
+    dev.hasResourceProperties('AWS::CloudFront::Distribution', {
+      DistributionConfig: Match.objectLike({
+        Origins: [
+          Match.objectLike({
+            DomainName: {
+              'Fn::GetAtt': [Match.stringLikeRegexp('^MediaBucket'), 'RegionalDomainName'],
+            },
+            OriginAccessControlId: Match.anyValue(),
+            // No legacy Origin Access Identity, which would need a bucket grant.
+            S3OriginConfig: { OriginAccessIdentity: '' },
+          }),
+        ],
+        DefaultCacheBehavior: Match.objectLike({ AllowedMethods: ['GET', 'HEAD', 'OPTIONS'] }),
+      }),
+    })
+    // No S3 static website endpoint, which would bypass the CDN.
+    for (const bucket of Object.values(dev.findResources('AWS::S3::Bucket'))) {
+      expect(JSON.stringify(bucket)).not.toContain('WebsiteConfiguration')
+    }
   })
 
   it('keeps the bucket if the stack is deleted', () => {
