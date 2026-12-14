@@ -561,6 +561,7 @@ async function populateEveryTable(db: Kysely<Database>): Promise<void> {
   await db.insertInto('video_media').values({ author_did: did, video_cid: 'v' }).execute()
   await db.insertInto('sync_cursor').values({ name: 'jetstream', cursor: 1 }).execute()
   await db.insertInto('moderation_takedown').values({ subject: 'did:plc:gone', ref: 'r' }).execute()
+  await db.insertInto('bluesky_author').values({ did: 'did:plc:bskyauthor' }).execute()
   await db
     .insertInto('label')
     .values({
