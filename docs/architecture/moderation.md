@@ -198,14 +198,58 @@ as human ones:
 | --- | --- | --- |
 | A frame's PDQ hash matches the operator's known-bad list (layer 1) | `modEventTakedown` | Blocked at once; Ozone applies `!takedown` |
 | NSFW score ≥ threshold (layer 3) | `modEventReport` | In the review queue with the candidate label `nsfw`; a moderator confirms it or labels the post `safe` |
+| Speech matches the word list (`CLASSIFIER_AUDIO=on`, off by default) | `modEventReport` | In the review queue as `reasonRude`, with the terms and a transcript excerpt; never blocked or approved on audio alone |
 | Otherwise | `modEventLabel` `safe` | Discovery feeds with `FEEDGEN_SAFE_ONLY` admit it |
 
 It fails closed. While the classifier is down, behind, or cannot reach
 Ozone, new posts are playable but get no `safe` label, so safe-only feeds
 leave them out. On restart it resumes from its cursor. A video it cannot
 process is reported for review instead of being passed. The hash list is
-empty unless an operator supplies one. Audio transcripts and graphic
-violence are not classified yet.
+empty unless an operator supplies one. Graphic violence is not classified
+yet.
+
+## Screening states (author only)
+
+Authors see where each of their own posts stands; nobody else does, since
+"in review" says the classifier suspected something. Decided in the
+[ADR-0013 amendment](../adr/0013-automated-classification-pipeline.md#amendment-2026-12-13-screening-states-for-authors-and-audio-screening).
+
+| `moderationState` | Derived from | iOS shows |
+| --- | --- | --- |
+| `blocked` | A takedown here (`moderation_takedown`, post or author), or `!takedown`/`!hide` from the baseline labeler; else the classifier's `block` | "Not shown in feeds" |
+| `failed` | `video_media.status = 'failed'`, or the classifier's `failed` (unclassifiable) | "Couldn't be checked" |
+| `pending` | Media not ready yet, or nothing below applies | "Screening…" |
+| `labeled` | A baseline label on the post other than `safe` | "Has a content label" |
+| `approved` | `safe` from the baseline labeler | nothing |
+| `review` | The classifier's `review` (reported to Ozone), with no label since | "In review" |
+
+Rows are in precedence order, top first, except that the classifier's
+`block` and `failed` count only after the labels. Labels count from the
+baseline labeler only (`BASELINE_LABELER`, default the first of
+`LABELERS`), on the post (unpinned or pinned to the indexed CID) or, for
+`!takedown`/`!hide`, its author. The classifier's outcome is
+`video_media.screening` (migration `0011_video_screening`; see
+[classifier.md](classifier.md#what-the-author-sees)).
+
+**How it reaches only the author.** The app sends a service-auth token from
+its PDS, `aud` the AppView's DID (`APPVIEW_DID`; the app uses
+`did:web:<AppView host>`) and `lxm` the method, as for feed generators
+(ADR-0012):
+
+- `social.openreel.feed.getAuthorFeed` adds `moderationState` to each post
+  view when the token's issuer is the account whose feed it is. For anyone
+  else the response is unchanged. An invalid token is a 401; responses with
+  states are `Cache-Control: private, no-store`.
+- `social.openreel.video.getModerationStates` (token required) answers for
+  up to 25 of the requester's own post URIs, including ones that never play
+  (processing, failed, taken down). Other accounts' URIs and URIs it has
+  never seen are left out silently.
+
+Without `APPVIEW_DID` or a baseline labeler, no states are shown:
+`getAuthorFeed` ignores the token as before, and `getModerationStates`
+answers 501. The iOS client shows the state as a badge on the author's own
+profile grid and under the post-upload confirmation, which polls
+`getModerationStates` until the post plays and then while it is pending.
 
 ## Testing the client before the backend exists
 

@@ -1,0 +1,50 @@
+{
+  "lexicon": 1,
+  "id": "social.openreel.video.getModerationStates",
+  "defs": {
+    "main": {
+      "type": "query",
+      "description": "Get the screening state of some of the requester's own video posts, including ones the AppView cannot play yet (still processing, failed, or taken down). Requires service auth from the requester's PDS, addressed to the AppView's DID and scoped to this method. URIs of other accounts' posts, and posts the AppView has never seen, are left out of the output rather than reported as errors, so the method reveals nothing about posts that are not the requester's.",
+      "parameters": {
+        "type": "params",
+        "required": ["uris"],
+        "properties": {
+          "uris": {
+            "type": "array",
+            "description": "AT-URIs of the requester's video posts.",
+            "minLength": 1,
+            "maxLength": 25,
+            "items": { "type": "string", "format": "at-uri" }
+          }
+        }
+      },
+      "output": {
+        "encoding": "application/json",
+        "schema": {
+          "type": "object",
+          "required": ["states"],
+          "properties": {
+            "states": {
+              "type": "array",
+              "items": { "type": "ref", "ref": "#postState" }
+            }
+          }
+        }
+      },
+      "errors": [
+        {
+          "name": "AuthenticationRequired",
+          "description": "No valid service-auth token from the requester's PDS."
+        }
+      ]
+    },
+    "postState": {
+      "type": "object",
+      "required": ["uri", "state"],
+      "properties": {
+        "uri": { "type": "string", "format": "at-uri" },
+        "state": { "type": "ref", "ref": "social.openreel.video.defs#moderationState" }
+      }
+    }
+  }
+}

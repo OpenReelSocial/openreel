@@ -29,7 +29,7 @@ struct CreateView: View {
         @Bindable var store = store
         Group {
             switch store.phase {
-            case let .processing(uri), let .slowProcessing(uri), let .posted(uri):
+            case let .processing(uri), let .slowProcessing(uri), let .posted(uri), let .held(uri):
                 ScrollView {
                     progressCard(uri: uri)
                         .padding(20)
@@ -361,6 +361,11 @@ struct CreateView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(MonoTheme.accent)
                 .foregroundStyle(MonoTheme.onAccent)
+            case .held:
+                Label(store.screening?.authorLabel ?? "Not shown in feeds", systemImage: "exclamationmark.circle")
+                    .font(.headline)
+                Text(store.screening?.authorExplanation ?? "")
+                    .foregroundStyle(MonoTheme.secondary)
             case .slowProcessing:
                 Label("Still processing", systemImage: "hourglass")
                     .font(.headline)
@@ -377,6 +382,17 @@ struct CreateView: View {
                 }
                 Text("Your video is posted. Preparing it for playback usually takes under a minute; you can keep browsing.")
                     .foregroundStyle(MonoTheme.secondary)
+            }
+            if case .posted = store.phase, let screening = store.screening, let label = screening.authorLabel {
+                // Where it stands in screening, once it plays.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(label)
+                        .font(.subheadline.weight(.semibold))
+                    Text(screening.authorExplanation)
+                        .font(.subheadline)
+                        .foregroundStyle(MonoTheme.secondary)
+                }
+                .accessibilityElement(children: .combine)
             }
             Button("Post another video") { store.reset() }
                 .font(.subheadline.weight(.medium))

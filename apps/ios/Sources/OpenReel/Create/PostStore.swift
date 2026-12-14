@@ -8,7 +8,8 @@ import UIKit
 /// Posting a video from the Create tab: loading the picked or recorded video,
 /// uploading it with a `social.openreel.video.post` record, then waiting
 /// until the AppView serves it (the media pipeline transcodes it to HLS
-/// first). Lives as long as the tab view, so an upload continues while the
+/// first), and following its screening (`screening`) where the AppView
+/// screens. Lives as long as the tab view, so an upload continues while the
 /// user watches the feed.
 @MainActor
 @Observable
@@ -28,6 +29,9 @@ final class PostStore {
         case posted(uri: String)
         /// Not in the feed after `processingTimeout`; it may still appear.
         case slowProcessing(uri: String)
+        /// It will not play: moderation took it down, or it could not be
+        /// processed. `screening` says which.
+        case held(uri: String)
     }
 
     private(set) var phase: Phase = .idle
@@ -45,20 +49,28 @@ final class PostStore {
     /// The visibility of the post being processed or just posted, for the
     /// confirmation (the form's own value resets once the record is written).
     private(set) var postedVisibility: PostVisibility = .public
+    /// Where the post being processed or just posted stands in screening;
+    /// `nil` until known, and always from an AppView that does not screen.
+    private(set) var screening: ModerationState?
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var postTask: Task<Void, Never>?
 
     private let auth: AuthController
     private let appView: AppViewClient
+    private let authorTokens: AuthorTokens
 
     /// Transcoding a short clip takes seconds; give up waiting after this.
     private static let processingTimeout: TimeInterval = 180
     private static let pollInterval: Duration = .seconds(2)
+    /// Once it plays, how long to keep asking whether screening finished.
+    private static let screeningTimeout: TimeInterval = 300
+    private static let screeningPollInterval: Duration = .seconds(5)
 
     init(auth: AuthController, appView: AppViewClient) {
         self.auth = auth
         self.appView = appView
+        authorTokens = AuthorTokens(manager: auth.manager, appView: appView)
     }
 
     var tags: [String] { VideoPostLimits.tags(from: tagsText) }
@@ -134,6 +146,7 @@ final class PostStore {
         visibility = .public
         errorMessage = nil
         needsSignIn = false
+        screening = nil
         phase = .idle
     }
 
@@ -212,8 +225,9 @@ final class PostStore {
             self.contentWarnings = []
             self.visibility = .public
             postedVisibility = visibility
+            screening = nil
             phase = .processing(uri: output.uri)
-            await waitUntilPlayable(output.uri, visibility: visibility, since: started)
+            await waitUntilPlayable(output.uri, since: started)
         }
     }
 
@@ -222,30 +236,57 @@ final class PostStore {
         phase = .uploading(fraction)
     }
 
-    /// Polls the default (newest-first) feed until the AppView hydrates the
-    /// post, which it does only once its HLS renditions exist. An unlisted
-    /// post never reaches a feed, so it is looked for on the author feed.
-    private func waitUntilPlayable(_ uri: String, visibility: PostVisibility, since started: Date) async {
+    /// Polls the author's own feed until the AppView hydrates the post,
+    /// which it does only once its HLS renditions exist, public or unlisted.
+    /// Read with service auth, the post carries its screening state. Until it
+    /// plays, also asks for the state directly, since moderation can stop a
+    /// post that never plays (a known-bad match, a failed transcode).
+    private func waitUntilPlayable(_ uri: String, since started: Date) async {
         // at://<did>/<collection>/<rkey>
         let author = uri.dropFirst("at://".count).split(separator: "/").first.map(String.init) ?? ""
+        var asksForStates = true
         while Date().timeIntervalSince(started) < Self.processingTimeout {
             try? await Task.sleep(for: Self.pollInterval)
             guard !Task.isCancelled, phase == .processing(uri: uri) else { return }
-            let page: VideoFeedPage?
-            switch visibility {
-            case .public: page = try? await appView.getFeed(limit: 30)
-            case .unlisted: page = try? await appView.getAuthorFeed(actor: author, limit: 30)
-            }
             // A failed poll (offline for a moment) just waits for the next.
-            if let page, page.feed.contains(where: { $0.uri == uri }) {
+            let page = try? await authorTokens.authorFeed(appView, actor: author, limit: 30)
+            if let post = page?.feed.first(where: { $0.uri == uri }) {
                 guard phase == .processing(uri: uri) else { return }
                 let seconds = Int(Date().timeIntervalSince(started).rounded())
                 print("[post] \(uri) playable \(seconds)s after posting")
+                screening = post.moderationState
                 phase = .posted(uri: uri)
+                await followScreening(uri)
+                return
+            }
+            guard asksForStates else { continue }
+            guard let states = await authorTokens.states(appView, uris: [uri]) else {
+                // No screening here, or no token: just wait for playback.
+                asksForStates = false
+                continue
+            }
+            guard phase == .processing(uri: uri) else { return }
+            if let state = states[uri], state == .blocked || state == .failed {
+                screening = state
+                phase = .held(uri: uri)
                 return
             }
         }
         if phase == .processing(uri: uri) { phase = .slowProcessing(uri: uri) }
+    }
+
+    /// After the post plays, keeps asking while screening is pending, so the
+    /// confirmation can say how it came out.
+    private func followScreening(_ uri: String) async {
+        let started = Date()
+        while screening == .pending, Date().timeIntervalSince(started) < Self.screeningTimeout {
+            try? await Task.sleep(for: Self.screeningPollInterval)
+            guard !Task.isCancelled, phase == .posted(uri: uri) else { return }
+            if let state = await authorTokens.states(appView, uris: [uri])?[uri] {
+                guard phase == .posted(uri: uri) else { return }
+                screening = state
+            }
+        }
     }
 
     // MARK: - Errors

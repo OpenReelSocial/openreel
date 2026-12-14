@@ -1,6 +1,6 @@
 import { traceRequests, type Database } from '@openreel/db'
 import { ids, lexicons } from '@openreel/lexicons'
-import { createServiceApp } from '@openreel/service-core'
+import { AuthError, createServiceApp } from '@openreel/service-core'
 import type { Express, Request, Response } from 'express'
 import type { Kysely } from 'kysely'
 
@@ -12,7 +12,9 @@ import { getProfile, getRelationships, ProfileNotFoundError } from './graph.ts'
 import { hydratePosts, type BlueskyHydration } from './hydrate.ts'
 import { mountModService, type ModServiceAuth } from './mod-service.ts'
 import { acceptLabelers } from './labels/views.ts'
+import { moderationStates, uriAuthor } from './moderation-state.ts'
 import { SkeletonError, type SkeletonSource } from './skeleton.ts'
+import type { ViewerAuth } from './viewer-auth.ts'
 
 export const SERVICE_NAME = 'appview'
 export const DEFAULT_PORT = 3001
@@ -38,6 +40,14 @@ export interface AppViewDeps {
   labelers?: ReadonlySet<string>
   /** Serve Bluesky video posts (ADR-0015); without it they are left out of every response. */
   bluesky?: BlueskyHydration
+  /**
+   * Verifies accounts' service auth addressed to this AppView (`APPVIEW_DID`).
+   * With `baselineLabeler`, authors are shown their own posts' screening
+   * state; without either, nobody is.
+   */
+  viewerAuth?: ViewerAuth
+  /** The labeler whose labels decide screening states (`BASELINE_LABELER`). */
+  baselineLabeler?: string
 }
 
 function xrpcError(res: Response, status: number, error: string, message: string): void {
@@ -141,6 +151,37 @@ export function createApp(deps: AppViewDeps): Express {
     },
   )
 
+  const screening =
+    deps.viewerAuth === undefined || deps.baselineLabeler === undefined
+      ? undefined
+      : { auth: deps.viewerAuth, baselineLabeler: deps.baselineLabeler }
+
+  /**
+   * The requesting account for method `lxm`, or `undefined` for an anonymous
+   * request; `null` when it has answered the request itself (401 for a token
+   * that does not verify). Responses that depend on it must not be shared by
+   * caches.
+   */
+  async function viewerOf(
+    req: Request,
+    res: Response,
+    auth: ViewerAuth,
+    lxm: string,
+  ): Promise<string | undefined | null> {
+    res.vary('Authorization')
+    try {
+      const viewer = await auth.viewer(req.get('authorization'), lxm)
+      if (viewer !== undefined) res.setHeader('Cache-Control', 'private, no-store')
+      return viewer
+    } catch (error) {
+      if (error instanceof AuthError) {
+        xrpcError(res, 401, error.error, error.message)
+        return null
+      }
+      throw error
+    }
+  }
+
   app.get(`/xrpc/${ids.SocialOpenreelFeedGetAuthorFeed}`, async (req: Request, res: Response) => {
     let params: { actor: string; limit?: number; cursor?: string }
     try {
@@ -154,6 +195,14 @@ export function createApp(deps: AppViewDeps): Express {
     }
 
     try {
+      // Anonymous is the norm; a signed-in author also gets screening states.
+      // Without screening configured the header is ignored, as before.
+      let viewer: string | undefined
+      if (screening !== undefined) {
+        const found = await viewerOf(req, res, screening.auth, ids.SocialOpenreelFeedGetAuthorFeed)
+        if (found === null) return
+        viewer = found
+      }
       const page = await getAuthorFeed(
         deps.db,
         {
@@ -164,6 +213,9 @@ export function createApp(deps: AppViewDeps): Express {
         deps.mediaPublicUrl,
         acceptLabelers(req, res, labelers),
         deps.bluesky,
+        viewer === undefined || screening === undefined
+          ? undefined
+          : { viewer, baselineLabeler: screening.baselineLabeler },
       )
       res.status(200).json(page)
     } catch (error) {
@@ -179,6 +231,52 @@ export function createApp(deps: AppViewDeps): Express {
       xrpcError(res, 500, 'InternalServerError', 'failed to load author feed')
     }
   })
+
+  app.get(
+    `/xrpc/${ids.SocialOpenreelVideoGetModerationStates}`,
+    async (req: Request, res: Response) => {
+      if (screening === undefined) {
+        xrpcError(res, 501, 'MethodNotImplemented', 'this AppView does not screen posts')
+        return
+      }
+      let params: { uris: string[] }
+      try {
+        params = lexicons.assertValidXrpcParams(
+          ids.SocialOpenreelVideoGetModerationStates,
+          readParams(req, ['uris'], ['uris']),
+        ) as { uris: string[] }
+      } catch (error) {
+        xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
+        return
+      }
+
+      try {
+        const viewer = await viewerOf(
+          req,
+          res,
+          screening.auth,
+          ids.SocialOpenreelVideoGetModerationStates,
+        )
+        if (viewer === null) return
+        if (viewer === undefined) {
+          xrpcError(res, 401, 'AuthenticationRequired', 'service auth from your PDS is required')
+          return
+        }
+        // Only the requester's own posts; anyone else's are left out silently.
+        const own = [...new Set(params.uris)].filter((uri) => uriAuthor(uri) === viewer)
+        const states = await moderationStates(deps.db, own, screening.baselineLabeler)
+        res.status(200).json({
+          states: own.flatMap((uri) => {
+            const state = states.get(uri)
+            return state === undefined ? [] : [{ uri, state }]
+          }),
+        })
+      } catch (error) {
+        console.error('[appview] getModerationStates failed:', error)
+        xrpcError(res, 500, 'InternalServerError', 'failed to load moderation states')
+      }
+    },
+  )
 
   app.get(`/xrpc/${ids.SocialOpenreelVideoGetComments}`, async (req: Request, res: Response) => {
     let params: { uri: string; parent?: string; limit?: number; cursor?: string }

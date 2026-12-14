@@ -9,6 +9,7 @@ import pytest
 from helpers import AUTHOR, VIDEO_CID
 from PIL import Image
 
+from classifier.audio import AudioError, AudioScreen, Lexicon
 from classifier.config import Config
 from classifier.db import Post, ReadyMedia
 from classifier.decide import Outcome, Verdict
@@ -36,6 +37,7 @@ class FakeStore:
         self.rows = rows
         self.saved = cursor
         self.save_calls: list[int] = []
+        self.screened: dict[str, str] = {}
         self.posts: dict[str, list[Post]] = {
             row.video_cid: [Post(f"at://{row.author_did}/p/{row.video_cid}", "bafyreip")]
             for row in rows
@@ -56,6 +58,9 @@ class FakeStore:
 
     def counts(self, ready_us: int) -> dict[str, int]:
         return {"backlog": len(self.ready_after(ready_us, 10**6)), "ready": len(self.rows)}
+
+    def record_screening(self, media: ReadyMedia, outcome: str) -> None:
+        self.screened[media.video_cid] = outcome
 
 
 class FakeModerator:
@@ -99,6 +104,7 @@ def make_worker(
     scorer: FakeScorer | None = None,
     hashes: HashList | None = None,
     http: httpx.Client | None = None,
+    audio: AudioScreen | None = None,
 ) -> Worker:
     return Worker(
         config=config,
@@ -107,6 +113,7 @@ def make_worker(
         scorer=scorer or FakeScorer(),
         hashes=hashes or HashList.empty(),
         http=http or httpx.Client(),
+        audio=audio,
     )
 
 
@@ -500,3 +507,150 @@ def test_loop_survives_a_database_error_and_waits(monkeypatch: pytest.MonkeyPatc
     assert waits == [7, 7]
     assert moderator.calls == [("safe", "at://did:plc:1/p/bafkrei1")]
     assert "database unreachable" in worker.status()["lastError"]
+
+
+# --- outcomes recorded for the AppView (moderation states) ------------------
+
+
+def test_records_each_outcome_on_the_video(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = FakeStore([media(1), media(2), media(3), media(4)])
+    worker = make_worker(store, FakeModerator(), config=replace(CONFIG, max_attempts=1))
+    outcomes = {"bafkrei1": Outcome.BLOCK, "bafkrei2": Outcome.REVIEW, "bafkrei3": Outcome.SAFE}
+
+    def classify(m: ReadyMedia) -> Verdict:
+        if m.video_cid == "bafkrei4":
+            raise FrameError("corrupt")
+        return verdict(outcomes[m.video_cid])
+
+    monkeypatch.setattr(worker, "classify", classify)
+    worker.run_once()
+    assert store.screened == {
+        "bafkrei1": "block",
+        "bafkrei2": "review",
+        "bafkrei3": "safe",
+        "bafkrei4": "failed",
+    }
+
+
+def test_dry_run_records_no_outcome(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = FakeStore([media(1)])
+    worker = make_worker(store, FakeModerator(), config=replace(CONFIG, ozone_url=None))
+    monkeypatch.setattr(worker, "classify", lambda _m: verdict(Outcome.REVIEW))
+    worker.run_once()
+    assert store.screened == {}
+
+
+def test_a_failed_record_holds_the_cursor(monkeypatch: pytest.MonkeyPatch) -> None:
+    class BrokenStore(FakeStore):
+        def record_screening(self, media: ReadyMedia, outcome: str) -> None:
+            raise RuntimeError("database unreachable")
+
+    store = BrokenStore([media(1)])
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator)
+    monkeypatch.setattr(worker, "classify", lambda _m: verdict(Outcome.SAFE))
+    with pytest.raises(RuntimeError):
+        worker.run_once()
+    # Acted on, but not passed: the next poll acts again (Ozone refuses the
+    # repeat as a duplicate) and records it.
+    assert moderator.calls == [("safe", "at://did:plc:1/p/bafkrei1")]
+    assert store.save_calls == []
+
+
+# --- audio screening (ADR-0013 amendment) -----------------------------------
+
+
+class FakeTranscriber:
+    name = "fake-whisper@1"
+
+    def __init__(self, transcript: str = "", error: Exception | None = None) -> None:
+        self.transcript = transcript
+        self.error = error
+        self.calls = 0
+
+    def transcribe(self, audio: object) -> str:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.transcript
+
+
+def audio_screen(monkeypatch: pytest.MonkeyPatch, transcriber: FakeTranscriber) -> AudioScreen:
+    """An audio screen whose decoding is stubbed: the transcript is injected."""
+    import numpy as np
+
+    monkeypatch.setattr(
+        "classifier.audio.extract_audio", lambda *_a: np.zeros(16_000 * 3, dtype=np.float32)
+    )
+    # Made-up words: no real harmful terms appear in tests.
+    lexicon = Lexicon("test-lexicon", [("zorblax", None), ("frob nozzle", "spam")])
+    return AudioScreen(transcriber, lexicon, max_seconds=180, timeout_s=10)
+
+
+def test_audio_off_leaves_behaviour_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub_rendition(monkeypatch)
+    worker = make_worker(FakeStore([media(1)]), FakeModerator())
+    result = worker.classify(media(1))
+    assert result.outcome is Outcome.SAFE
+    assert result.audio is None
+    assert worker.status()["audio"] is None
+
+
+def test_flagged_speech_sends_a_safe_video_to_review(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub_rendition(monkeypatch)
+    transcriber = FakeTranscriber("well the frob nozzle is broken")
+    store = FakeStore([media(1)])
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator, audio=audio_screen(monkeypatch, transcriber))
+    worker.run_once()
+    assert moderator.calls == [("review", "at://did:plc:1/p/bafkrei1")]
+    assert store.screened == {"bafkrei1": "review"}
+    assert worker.status()["audio"] == "fake-whisper@1"
+
+
+def test_clean_speech_leaves_the_frames_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub_rendition(monkeypatch)
+    screen = audio_screen(monkeypatch, FakeTranscriber("a perfectly ordinary sentence"))
+    safe = make_worker(FakeStore([media(1)]), FakeModerator(), audio=screen).classify(media(1))
+    assert safe.outcome is Outcome.SAFE
+    assert safe.audio is not None and not safe.audio.flagged
+
+    risky = make_worker(
+        FakeStore([media(1)]), FakeModerator(), scorer=FakeScorer(0.9), audio=screen
+    ).classify(media(1))
+    assert risky.outcome is Outcome.REVIEW
+    assert risky.frames_flagged
+
+
+def test_speech_is_not_screened_after_a_hash_match(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stub_rendition(monkeypatch)
+    blank = hash_frame(Image.new("RGB", (360, 640)))
+    listed = tmp_path / "hashes.txt"
+    listed.write_text(f"{blank.hex} blank\n")
+    transcriber = FakeTranscriber("zorblax")
+    worker = make_worker(
+        FakeStore([media(1)]),
+        FakeModerator(),
+        config=replace(CONFIG, hash_min_quality=0),
+        hashes=HashList.load(listed),
+        audio=audio_screen(monkeypatch, transcriber),
+    )
+    assert worker.classify(media(1)).outcome is Outcome.BLOCK
+    assert transcriber.calls == 0
+
+
+def test_transcription_failure_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub_rendition(monkeypatch)
+    transcriber = FakeTranscriber(error=AudioError("transcription failed: boom"))
+    store = FakeStore([media(1)])
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator, audio=audio_screen(monkeypatch, transcriber))
+    for _ in range(CONFIG.max_attempts - 1):
+        with pytest.raises(RetryLater):
+            worker.run_once()
+    worker.run_once()
+    assert moderator.calls == [("unclassifiable", "at://did:plc:1/p/bafkrei1")]
+    assert store.screened == {"bafkrei1": "failed"}
+    assert worker.status()["outcomes"]["safe"] == 0

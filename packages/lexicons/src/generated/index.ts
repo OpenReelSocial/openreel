@@ -38,6 +38,7 @@ import * as SocialOpenreelGraphGetRelationships from './types/social/openreel/gr
 import * as SocialOpenreelVideoComment from './types/social/openreel/video/comment.js'
 import * as SocialOpenreelVideoDefs from './types/social/openreel/video/defs.js'
 import * as SocialOpenreelVideoGetComments from './types/social/openreel/video/getComments.js'
+import * as SocialOpenreelVideoGetModerationStates from './types/social/openreel/video/getModerationStates.js'
 import * as SocialOpenreelVideoPost from './types/social/openreel/video/post.js'
 
 export * as ComAtprotoAdminDefs from './types/com/atproto/admin/defs.js'
@@ -69,6 +70,7 @@ export * as SocialOpenreelGraphGetRelationships from './types/social/openreel/gr
 export * as SocialOpenreelVideoComment from './types/social/openreel/video/comment.js'
 export * as SocialOpenreelVideoDefs from './types/social/openreel/video/defs.js'
 export * as SocialOpenreelVideoGetComments from './types/social/openreel/video/getComments.js'
+export * as SocialOpenreelVideoGetModerationStates from './types/social/openreel/video/getModerationStates.js'
 export * as SocialOpenreelVideoPost from './types/social/openreel/video/post.js'
 
 export class AtpBaseClient extends XrpcClient {
@@ -618,6 +620,22 @@ export class SocialOpenreelVideoNS {
       .call('social.openreel.video.getComments', params, undefined, opts)
       .catch((e) => {
         throw SocialOpenreelVideoGetComments.toKnownErr(e)
+      })
+  }
+
+  getModerationStates(
+    params?: SocialOpenreelVideoGetModerationStates.QueryParams,
+    opts?: SocialOpenreelVideoGetModerationStates.CallOptions,
+  ): Promise<SocialOpenreelVideoGetModerationStates.Response> {
+    return this._client
+      .call(
+        'social.openreel.video.getModerationStates',
+        params,
+        undefined,
+        opts,
+      )
+      .catch((e) => {
+        throw SocialOpenreelVideoGetModerationStates.toKnownErr(e)
       })
   }
 }

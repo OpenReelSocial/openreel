@@ -5,6 +5,7 @@ import type { Kysely } from 'kysely'
 import { decodeCursor, encodeCursor } from './cursor.ts'
 import { hydratePosts, type BlueskyHydration } from './hydrate.ts'
 import { NO_LABELERS, type AcceptedLabelers } from './labels/views.ts'
+import { moderationStates } from './moderation-state.ts'
 
 export interface AuthorFeedQuery {
   /** DID or handle. */
@@ -16,6 +17,16 @@ export interface AuthorFeedQuery {
 export interface AuthorFeedPage {
   feed: SocialOpenreelVideoDefs.PostView[]
   cursor?: string
+}
+
+/**
+ * Who asked, when the request carried valid service auth, and whose labels
+ * decide screening states. When `viewer` is the account whose feed it is,
+ * each view carries its `moderationState`; for anyone else, never.
+ */
+export interface AuthorFeedViewer {
+  viewer: string
+  baselineLabeler: string
 }
 
 /** A handle the AppView has not seen, so it cannot be turned into a DID. */
@@ -35,6 +46,7 @@ export async function getAuthorFeed(
   mediaPublicUrl: string,
   accepted: AcceptedLabelers = NO_LABELERS,
   bluesky?: BlueskyHydration,
+  asViewer?: AuthorFeedViewer,
 ): Promise<AuthorFeedPage> {
   const after = params.cursor === undefined ? undefined : decodeCursor(params.cursor)
   const did = params.actor.startsWith('did:') ? params.actor : await resolveHandle(db, params.actor)
@@ -79,12 +91,32 @@ export async function getAuthorFeed(
   )
   const last = rows.at(-1)
   return {
-    feed,
+    feed:
+      asViewer?.viewer === did
+        ? await withModerationStates(db, feed, asViewer.baselineLabeler)
+        : feed,
     // A short page is the end.
     ...(last !== undefined && rows.length === params.limit
       ? { cursor: encodeCursor(last.sort_at, last.uri) }
       : {}),
   }
+}
+
+/** The author's own views, each with its screening state (Bluesky posts have none). */
+async function withModerationStates(
+  db: Kysely<Database>,
+  feed: SocialOpenreelVideoDefs.PostView[],
+  baselineLabeler: string,
+): Promise<SocialOpenreelVideoDefs.PostView[]> {
+  const states = await moderationStates(
+    db,
+    feed.map((view) => view.uri),
+    baselineLabeler,
+  )
+  return feed.map((view) => {
+    const moderationState = states.get(view.uri)
+    return moderationState === undefined ? view : { ...view, moderationState }
+  })
 }
 
 async function resolveHandle(db: Kysely<Database>, handle: string): Promise<string> {

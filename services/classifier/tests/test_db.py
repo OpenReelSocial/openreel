@@ -33,6 +33,8 @@ def store() -> Iterator[tuple[PostgresStore, psycopg.Connection]]:
         create table video_media (
           author_did text not null, video_cid text not null, status text not null,
           duration_ms integer, ready_at timestamptz,
+          screening text check (screening in ('safe', 'review', 'block', 'failed')),
+          screened_at timestamptz,
           primary key (author_did, video_cid));
         create table video_post (
           uri text primary key, cid text not null, author_did text not null, video_cid text);
@@ -76,4 +78,17 @@ def test_follows_ready_media_in_order(store: tuple[PostgresStore, psycopg.Connec
     assert db.load_cursor() == rows[0].ready_us
     assert [r.video_cid for r in db.ready_after(db.load_cursor(), 10)] == ["cid2"]
     assert db.counts(db.load_cursor()) == {"backlog": 1, "ready": 2}
+
+    # The outcome lands on the video's row, and only there.
+    db.record_screening(rows[0], "review")
+    db.record_screening(rows[0], "failed")
+    screened = admin.execute(
+        "select video_cid, screening, screened_at is not null from video_media order by video_cid"
+    ).fetchall()
+    assert screened == [
+        ("cid1", "failed", True),
+        ("cid2", None, False),
+        ("cid3", None, False),
+        ("cid4", None, False),
+    ]
     db.close()

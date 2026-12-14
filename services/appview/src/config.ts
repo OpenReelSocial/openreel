@@ -36,6 +36,13 @@ export interface AppViewConfig {
    * Empty turns label ingestion and attachment off.
    */
   labelers: LabelerConfig[]
+  /**
+   * The baseline labeler (`BASELINE_LABELER`, default the first of
+   * `LABELERS`): the one the classifier acts through (ADR-0013), whose labels
+   * decide the screening state authors see on their own posts. `undefined`
+   * when there are no labelers or it is `off`; then nobody is shown one.
+   */
+  baselineLabeler: string | undefined
   /** Bluesky video posts (ADR-0015); `undefined` when `BLUESKY_VIDEOS` is off (the default). */
   bluesky: BlueskyConfig | undefined
 }
@@ -219,8 +226,23 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppViewConfig 
     adminPassword: env['ADMIN_PASSWORD']?.trim() || undefined,
     ...serviceAuth(env),
     labelers,
+    baselineLabeler: readBaselineLabeler(env, labelers),
     bluesky,
   }
+}
+
+function readBaselineLabeler(
+  env: NodeJS.ProcessEnv,
+  labelers: LabelerConfig[],
+): string | undefined {
+  const raw = env['BASELINE_LABELER']?.trim()
+  if (raw === 'off') return undefined
+  if (raw === undefined || raw === '') return labelers[0]?.did
+  // Its labels are only in the table if the AppView subscribes to it.
+  if (!labelers.some((l) => l.did === raw)) {
+    throw new Error(`BASELINE_LABELER ${raw} is not one of LABELERS`)
+  }
+  return raw
 }
 
 function serviceAuth(env: NodeJS.ProcessEnv): Pick<AppViewConfig, 'appviewDid' | 'modServiceDids'> {

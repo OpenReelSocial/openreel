@@ -11,11 +11,19 @@ extension AppViewClient {
     /// `nil` cursor is the last page. A handle the AppView has not seen
     /// throws `ATProtoError.xrpc` with error `NotFound` (see
     /// ``ATProtoError/isNotFound``); a DID with nothing indexed is an empty page.
-    public func getAuthorFeed(actor: String, limit: Int? = nil, cursor: String? = nil) async throws -> VideoFeedPage {
+    ///
+    /// `serviceAuth`, a token from the signed-in account's PDS addressed to
+    /// this AppView (``serviceDID``) for this method, makes the AppView add
+    /// each post's ``VideoPostView/moderationState`` when the account is the
+    /// author. A token the AppView refuses throws a 401
+    /// (``ATProtoError/isUnauthorized``).
+    public func getAuthorFeed(actor: String, limit: Int? = nil, cursor: String? = nil,
+                              serviceAuth: String? = nil) async throws -> VideoFeedPage {
         var parameters = ["actor": actor]
         if let limit { parameters["limit"] = String(min(max(limit, 1), Self.maxAuthorFeedLimit)) }
         if let cursor { parameters["cursor"] = cursor }
-        return try await query(Self.getAuthorFeedNSID, parameters: parameters, as: VideoFeedPage.self)
+        let headers = serviceAuth.map { ["Authorization": "Bearer \($0)"] } ?? [:]
+        return try await query(Self.getAuthorFeedNSID, parameters: parameters, extraHeaders: headers, as: VideoFeedPage.self)
     }
 }
 

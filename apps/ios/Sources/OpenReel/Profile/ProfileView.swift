@@ -462,6 +462,20 @@ private struct ProfileVideoCell: View {
                         .padding(6)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                // Only the author's own videos carry a screening state.
+                if let status = reel.moderationState?.authorLabel {
+                    Text(status)
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(MonoTheme.primary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(MonoTheme.scrim.opacity(0.7), in: Capsule())
+                        .padding(5)
+                }
+            }
             .clipped()
             .contentShape(Rectangle())
             .accessibilityElement()
@@ -470,7 +484,8 @@ private struct ProfileVideoCell: View {
     }
 
     private var accessibilityLabel: String {
-        if isCovered { return "Video with a content warning" }
-        return reel.caption.isEmpty ? "Video" : reel.caption
+        let base = isCovered ? "Video with a content warning" : (reel.caption.isEmpty ? "Video" : reel.caption)
+        guard let status = reel.moderationState?.authorLabel else { return base }
+        return "\(base), \(status)"
     }
 }

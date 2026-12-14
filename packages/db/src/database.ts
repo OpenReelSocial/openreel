@@ -213,9 +213,22 @@ export interface VideoMediaTable {
   /** Duration measured from the source by the media pipeline. */
   duration_ms: number | null
   ready_at: Timestamp | null
+  /**
+   * The classifier's last outcome for the blob (migration `0011_video_screening`);
+   * `null` when not screened. Written only by `services/classifier`.
+   */
+  screening: ColumnType<
+    VideoScreening | null,
+    VideoScreening | null | undefined,
+    VideoScreening | null
+  >
+  screened_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>
   created_at: GeneratedTimestamp
   updated_at: GeneratedTimestamp
 }
+
+/** What the automated classifier concluded about a video blob (ADR-0013). */
+export type VideoScreening = 'safe' | 'review' | 'block' | 'failed'
 
 /**
  * An account (DID) or record (AT-URI) an operator took down. The indexer

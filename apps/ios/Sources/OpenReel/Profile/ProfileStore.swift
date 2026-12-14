@@ -66,11 +66,16 @@ final class ProfileStore: Identifiable {
 
     private let appView: AppViewClient
     let moderation: ModerationController
+    /// Set for the signed-in account's own profile: its videos are read with
+    /// service auth, so each carries its screening state.
+    private let authorTokens: AuthorTokens?
 
-    init(target: ProfileTarget, appView: AppViewClient, moderation: ModerationController) {
+    init(target: ProfileTarget, appView: AppViewClient, moderation: ModerationController,
+         authorTokens: AuthorTokens? = nil) {
         self.target = target
         self.appView = appView
         self.moderation = moderation
+        self.authorTokens = authorTokens
     }
 
     var did: String { target.did }
@@ -133,8 +138,9 @@ final class ProfileStore: Identifiable {
         let appView = appView
         let did = did
         let limit = Self.pageSize
+        let authorTokens = authorTokens
         async let profileResult = Self.fetchProfile(appView, did)
-        async let pageResult = Self.fetchFirstPage(appView, did, limit: limit)
+        async let pageResult = Self.fetchFirstPage(appView, did, limit: limit, authorTokens: authorTokens)
         let (loadedProfile, page) = await (profileResult, pageResult)
         guard current == generation else { return }
 
@@ -187,7 +193,8 @@ final class ProfileStore: Identifiable {
         defer { isPaging = false }
         let current = generation
         do {
-            let page = try await appView.getAuthorFeed(actor: did, limit: Self.pageSize, cursor: cursor)
+            let page = try await Self.authorFeed(appView, did, limit: Self.pageSize, cursor: cursor,
+                                                 authorTokens: authorTokens)
             guard current == generation else { return }
             let seen = Set(loadedReels.map(\.id))
             loadedReels += Self.unique(page.feed.map(Reel.init(post:))).filter { !seen.contains($0.id) }
@@ -209,13 +216,22 @@ final class ProfileStore: Identifiable {
         }
     }
 
-    private nonisolated static func fetchFirstPage(_ appView: AppViewClient, _ did: String,
-                                                   limit: Int) async -> Result<VideoFeedPage, Error> {
+    private nonisolated static func fetchFirstPage(_ appView: AppViewClient, _ did: String, limit: Int,
+                                                   authorTokens: AuthorTokens?) async -> Result<VideoFeedPage, Error> {
         do {
-            return .success(try await appView.getAuthorFeed(actor: did, limit: limit))
+            return .success(try await authorFeed(appView, did, limit: limit, authorTokens: authorTokens))
         } catch {
             return .failure(error)
         }
+    }
+
+    private nonisolated static func authorFeed(_ appView: AppViewClient, _ did: String, limit: Int,
+                                               cursor: String? = nil,
+                                               authorTokens: AuthorTokens?) async throws -> VideoFeedPage {
+        if let authorTokens {
+            return try await authorTokens.authorFeed(appView, actor: did, limit: limit, cursor: cursor)
+        }
+        return try await appView.getAuthorFeed(actor: did, limit: limit, cursor: cursor)
     }
 
     private static func unique(_ reels: [Reel]) -> [Reel] {

@@ -27,6 +27,7 @@ export {
   SocialOpenreelVideoComment,
   SocialOpenreelVideoDefs,
   SocialOpenreelVideoGetComments,
+  SocialOpenreelVideoGetModerationStates,
   SocialOpenreelVideoPost,
 } from './generated/index.ts'
 export { ids, lexicons, schemaDict, schemas, validate } from './generated/lexicons.ts'

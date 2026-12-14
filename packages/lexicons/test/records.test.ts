@@ -486,6 +486,19 @@ describe(ids.SocialOpenreelFeedGetFeed, () => {
     expect(valid(postView({ labels: [label] }))).toBe(true)
   })
 
+  it("accepts the author's moderation state as an open set of known values", () => {
+    const state = lexicons.getDefOrThrow('social.openreel.video.defs#moderationState')
+    expect(state).toMatchObject({
+      type: 'string',
+      knownValues: ['pending', 'approved', 'review', 'labeled', 'blocked', 'failed'],
+    })
+    expect(state).not.toHaveProperty('enum')
+    for (const moderationState of ['pending', 'review', 'blocked', 'some-future-state']) {
+      expect(valid(postView({ moderationState }))).toBe(true)
+    }
+    expect(valid(postView({ moderationState: 3 }))).toBe(false)
+  })
+
   it('carries a Bluesky video post as the record, played from its CDN (ADR-0015)', () => {
     const did = 'did:plc:z72i7hdynmk6r22z27h6tvur'
     const blob = 'bafkreifkpjoytt5meqkkfyn2e2k2pi3egq5nxnqljhybz6adkzkh37uuaq'
@@ -562,6 +575,49 @@ describe(ids.SocialOpenreelActorGetProfile, () => {
     expect(output({ followersCount: 1 })).toBe(false)
     expect(output({ did: sampleDid, followersCount: -1 })).toBe(false)
     expect(output({ did: sampleDid, followsCount: 1.5 })).toBe(false)
+  })
+})
+
+describe(ids.SocialOpenreelVideoGetModerationStates, () => {
+  const params = (value: Record<string, unknown>) => {
+    try {
+      lexicons.assertValidXrpcParams(ids.SocialOpenreelVideoGetModerationStates, value)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const output = (value: Record<string, unknown>) => {
+    try {
+      lexicons.assertValidXrpcOutput(ids.SocialOpenreelVideoGetModerationStates, value)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  it('takes 1-25 post URIs', () => {
+    expect(params({ uris: [samplePostUri] })).toBe(true)
+    expect(params({ uris: Array<string>(25).fill(samplePostUri) })).toBe(true)
+    expect(params({})).toBe(false)
+    expect(params({ uris: [] })).toBe(false)
+    expect(params({ uris: Array<string>(26).fill(samplePostUri) })).toBe(false)
+    expect(params({ uris: ['not a uri'] })).toBe(false)
+  })
+
+  it('returns a state per post, unknown states included', () => {
+    expect(output({ states: [] })).toBe(true)
+    expect(
+      output({
+        states: [
+          { uri: samplePostUri, state: 'review' },
+          { uri: samplePostUri, state: 'some-future-state' },
+        ],
+      }),
+    ).toBe(true)
+    expect(output({})).toBe(false)
+    expect(output({ states: [{ uri: samplePostUri }] })).toBe(false)
+    expect(output({ states: [{ state: 'pending' }] })).toBe(false)
   })
 })
 
