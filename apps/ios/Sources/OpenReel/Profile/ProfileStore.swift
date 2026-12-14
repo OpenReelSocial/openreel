@@ -76,10 +76,20 @@ final class ProfileStore: Identifiable {
     var did: String { target.did }
     nonisolated var id: String { target.did }
 
+    /// Posts the viewer deleted from this profile. The AppView keeps serving
+    /// a post for a moment after its deletion, so they are left out here.
+    private(set) var deletedURIs: Set<String> = []
+
     /// The videos to show: what is loaded, minus what the viewer's moderation
-    /// preferences hide.
+    /// preferences hide and what the viewer deleted.
     var reels: [Reel] {
-        loadedReels.filter { !moderation.isHidden($0) }
+        loadedReels.filter { !moderation.isHidden($0) && !deletedURIs.contains($0.id) }
+    }
+
+    /// Deletes one of the viewer's own posts from their repository.
+    func deleteOwnPost(_ reel: Reel, using manager: ATProtoSessionManager) async throws {
+        try await manager.deleteVideoPost(uri: reel.id)
+        deletedURIs.insert(reel.id)
     }
 
     /// Followers as the AppView counted them, plus the viewer's own follow

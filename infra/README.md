@@ -333,6 +333,55 @@ on both servers. It does not restore what the AppView removed: a record
 comes back once its author writes it again, and an account's content once
 the AppView re-reads it, which nothing does automatically yet.
 
+## Deleting an account
+
+Our PDSs send no email, and the app's OAuth session cannot delete an
+account, so a user who wants their account deleted asks from the app
+(Account > Your Data > Request Account Deletion) and an operator deletes it
+(ADR-0016). The request is a report on the user's own account whose text
+starts with `[account-deletion-request]`; it was filed by that account's
+own session, so it is the account holder asking:
+
+```sh
+AWS_PROFILE=openreel-dev make aws-reports    # look for [account-deletion-request]
+AWS_PROFILE=openreel-dev PUBLIC_URL=https://dev.openreel.social \
+  DID=did:plc:... CONFIRM=did:plc:... make delete-account
+```
+
+`make delete-account` ([`scripts/delete-account.mjs`](../scripts/delete-account.mjs))
+reads the admin password like `make takedown`, prints the account's handle,
+and calls `com.atproto.admin.deleteAccount`. `CONFIRM` must repeat the DID;
+there is no undo.
+
+- **PDS:** deletes the repository, its blobs, and the account (email,
+  password hash, sessions, app passwords), and sequences an `#account`
+  event with status `deleted`.
+- **AppView:** when that event arrives through the relay and Jetstream,
+  deletes the account's posts (with their comments), comments, likes, watch
+  events, follows, and `actor` row (handle), and recounts the stats of
+  posts it engaged with. The script polls `getProfile` until the handle is
+  gone (`WAIT_SECONDS`, default 120). If it times out, the relay or
+  Jetstream is behind; the purge happens when the event arrives.
+- **Media:** every rendition of the account's videos is deleted from S3 and
+  invalidated on CloudFront, as for a takedown.
+
+For an account on the second PDS, use
+`PUBLIC_URL=https://pds2.dev.openreel.social APPVIEW_URL=https://dev.openreel.social/appview`
+and set `PDS_ADMIN_PASSWORD` to the `PDS2_ADMIN_PASSWORD` parameter.
+Locally (`make up`), run it without `PUBLIC_URL`; the password is in `.env`.
+
+Not deleted, and stated in the draft privacy notice
+(`docs/policies/privacy.md`): backups taken before the deletion (until they
+expire after 30 days), Ozone's reports and events about the account (the
+request included), the DID's operation history in the PLC directory (the
+DID is not tombstoned), and other accounts' records that point at it.
+The app tells the requester that an operator acts by hand; nothing tells
+them when it is done.
+
+A user can also delete their OpenReel records themselves without deleting
+the account (Delete All OpenReel Data in the same screen); that needs no
+operator.
+
 ## Backups
 
 The stack's `BackupBucket` is private, encrypted, and versioned, and keeps each

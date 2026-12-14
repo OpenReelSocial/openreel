@@ -34,6 +34,7 @@ struct ProfileView: View {
     @State private var section: ContentTab = .videos
     @State private var isShowingAccount = false
     @State private var playingReel: Reel?
+    @State private var deletingReel: Reel?
 
     enum ContentTab: CaseIterable, Identifiable {
         case videos
@@ -99,6 +100,7 @@ struct ProfileView: View {
                     .preferredColorScheme(.dark)
             }
         }
+        .modifier(DeleteOwnVideoConfirmation(reel: $deletingReel, store: store, manager: own?.auth.manager))
         .fullScreenCover(item: $playingReel) { reel in
             ProfileReelsView(
                 store: store,
@@ -380,6 +382,11 @@ struct ProfileView: View {
                     ProfileVideoCell(reel: reel, isCovered: store.moderation.isCovered(reel))
                 }
                 .buttonStyle(.plain)
+                .contextMenu {
+                    if own != nil {
+                        Button("Delete Video", systemImage: "trash", role: .destructive) { deletingReel = reel }
+                    }
+                }
                 .onAppear {
                     Task { await store.loadMoreIfNeeded(currentIndex: index) }
                 }

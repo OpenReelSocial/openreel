@@ -2,6 +2,7 @@
 // (seed-videos, smoke, e2e-upload): endpoint defaults, PDS sessions, posting.
 
 import { Buffer } from 'node:buffer'
+import { execFileSync } from 'node:child_process'
 
 const trim = (url) => url.replace(/\/+$/, '')
 
@@ -119,4 +120,33 @@ export async function createVideoPost(pdsUrl, { did, accessJwt }, { blob, captio
 
 export function getFeed(appviewUrl, limit) {
   return jsonRequest(`${appviewUrl}/xrpc/social.openreel.feed.getFeed?limit=${limit}`)
+}
+
+/**
+ * The PDS admin password: PDS_ADMIN_PASSWORD, else read from Parameter Store
+ * with AWS_PROFILE (never printed). Used by takedown and delete-account.
+ */
+export function adminPassword() {
+  if (process.env.PDS_ADMIN_PASSWORD) return process.env.PDS_ADMIN_PASSWORD
+  if (!process.env.AWS_PROFILE) {
+    throw new Error('set PDS_ADMIN_PASSWORD, or AWS_PROFILE to read it from Parameter Store')
+  }
+  const name = `${process.env.PARAMETER_PATH ?? '/openreel/dev'}/PDS_ADMIN_PASSWORD`
+  return execFileSync(
+    'aws',
+    [
+      'ssm',
+      'get-parameter',
+      '--region',
+      process.env.AWS_REGION ?? 'us-east-1',
+      '--name',
+      name,
+      '--with-decryption',
+      '--query',
+      'Parameter.Value',
+      '--output',
+      'text',
+    ],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
+  ).trim()
 }

@@ -140,6 +140,10 @@ migrate-account: ## Move MIGRATE_HANDLE from OLD_PDS_URL to NEW_PDS_URL (run twi
 takedown: ## Take down SUBJECT (a DID or AT-URI) on the PDS and AppView; REVERSE=1 lifts it
 	node scripts/takedown.mjs
 
+.PHONY: delete-account
+delete-account: ## DESTRUCTIVE: delete account DID= (CONFIRM= the same DID) on the PDS and wait for the AppView purge
+	node scripts/delete-account.mjs
+
 .PHONY: seed-views
 seed-views: ## Watch and like a few videos from demo accounts so Trending has an order
 	node scripts/seed-views.mjs

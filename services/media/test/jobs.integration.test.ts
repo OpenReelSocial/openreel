@@ -272,6 +272,21 @@ describe.skipIf(!hasDb)('media job queue against Postgres', () => {
       expect(failed.last_error).toHaveLength(2_000)
     })
 
+    it('leaves a blob queued for removal mid-transcode queued, whether the job succeeds or fails', async () => {
+      await queueVideo(db, DID, 'bafkreione')
+      await queueVideo(db, DID, 'bafkreitwo')
+      const first = (await claimJob(db, MAX_ATTEMPTS)) as Job
+      const second = (await claimJob(db, MAX_ATTEMPTS)) as Job
+      // The AppView deletes the posts (or the account) while both transcode.
+      await sql`update video_media set status = 'removing', claimed_at = null`.execute(db)
+
+      await completeJob(db, first, { width: 720, height: 1280, durationMs: 3_033 })
+      await failJob(db, second, 'ffmpeg exited 1')
+
+      expect(await row(first.videoCid)).toMatchObject({ status: 'removing', ready_at: null })
+      expect(await row(second.videoCid)).toMatchObject({ status: 'removing', last_error: null })
+    })
+
     it('reports zero in every category for an empty queue', async () => {
       expect(await queueStats(db)).toEqual({
         pending: 0,

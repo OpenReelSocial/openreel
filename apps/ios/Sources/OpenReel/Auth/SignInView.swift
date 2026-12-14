@@ -72,6 +72,14 @@ struct SignInView: View {
                     Text("Sign in with any AT Protocol account. You will be sent to your server to approve OpenReel.")
                 }
                 .disabled(isWorking)
+
+                Section {
+                    PolicyLinks()
+                } header: {
+                    Text("Before You Start")
+                } footer: {
+                    Text(PublicDataNotice.signIn)
+                }
             }
             .navigationTitle("OpenReel")
         }

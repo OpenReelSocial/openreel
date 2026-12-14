@@ -419,6 +419,42 @@ describe.skipIf(!hasDb)('indexer against Postgres', () => {
         })
       }
 
+      it("forgets a deleted account's handle but keeps a taken-down one's", async () => {
+        await indexer.handle(account(BOB, false, 'deleted'))
+        await indexer.handle(account(CAROL, false, 'takendown'))
+
+        expect(await actors()).toEqual([
+          { did: ALICE, handle: 'alice.test' },
+          { did: CAROL, handle: 'carol.test' },
+        ])
+      })
+
+      for (const status of ['deleted', 'takendown']) {
+        it(`queues every rendition of a ${status} account, also ones no post uses`, async () => {
+          // An upload whose post was edited to another video: no post uses it.
+          await db
+            .insertInto('video_media')
+            .values([
+              { author_did: BOB, video_cid: BLOB, status: 'ready' },
+              { author_did: ALICE, video_cid: BLOB2, status: 'ready' },
+            ])
+            .execute()
+
+          await indexer.handle(account(BOB, false, status))
+
+          const rows = await media()
+          expect(rows.filter((m) => m.author_did === BOB).map((m) => m.status)).toEqual([
+            'removing',
+            'removing',
+          ])
+          // Other accounts' renditions of the same blobs stay.
+          expect(rows.filter((m) => m.author_did === ALICE)).toEqual([
+            { author_did: ALICE, video_cid: BLOB2, status: 'ready' },
+            { author_did: ALICE, video_cid: BLOB, status: 'pending' },
+          ])
+        })
+      }
+
       it('keeps everything for active, deactivated, and status-less accounts', async () => {
         const before = await snapshot()
         await indexer.handle(account(BOB, true))

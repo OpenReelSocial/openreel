@@ -134,6 +134,10 @@ export async function completeJob(
     })
     .where('author_did', '=', job.authorDid)
     .where('video_cid', '=', job.videoCid)
+    // A blob whose posts were deleted (or whose account was) while it was
+    // transcoding is now `removing`; it stays so, and the removal deletes
+    // what was just published.
+    .where('status', '=', 'processing')
   await purpose('Mark renditions ready', () => query.execute())
 }
 
@@ -144,6 +148,8 @@ export async function failJob(db: Kysely<Database>, job: Job, error: string): Pr
       .set({ status: 'failed', last_error: error.slice(0, 2_000), updated_at: new Date() })
       .where('author_did', '=', job.authorDid)
       .where('video_cid', '=', job.videoCid)
+      // As in completeJob: a blob queued for removal meanwhile stays queued.
+      .where('status', '=', 'processing')
       .execute(),
   )
 }
