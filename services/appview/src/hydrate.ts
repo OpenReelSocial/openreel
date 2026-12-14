@@ -25,12 +25,18 @@ export function mediaUrls(
  *
  * Each view carries the effective labels from the `accepted` labelers on the
  * post or its author, and posts a redacting labeler hides are left out.
+ *
+ * `listedOnly` also leaves out posts whose author did not make them public
+ * (`visibility` unlisted, or a value this AppView does not recognize). Feeds
+ * set it, so a generator, ours or anyone's, cannot put an unlisted post in a
+ * feed; the author feed does not.
  */
 export async function hydratePosts(
   db: Kysely<Database>,
   uris: string[],
   mediaPublicUrl: string,
   accepted: AcceptedLabelers = NO_LABELERS,
+  { listedOnly = false }: { listedOnly?: boolean } = {},
 ): Promise<SocialOpenreelVideoDefs.PostView[]> {
   if (uris.length === 0) return []
 
@@ -59,6 +65,7 @@ export async function hydratePosts(
     ])
     .where('p.uri', 'in', uris)
     .where('m.status', '=', 'ready')
+    .$if(listedOnly, (qb) => qb.where('p.visibility', '=', 'public'))
   const rows = await purpose('Hydrate post views for skeleton', () => query.execute())
 
   const byUri = new Map(rows.map((row) => [row.uri, row]))

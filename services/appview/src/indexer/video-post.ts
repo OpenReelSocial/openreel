@@ -10,6 +10,8 @@ export interface VideoPostFields {
   aspectWidth: number | null
   aspectHeight: number | null
   createdAt: Date
+  /** `visibility` as written; `'public'` when the record has none. */
+  visibility: string
 }
 
 /**
@@ -40,5 +42,8 @@ export function readVideoPost(json: Record<string, unknown>): VideoPostFields | 
     aspectWidth: record.aspectRatio?.width ?? null,
     aspectHeight: record.aspectRatio?.height ?? null,
     createdAt,
+    // Kept as written, so a value added to the Lexicon later is not lost;
+    // feeds admit only 'public' (see `listed` in feedgen).
+    visibility: record.visibility ?? 'public',
   }
 }

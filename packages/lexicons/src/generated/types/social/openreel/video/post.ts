@@ -33,6 +33,8 @@ export interface Main {
   /** Languages spoken or captioned in the video, as BCP-47 tags. */
   langs?: string[]
   labels?: $Typed<ComAtprotoLabelDefs.SelfLabels> | { $type: string }
+  /** Where the author wants AppViews and feed generators to surface the post. 'public' (also when absent): anywhere. 'unlisted': on the author's profile and by direct link, but not in feeds. This is not access control: the record and its video are publicly readable either way. Treat a value you do not recognize as 'unlisted'. */
+  visibility?: 'public' | 'unlisted' | (string & {})
   /** Client-declared timestamp when the post was created. */
   createdAt: string
   [k: string]: unknown

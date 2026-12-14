@@ -91,6 +91,8 @@ export class Indexer {
       aspect_width: fields.aspectWidth,
       aspect_height: fields.aspectHeight,
       created_at: fields.createdAt,
+      // Updated on edit too, so a post can move between public and unlisted.
+      visibility: fields.visibility,
       record: JSON.stringify(event.commit.record),
     }
 

@@ -165,6 +165,8 @@ struct CreateView: View {
                     .padding(12)
                     .background(MonoTheme.chipFill, in: RoundedRectangle(cornerRadius: 10))
 
+                visibilityControl
+
                 contentWarnings
 
                 if let message = store.errorMessage {
@@ -175,6 +177,44 @@ struct CreateView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// Public or unlisted. Unlisted is not private, and the line says so.
+    private var visibilityControl: some View {
+        @Bindable var store = store
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Visibility")
+                .font(.subheadline.weight(.semibold))
+            Picker("Visibility", selection: $store.visibility) {
+                ForEach(PostVisibility.allCases) { visibility in
+                    Text(Self.title(visibility)).tag(visibility)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(store.isBusy)
+            Text(Self.explanation(store.visibility))
+                .font(.caption)
+                .foregroundStyle(MonoTheme.secondary)
+        }
+        .foregroundStyle(MonoTheme.primary)
+        .padding(12)
+        .background(MonoTheme.chipFill, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private static func title(_ visibility: PostVisibility) -> String {
+        switch visibility {
+        case .public: "Public"
+        case .unlisted: "Unlisted"
+        }
+    }
+
+    private static func explanation(_ visibility: PostVisibility) -> String {
+        switch visibility {
+        case .public:
+            "Shown in feeds and on your profile."
+        case .unlisted:
+            "Not shown in feeds. It's still public on your server, so anyone can find it on your profile or with a link."
+        }
     }
 
     /// Self-labels: viewers see a blurred cover first and choose to watch.
@@ -287,6 +327,11 @@ struct CreateView: View {
     private func progressCard(uri: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             switch store.phase {
+            case .posted where store.postedVisibility == .unlisted:
+                Label("Your unlisted video is ready", systemImage: "checkmark.circle.fill")
+                    .font(.headline)
+                Text("It won't appear in feeds.")
+                    .foregroundStyle(MonoTheme.secondary)
             case .posted:
                 Label("Your video is live", systemImage: "checkmark.circle.fill")
                     .font(.headline)
@@ -303,7 +348,9 @@ struct CreateView: View {
             case .slowProcessing:
                 Label("Still processing", systemImage: "hourglass")
                     .font(.headline)
-                Text("This is taking longer than usual. Your video is posted and will appear in Latest once it's ready.")
+                Text(store.postedVisibility == .unlisted
+                    ? "This is taking longer than usual. Your video is posted and will play once it's ready."
+                    : "This is taking longer than usual. Your video is posted and will appear in Latest once it's ready.")
                     .foregroundStyle(MonoTheme.secondary)
             default:
                 HStack(spacing: 10) {

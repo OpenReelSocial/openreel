@@ -62,6 +62,29 @@ function spamExpression(policy: LabelPolicy) {
     : baselineLabel(policy.baselineLabeler, 'spam', true)
 }
 
+/**
+ * Whether post `p` is listed: its author left `visibility` unset or set it to
+ * `public`. Unlisted posts, and posts with a value this generator does not
+ * recognize, stay out of every feed (Following included) but remain on the
+ * author feed. {@link playablePosts} applies it, so every feed does.
+ */
+const listedPost = sql<boolean>`p.visibility = 'public'`
+
+/**
+ * Every listed, indexed post whose media is ready to play, aliased `p` (and
+ * its media `m`). Every feed starts here, so a condition added here applies
+ * to all of them.
+ */
+function playablePosts(db: Kysely<Database>) {
+  return db
+    .selectFrom('video_post as p')
+    .innerJoin('video_media as m', (join) =>
+      join.onRef('m.author_did', '=', 'p.author_did').onRef('m.video_cid', '=', 'p.video_cid'),
+    )
+    .where('m.status', '=', 'ready')
+    .where(listedPost)
+}
+
 /** Thrown for a cursor this generator did not issue. */
 export class InvalidCursorError extends Error {}
 
@@ -102,13 +125,8 @@ export function chronological(policy: LabelPolicy = NO_LABEL_POLICY): Feed {
   const spam = spamExpression(policy)
   return {
     async page(db, limit, cursor) {
-      let query = db
-        .selectFrom('video_post as p')
-        .innerJoin('video_media as m', (join) =>
-          join.onRef('m.author_did', '=', 'p.author_did').onRef('m.video_cid', '=', 'p.video_cid'),
-        )
+      let query = playablePosts(db)
         .select(['p.uri', 'p.sort_at', spam.as('spam')])
-        .where('m.status', '=', 'ready')
         .$if(policy.baselineLabeler !== undefined, (qb) => qb.orderBy(spam))
         .orderBy('p.sort_at', 'desc')
         .orderBy('p.uri', 'desc')
@@ -157,13 +175,8 @@ export const following: Feed = {
     if (viewer === undefined) {
       throw new ViewerRequiredError('sign in to see videos from accounts you follow')
     }
-    let query = db
-      .selectFrom('video_post as p')
-      .innerJoin('video_media as m', (join) =>
-        join.onRef('m.author_did', '=', 'p.author_did').onRef('m.video_cid', '=', 'p.video_cid'),
-      )
+    let query = playablePosts(db)
       .select(['p.uri', 'p.sort_at'])
-      .where('m.status', '=', 'ready')
       .where('p.author_did', 'in', (eb) =>
         eb.selectFrom('follow as f').select('f.subject_did').where('f.actor_did', '=', viewer),
       )
@@ -254,11 +267,7 @@ export function weighted(weights: SignalWeight[], policy: LabelPolicy = NO_LABEL
   return {
     async page(db, limit, cursor) {
       const offset = cursor === undefined ? 0 : decodeOffset(cursor)
-      const candidates = db
-        .selectFrom('video_post as p')
-        .innerJoin('video_media as m', (join) =>
-          join.onRef('m.author_did', '=', 'p.author_did').onRef('m.video_cid', '=', 'p.video_cid'),
-        )
+      const candidates = playablePosts(db)
         .leftJoin('video_post_stats as s', 's.uri', 'p.uri')
         .select([
           'p.uri',
@@ -283,7 +292,6 @@ export function weighted(weights: SignalWeight[], policy: LabelPolicy = NO_LABEL
             / (coalesce(s.viewer_count, 0) + ${sql.lit(PRIOR_VIEWS)})`.as('like_ratio'),
         ])
         .select(spam.as('spam'))
-        .where('m.status', '=', 'ready')
         .$if(policy.safeOnly === true && policy.baselineLabeler !== undefined, (qb) =>
           qb.where(baselineLabel(policy.baselineLabeler ?? '', 'safe', false)),
         )

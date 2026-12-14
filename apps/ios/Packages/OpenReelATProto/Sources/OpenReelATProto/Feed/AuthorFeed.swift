@@ -6,7 +6,8 @@ extension AppViewClient {
     public static let maxAuthorFeedLimit = 100
 
     /// One page of an account's playable video posts, newest first, as the
-    /// same `postView`s `getFeed` returns. `actor` is a DID or handle. A
+    /// same `postView`s `getFeed` returns, including the account's unlisted
+    /// posts (unlike feeds). `actor` is a DID or handle. A
     /// `nil` cursor is the last page. A handle the AppView has not seen
     /// throws `ATProtoError.xrpc` with error `NotFound` (see
     /// ``ATProtoError/isNotFound``); a DID with nothing indexed is an empty page.

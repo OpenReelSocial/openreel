@@ -1,5 +1,18 @@
 import Foundation
 
+/// Where OpenReel shows a post: the record's `visibility`. This is not
+/// privacy. Every repository record, and the video it points at, is publicly
+/// readable either way; visibility only says whether feeds may show the post.
+public enum PostVisibility: String, Sendable, CaseIterable, Identifiable {
+    /// In feeds and on the author's profile. Written by leaving the field out,
+    /// which readers treat as public.
+    case `public`
+    /// On the author's profile and by link, never in feeds.
+    case unlisted
+
+    public var id: Self { self }
+}
+
 /// A `social.openreel.video.post` record to write. Reading posts back goes
 /// through the AppView's `VideoPostRecord` instead.
 public struct NewVideoPostRecord: Encodable, Sendable, Equatable {
@@ -13,22 +26,25 @@ public struct NewVideoPostRecord: Encodable, Sendable, Equatable {
     /// Content warnings the author puts on the post, written as
     /// `com.atproto.label.defs#selfLabels`.
     public let selfLabels: [String]
+    public let visibility: PostVisibility
     public let createdAt: Date
 
     public init(video: BlobRef, durationMs: Int, aspectRatio: VideoAspectRatio? = nil,
-                caption: String? = nil, tags: [String]? = nil, selfLabels: [String] = [], createdAt: Date = Date()) {
+                caption: String? = nil, tags: [String]? = nil, selfLabels: [String] = [],
+                visibility: PostVisibility = .public, createdAt: Date = Date()) {
         self.video = video
         self.durationMs = durationMs
         self.aspectRatio = aspectRatio
         self.caption = caption
         self.tags = tags
         self.selfLabels = selfLabels
+        self.visibility = visibility
         self.createdAt = createdAt
     }
 
     private enum CodingKeys: String, CodingKey {
         case type = "$type"
-        case video, durationMs, aspectRatio, caption, tags, labels, createdAt
+        case video, durationMs, aspectRatio, caption, tags, labels, visibility, createdAt
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -43,6 +59,11 @@ public struct NewVideoPostRecord: Encodable, Sendable, Equatable {
         }
         if !selfLabels.isEmpty {
             try container.encode(SelfLabels(values: selfLabels), forKey: .labels)
+        }
+        // Absent means public, so a public post's record is the same as before
+        // the field existed.
+        if visibility != .public {
+            try container.encode(visibility.rawValue, forKey: .visibility)
         }
         try container.encode(WatchEventRecord.datetime(createdAt), forKey: .createdAt)
     }
@@ -145,6 +166,7 @@ extension ATProtoSessionManager {
         caption: String? = nil,
         tags: [String] = [],
         selfLabels: [String] = [],
+        visibility: PostVisibility = .public,
         createdAt: Date = Date(),
         uploadProgress: UploadProgressHandler? = nil
     ) async throws -> CreateRecordOutput {
@@ -156,7 +178,8 @@ extension ATProtoSessionManager {
         let blob = try await uploadBlob(data, mimeType: mimeType, uploadProgress: uploadProgress)
         let record = NewVideoPostRecord(
             video: blob, durationMs: durationMs, aspectRatio: aspectRatio,
-            caption: captionOrNil, tags: tags, selfLabels: selfLabels, createdAt: createdAt
+            caption: captionOrNil, tags: tags, selfLabels: selfLabels, visibility: visibility,
+            createdAt: createdAt
         )
         return try await createRecord(collection: NewVideoPostRecord.collection, record: record)
     }
