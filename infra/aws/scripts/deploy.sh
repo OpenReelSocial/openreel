@@ -94,6 +94,14 @@ done
 # reports to it. Until then reports are refused, as before.
 if grep -qE '^OZONE_SIGNING_KEY_HEX=.+' "$env_tmp"; then
   profiles+=(ozone)
+  # The classifier (ADR-0013) records its outcomes in Ozone, so it runs with
+  # it. A CLASSIFIER=off parameter stops it (it fails closed: unscanned videos
+  # get no 'safe').
+  if grep -qE '^CLASSIFIER=off$' "$env_tmp"; then
+    echo "warning: CLASSIFIER=off; new videos are not scanned." >&2
+  else
+    profiles+=(classifier)
+  fi
   {
     echo "PDS_REPORT_SERVICE_URL=http://ozone:3000"
     echo "PDS_REPORT_SERVICE_DID=did:web:mod.$PDS_HOSTNAME"
@@ -192,6 +200,8 @@ enable_site() {
   fi
   systemctl reload nginx
 }
+labelers_param=false
+grep -qE '^LABELERS=' .env && labelers_param=true
 if [[ "$tls_ready" == true && " ${profiles[*]} " == *" ozone "* ]]; then
   enable_site "plc.$PDS_HOSTNAME" openreel-plc nginx-openreel-plc.conf PLC_HOSTNAME &&
     plc_ready=true
@@ -210,6 +220,11 @@ fi
     # did:web:mod.<host> to Ozone's signing key.
     echo "PDS_MOD_SERVICE_URL=http://ozone:3000"
     echo "PDS_MOD_SERVICE_DID=did:web:mod.$PDS_HOSTNAME"
+    # The AppView subscribes to Ozone's labels (ADR-0009). The key comes from
+    # the public did:web document; the stream itself stays on the Compose
+    # network. A LABELERS parameter replaces this.
+    [[ "$labelers_param" == true ]] ||
+      echo "LABELERS=did:web:mod.$PDS_HOSTNAME=http://ozone:3000"
   fi
 } >>.env
 
@@ -217,7 +232,10 @@ step "Pulling images from $REGISTRY"
 aws ecr get-login-password --region "$AWS_REGION" |
   docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
 trap 'docker logout "$REGISTRY" >/dev/null' EXIT
-docker compose --profile tools pull --quiet
+# --profile replaces COMPOSE_PROFILES from .env, so name the enabled ones too.
+pull_profiles=(--profile tools)
+for profile in "${profiles[@]}"; do pull_profiles+=(--profile "$profile"); done
+docker compose "${pull_profiles[@]}" pull --quiet
 
 step "Migrating"
 docker compose run --rm migrate

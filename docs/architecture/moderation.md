@@ -6,11 +6,12 @@ labeler every client uses, any number of optional labelers on top, and an
 automated classifier that proposes labels for human review. Moderation acts on
 reach, not storage: a hidden post still exists on its author's PDS.
 
-The iOS client side is built. On AWS, takedowns and reports work and Ozone is
-hosted as the baseline labeler (below). The AppView can ingest and attach
-labels (see [Labels in the AppView](#labels-in-the-appview)), but no labeler is
-subscribed to yet: until one is, the client simply sees no labels from
-labelers. Locally, reports fail with a clear message.
+The iOS client side is built. On AWS, takedowns and reports work, Ozone is
+hosted as the baseline labeler, the AppView subscribes to it, and the
+classifier labels every video, once the activation checklist in
+`infra/README.md` (*Moderation*) has been run; until then the client sees no
+labels from labelers. Locally, no labeler runs and reports fail with a clear
+message.
 
 ## Client behaviour (iOS, done)
 
@@ -87,7 +88,8 @@ needs.
    `OZONE_ADMIN_DIDS` / `OZONE_MODERATOR_DIDS` / `OZONE_TRIAGE_DIDS`
    parameters. The UI resolves DIDs in the private PLC at
    `https://plc.dev.openreel.social` (read-only). Turning it on needs DNS
-   records and parameters; the steps are in `infra/README.md` (*Moderation*).
+   records and parameters; the steps are the activation checklist in
+   `infra/README.md` (*Moderation*).
 
    What it relies on from the rest of the backend:
 
@@ -103,19 +105,30 @@ needs.
    `#atproto_label` key. Labels arrive on
    `wss://mod.dev.openreel.social/xrpc/com.atproto.label.subscribeLabels`.
 4. ~~**AppView attaches labels.**~~ Built; see
-   [Labels in the AppView](#labels-in-the-appview). What is left is turning it
-   on: set `LABELERS` on the AWS AppView once Ozone has its public hostname
-   (ADR-0009). Echoing self-labels into `labels` is not done; the client reads
-   them from the record.
-5. **Feed generators.** Partly done: `spam` from the baseline labeler sinks
-   posts to the end of discovery feeds, and `FEEDGEN_SAFE_ONLY=on` admits only
-   `safe` posts (safe-by-default, plan §5.8.1). Safe-only stays off until the
-   classifier issues `safe` labels. See "Moderation labels" in
+   [Labels in the AppView](#labels-in-the-appview). On AWS, `deploy.sh` sets
+   `LABELERS=did:web:mod.dev.openreel.social=http://ozone:3000` once Ozone's
+   hostname serves its `did:web` document: the key comes from that public
+   document, the label stream from Ozone over the Compose network. Echoing
+   self-labels into `labels` is not done; the client reads them from the
+   record.
+5. **Feed generators.** Done, apart from switching safe-only on: `spam` from
+   the baseline labeler sinks posts to the end of discovery feeds
+   (`FEEDGEN_BASELINE_LABELER`, Ozone's DID on AWS), and `FEEDGEN_SAFE_ONLY=on`
+   admits only `safe` posts (safe-by-default, plan §5.8.1). On AWS it is a
+   Parameter Store value, off until the classifier has labeled the existing
+   videos (checklist step 10 in `infra/README.md`). See "Moderation labels" in
    [feeds.md](feeds.md#moderation-labels).
-6. **Turn it on in the client.** Set `Backend.baselineLabelerDID` in
-   `apps/ios/Sources/OpenReel/Backend.swift` for the deployments that have a
-   labeler. That one line enables the header, report routing, and the labeler's
-   name in the UI.
+6. ~~**Turn it on in the client.**~~ Done for AWS:
+   `Backend.baselineLabelerDID` in `apps/ios/Sources/OpenReel/Backend.swift`
+   is `did:web:mod.dev.openreel.social` there, which enables the header,
+   report routing, and the labeler's name in the UI. The Hetzner and local
+   backends have no labeler and keep `nil`. Reports from a build with it set
+   need `mod.` live, because the PDS resolves Ozone's `did:web` to proxy
+   them.
+7. **Automated classification.** Deployed on AWS beside Ozone (below and
+   [classifier.md](classifier.md#on-aws)). Follow-ups: a moderator identity
+   with service auth instead of the admin password (ADR-0013), graphic
+   violence, audio.
 
 Bluesky video posts (ADR-0015, off by default) are moderated by Bluesky's
 own labeler, which the AppView always applies to them (its `!takedown` and

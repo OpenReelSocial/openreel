@@ -72,7 +72,8 @@ enum Backend {
         }
         #endif
         switch self {
-        case .aws, .devServer, .localStack: return nil
+        case .aws: return "did:web:mod.dev.openreel.social"
+        case .devServer, .localStack: return nil
         }
     }
 

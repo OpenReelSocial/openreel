@@ -85,6 +85,13 @@ services:
       # its public hostname, so until that serves it, its calls are refused.
       APPVIEW_DID: did:web:${PDS_HOSTNAME}
       MOD_SERVICE_DIDS: did:web:mod.${PDS_HOSTNAME}
+      # Labelers whose labels the AppView ingests and attaches (ADR-0009).
+      # deploy.sh sets the baseline labeler, Ozone, once its did:web document
+      # is served at https://mod.${PDS_HOSTNAME}:
+      # did:web:mod.<host>=http://ozone:3000, so the label stream stays on the
+      # Compose network while the signing key comes from the public document.
+      # Empty: no labels from labelers.
+      LABELERS: ${LABELERS:-}
       # Bluesky video posts (ADR-0015). Off unless .env (Parameter Store on
       # AWS) turns it on.
       BLUESKY_VIDEOS: ${BLUESKY_VIDEOS:-off}
@@ -124,6 +131,15 @@ services:
       PLC_URL: http://plc:8080
       # Bluesky videos in discovery feeds, not just Following (ADR-0015).
       FEEDGEN_BLUESKY_DISCOVERY: ${FEEDGEN_BLUESKY_DISCOVERY:-off}
+      # The baseline labeler (Ozone, ADR-0009): its 'spam' sinks posts in
+      # discovery feeds. Until the AppView subscribes to it (LABELERS), there
+      # are no labels to read, so this changes nothing.
+      FEEDGEN_BASELINE_LABELER: ${FEEDGEN_BASELINE_LABELER:-did:web:mod.${PDS_HOSTNAME}}
+      # 'on' admits only posts the baseline labeler labeled 'safe' to
+      # discovery feeds. Leave it off until the classifier has labeled the
+      # existing videos (infra/README.md, Moderation); a Parameter Store value
+      # turns it on.
+      FEEDGEN_SAFE_ONLY: ${FEEDGEN_SAFE_ONLY:-off}
     ports:
       - '127.0.0.1:4103:3002'
     depends_on:
@@ -487,6 +503,59 @@ services:
       # ozone migrates the schema on start.
       ozone:
         condition: service_healthy
+
+  # Automated classification (ADR-0013): scans each video once its
+  # renditions are ready and records the outcome in Ozone over the Compose
+  # network: 'safe', a report for review, or a takedown on a hash match. Runs
+  # with the classifier profile, which deploy.sh enables with Ozone. Single
+  # instance: it keeps one cursor. Its image is built by deploy-aws.yml only
+  # when services/classifier changes (PyTorch is in its build).
+  #
+  # Memory: about 210 MiB peak measured (8 frames, one ONNX thread); the limit
+  # leaves headroom on the shared 8 GB host. Fails closed if it is killed:
+  # unscanned videos get no 'safe' and stay out of safe-only feeds.
+  classifier:
+    image: ${IMAGE_PREFIX:-ghcr.io/openreelsocial/openreel}-classifier:${IMAGE_TAG:-latest}
+    profiles: [classifier]
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      PORT: 3007
+      SERVICE_VERSION: *tag
+      DATABASE_URL: postgres://openreel:${POSTGRES_PASSWORD}@postgres:5432/openreel
+      # Renditions over HTTP: CloudFront when .env names it (MEDIA_PUBLIC_URL,
+      # S3 media on AWS), otherwise the media-cdn container directly.
+      CLASSIFIER_MEDIA_URL: ${CLASSIFIER_MEDIA_URL:-${MEDIA_PUBLIC_URL:-http://media-cdn:8080}}
+      CLASSIFIER_OZONE_URL: http://ozone:3000
+      # Recorded as each event's author in Ozone.
+      CLASSIFIER_OZONE_DID: did:web:mod.${PDS_HOSTNAME:?set PDS_HOSTNAME in .env}
+      # Ozone's admin password (Basic auth), the same operator credential as
+      # the ozone service's. Never logged. A scoped moderator identity is a
+      # follow-up (ADR-0013).
+      CLASSIFIER_OZONE_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD:?set PDS_ADMIN_PASSWORD in .env}
+      CLASSIFIER_NSFW_THRESHOLD: ${CLASSIFIER_NSFW_THRESHOLD:-0.5}
+      # Known-bad PDQ hashes, one per line. None by default; an operator
+      # mounts a file outside the repository (docs/architecture/classifier.md).
+      CLASSIFIER_HASH_LIST: ${CLASSIFIER_HASH_LIST:-}
+    ports:
+      - '127.0.0.1:4111:3007'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ozone:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3007/health', timeout=4)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   # Bluesky's relay (ADR-0008): subscribes to every PDS deploy.sh asks it to
   # crawl, keeps only events from the PDS each account's DID document names
