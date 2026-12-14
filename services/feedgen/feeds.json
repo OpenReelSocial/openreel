@@ -15,6 +15,13 @@
       "ranking": { "type": "following" }
     },
     {
+      "id": "discover",
+      "displayName": "Friends of friends",
+      "description": "Videos from accounts followed by people you follow, but not by you. The more of your follows follow them, the higher (60%), favoring new videos (40%). Then creators many accounts follow. Uses public follows; needs sign-in.",
+      "rankingCriteria": "social",
+      "ranking": { "type": "socialDiscovery" }
+    },
+    {
       "id": "popular",
       "displayName": "Popular",
       "description": "The most-liked videos first. A like is a record the viewer published from their own account; newer videos win ties.",

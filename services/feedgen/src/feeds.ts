@@ -85,6 +85,19 @@ function playablePosts(db: Kysely<Database>) {
     .where(listedPost)
 }
 
+/**
+ * The posts discovery feeds (every feed but Following) may show: playable,
+ * and with `safeOnly` only those the baseline labeler labeled `safe`. A rule
+ * that withholds a post from discovery but not from Following belongs here,
+ * so every discovery feed applies it.
+ */
+function discoverablePosts(db: Kysely<Database>, policy: LabelPolicy) {
+  return playablePosts(db).$if(
+    policy.safeOnly === true && policy.baselineLabeler !== undefined,
+    (qb) => qb.where(baselineLabel(policy.baselineLabeler ?? '', 'safe', false)),
+  )
+}
+
 /** Thrown for a cursor this generator did not issue. */
 export class InvalidCursorError extends Error {}
 
@@ -125,15 +138,12 @@ export function chronological(policy: LabelPolicy = NO_LABEL_POLICY): Feed {
   const spam = spamExpression(policy)
   return {
     async page(db, limit, cursor) {
-      let query = playablePosts(db)
+      let query = discoverablePosts(db, policy)
         .select(['p.uri', 'p.sort_at', spam.as('spam')])
         .$if(policy.baselineLabeler !== undefined, (qb) => qb.orderBy(spam))
         .orderBy('p.sort_at', 'desc')
         .orderBy('p.uri', 'desc')
         .limit(limit)
-      if (policy.safeOnly === true && policy.baselineLabeler !== undefined) {
-        query = query.where(baselineLabel(policy.baselineLabeler, 'safe', false))
-      }
 
       if (cursor !== undefined) {
         const inSpam = cursor.startsWith(SPAM_CURSOR)
@@ -267,7 +277,7 @@ export function weighted(weights: SignalWeight[], policy: LabelPolicy = NO_LABEL
   return {
     async page(db, limit, cursor) {
       const offset = cursor === undefined ? 0 : decodeOffset(cursor)
-      const candidates = playablePosts(db)
+      const candidates = discoverablePosts(db, policy)
         .leftJoin('video_post_stats as s', 's.uri', 'p.uri')
         .select([
           'p.uri',
@@ -292,9 +302,6 @@ export function weighted(weights: SignalWeight[], policy: LabelPolicy = NO_LABEL
             / (coalesce(s.viewer_count, 0) + ${sql.lit(PRIOR_VIEWS)})`.as('like_ratio'),
         ])
         .select(spam.as('spam'))
-        .$if(policy.safeOnly === true && policy.baselineLabeler !== undefined, (qb) =>
-          qb.where(baselineLabel(policy.baselineLabeler ?? '', 'safe', false)),
-        )
 
       const rows = await purpose(`Score and rank playable posts by ${signals}`, () =>
         db
@@ -319,10 +326,106 @@ export function weighted(weights: SignalWeight[], policy: LabelPolicy = NO_LABEL
   }
 }
 
+/** Share of a Friends of friends score that comes from the follow graph; recency is the rest. */
+export const DISCOVERY_GRAPH_WEIGHT = 0.6
+/** Hours for a Friends of friends post's recency to halve. */
+export const DISCOVERY_HALF_LIFE_HOURS = 48
+
+/**
+ * Social discovery (plan tier 1, "videos from creators within the user's
+ * extended follow graph"): playable posts by accounts that the people the
+ * viewer follows follow, and that the viewer does not follow yet. Reads only
+ * the public follow graph (`app.bsky.graph.follow` records the AppView
+ * indexed).
+ *
+ * Each post scores {@link DISCOVERY_GRAPH_WEIGHT} times its creator's reach
+ * plus the rest times recency (halving every
+ * {@link DISCOVERY_HALF_LIFE_HOURS}):
+ *
+ * - **Second-degree creators come first.** Their reach is how many of the
+ *   viewer's follows follow them, over the most any candidate has.
+ * - **Then everyone else the viewer does not follow,** so the feed does not
+ *   run dry and still has something for a viewer whose follows follow no one
+ *   new (or who follows no one). Their reach is their follower count across
+ *   the indexed graph, over the most any of them has. With no follows indexed
+ *   at all, that is newest first.
+ *
+ * The viewer's own posts and posts by accounts they follow (which Following
+ * shows) are left out. It is a discovery feed, so the label policy applies:
+ * `spam` sinks below everything, and safe-only admits only `safe` posts.
+ * Pages by offset, like {@link weighted}.
+ */
+export function socialDiscovery(policy: LabelPolicy = NO_LABEL_POLICY): Feed {
+  const spam = spamExpression(policy)
+  return {
+    async page(db, limit, cursor, viewer) {
+      if (viewer === undefined) {
+        throw new ViewerRequiredError('sign in to see videos from your extended follow graph')
+      }
+      const offset = cursor === undefined ? 0 : decodeOffset(cursor)
+      const followed = db.selectFrom('follow').select('subject_did').where('actor_did', '=', viewer)
+      // Per creator: how many of the viewer's follows follow them (`via`),
+      // and how many accounts follow them at all. Distinct accounts, since an
+      // account can write two follow records of one subject.
+      const reach = db
+        .selectFrom('follow as f')
+        .select([
+          'f.subject_did as did',
+          sql<number>`count(distinct f.actor_did) filter (where f.actor_did in (${followed}))`.as(
+            'via',
+          ),
+          sql<number>`count(distinct f.actor_did)`.as('followers'),
+        ])
+        .groupBy('f.subject_did')
+
+      const candidates = discoverablePosts(db, policy)
+        .leftJoin(reach.as('r'), 'r.did', 'p.author_did')
+        .select([
+          'p.uri',
+          'p.sort_at',
+          spam.as('spam'),
+          sql<boolean>`coalesce(r.via, 0) > 0`.as('second_degree'),
+          sql<number>`coalesce(r.via, 0)`.as('via'),
+          sql<number>`coalesce(r.followers, 0)`.as('followers'),
+        ])
+        .where('p.author_did', '!=', viewer)
+        .where('p.author_did', 'not in', followed)
+
+      const reach01 = sql<number>`case when c.second_degree
+          then c.via::float8 / greatest(max(c.via) over (partition by c.second_degree), 1)
+          else c.followers::float8 / greatest(max(c.followers) over (partition by c.second_degree), 1)
+        end`
+      const recency = sql<number>`exp(-ln(2) * extract(epoch from (now() - c.sort_at)) / 3600 / ${DISCOVERY_HALF_LIFE_HOURS})`
+      const score = sql<number>`${DISCOVERY_GRAPH_WEIGHT} * ${reach01} + ${1 - DISCOVERY_GRAPH_WEIGHT} * ${recency}`
+
+      const rows = await purpose('Rank posts by creators in the extended follow graph', () =>
+        db
+          .selectFrom(candidates.as('c'))
+          .select(['c.uri', score.as('score')])
+          // Spam from the baseline labeler ranks below everything else.
+          .orderBy('c.spam')
+          .orderBy('c.second_degree', 'desc')
+          .orderBy('score', 'desc')
+          .orderBy('c.sort_at', 'desc')
+          .orderBy('c.uri', 'desc')
+          .limit(limit)
+          .offset(offset)
+          .execute(),
+      )
+
+      const next = offset + rows.length
+      return {
+        feed: rows.map((row) => ({ post: row.uri })),
+        ...(rows.length === limit && next <= MAX_OFFSET ? { cursor: String(next) } : {}),
+      }
+    },
+  }
+}
+
 /**
  * Builds each configured feed, keyed by ID (the generator record's rkey).
- * `policy` applies to the discovery feeds (chronological and weighted), not
- * Following: there the viewer chose whose videos to see.
+ * `policy` applies to the discovery feeds (chronological, social discovery,
+ * and weighted), not Following: there the viewer chose whose videos to see.
  */
 export function buildFeeds(
   definitions: FeedDefinition[],
@@ -335,6 +438,8 @@ export function buildFeeds(
           return [def.id, chronological(policy)]
         case 'following':
           return [def.id, following]
+        case 'socialDiscovery':
+          return [def.id, socialDiscovery(policy)]
         case 'weighted':
           return [def.id, weighted(def.ranking.weights, policy)]
       }

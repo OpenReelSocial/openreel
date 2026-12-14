@@ -18,7 +18,13 @@ function feedsFile(ranking: unknown) {
 describe('feeds file', () => {
   it('ships a valid default with Latest first', () => {
     const feeds = loadFeeds()
-    expect(feeds.map((f) => f.id)).toEqual(['recent', 'following', 'popular', 'trending'])
+    expect(feeds.map((f) => f.id)).toEqual([
+      'recent',
+      'following',
+      'discover',
+      'popular',
+      'trending',
+    ])
   })
 
   it('accepts a weighted feed by completion and like ratio', () => {
@@ -60,6 +66,11 @@ describe('feeds file', () => {
   it('accepts a following feed', () => {
     const [feed] = parseFeeds(feedsFile({ type: 'following' }))
     expect(feed?.ranking).toEqual({ type: 'following' })
+  })
+
+  it('accepts a social discovery feed', () => {
+    const [feed] = parseFeeds(feedsFile({ type: 'socialDiscovery' }))
+    expect(feed?.ranking).toEqual({ type: 'socialDiscovery' })
   })
 
   it.each([
@@ -122,6 +133,12 @@ describe('GET describeFeedGenerator', () => {
         uri: 'at://openreel.social/social.openreel.feed.generator/following',
         did: 'did:web:openreel.social',
         displayName: 'Following',
+        rankingCriteria: 'social',
+      }),
+      expect.objectContaining({
+        uri: 'at://openreel.social/social.openreel.feed.generator/discover',
+        did: 'did:web:openreel.social',
+        displayName: 'Friends of friends',
         rankingCriteria: 'social',
       }),
       expect.objectContaining({
