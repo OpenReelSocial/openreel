@@ -241,7 +241,7 @@ Posts the viewer liked, has any watch event for, or posted are left out.
 | Feed | Score (then `0.8 × score + 0.2 × recency`, recency halving every 72 h) |
 | --- | --- |
 | Your interests (`contentBased`, `personalized`) | For each of the post's distinct tags, how many interests carry it, plus how many interests are by its creator |
-| Similar viewers (`collaborative`, `collaborative`) | Sum over interests of `1 / sqrt(engagers(interest) × engagers(post))` per other account that liked or finished both; at least 2 such accounts |
+| Similar viewers (`collaborative`, `collaborative`) | Sum over interests of `1 / sqrt(engagers(interest) × engagers(post))` per other account that liked or finished both; one such account is enough |
 | For you (`hybrid`, `hybrid`) | Half each of the two above (each normalized to 0-1). Every fifth slot is exploration: posts neither matched, with fewer than 10 views, by creators the viewer has not liked or finished anything from, newest first |
 
 Each score is normalized to 0-1 across candidates. Posts the method matched
