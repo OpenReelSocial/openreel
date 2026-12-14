@@ -47,4 +47,40 @@ describe('ECR repositories', () => {
       expect(repository).toMatchObject({ DeletionPolicy: 'Retain' })
     }
   })
+
+  it.each(['ozone', 'classifier'])(
+    'has a repository for the %s image the deploy role pushes and the host pulls',
+    (image) => {
+      const [repository, ...others] = Object.keys(
+        template.findResources('AWS::ECR::Repository', {
+          Properties: { RepositoryName: `openreel-dev-${image}` },
+        }),
+      )
+      expect(repository).toBeDefined()
+      expect(others).toEqual([])
+
+      const policies = Object.values(template.findResources('AWS::IAM::Policy')) as {
+        Properties: {
+          Roles: { Ref: string }[]
+          PolicyDocument: { Statement: { Action: string | string[]; Resource: unknown }[] }
+        }
+      }[]
+      const actionsOn = (roleLogicalIdPrefix: string) =>
+        policies
+          .filter((policy) =>
+            policy.Properties.Roles.some((role) => role.Ref.startsWith(roleLogicalIdPrefix)),
+          )
+          .flatMap((policy) => policy.Properties.PolicyDocument.Statement)
+          .filter((statement) => JSON.stringify(statement.Resource).includes(repository!))
+          .flatMap((statement) =>
+            Array.isArray(statement.Action) ? statement.Action : [statement.Action],
+          )
+
+      expect(actionsOn('DeployAccessRole')).toEqual(
+        expect.arrayContaining(['ecr:BatchGetImage', 'ecr:PutImage']),
+      )
+      expect(actionsOn('HostRole')).toContain('ecr:BatchGetImage')
+      expect(actionsOn('HostRole')).not.toContain('ecr:PutImage')
+    },
+  )
 })

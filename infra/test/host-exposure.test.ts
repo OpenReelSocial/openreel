@@ -57,8 +57,10 @@ describe('AWS host nginx', () => {
     expect(admin.sort()).toEqual(['/debug/', '= /debug'])
   })
 
-  it('never proxies the media service API, the relay, Ozone, or the event consumer', () => {
-    for (const port of [4105, 4107, 4109, 4110]) {
+  it('never proxies the media service API, the relay, Ozone, the event consumer, or the classifier', () => {
+    // 4110 is Ozone's loopback port; mod.<host> reaches it through its own
+    // site. 4111 is the classifier's unauthenticated /status.
+    for (const port of [4105, 4107, 4109, 4110, 4111]) {
       expect(proxied.map((l) => l.port)).not.toContain(port)
     }
   })

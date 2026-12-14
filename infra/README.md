@@ -25,7 +25,7 @@ https://media.dev.openreel.social), deployed from `main` by
 | `lib/monitoring.ts` | SNS alerts, alarms, Route 53 health checks, dashboard, budget |
 | `aws/scripts/deploy.sh` | Runs on the host for every deploy (see below) |
 | `aws/scripts/backup.sh`, `restore.sh` | Run on the host by `make aws-backup` / `make aws-restore` |
-| `aws/nginx/` | The host's nginx site, and the HTTP-only site used before TLS exists |
+| `aws/nginx/` | The host's nginx sites (main, `pds2`, Ozone's `mod`, read-only `plc`), and the HTTP-only site used before TLS exists |
 | `scripts/init-secrets.sh` | One-time generation of the host's secrets in Parameter Store |
 | `scripts/export-secrets.sh`, `import-secrets.sh` | Copy those secrets to another account |
 | `scripts/host-run.sh` | Runs an `aws/scripts/` script on the host through SSM |
@@ -129,7 +129,8 @@ account. It is committed, so every synth picks the same subnets.
 
 `.github/workflows/deploy-aws.yml` deploys after CI passes on `main`, or from
 any branch with **Run workflow** in the Actions tab. It builds the six images,
-pushes them to ECR as `openreel-dev-<image>:<sha>`, and runs
+pushes them to ECR as `openreel-dev-<image>:<sha>` (plus Ozone and the
+classifier, each built only when it changes; see *Moderation*), and runs
 [`aws/scripts/deploy.sh`](aws/scripts/deploy.sh) on the host through SSM Run
 Command. That script, as root on the host:
 
@@ -272,22 +273,210 @@ account's events from the new PDS, and new posts appear as before.
 `make aws-backup` covers the first PDS only; the second one's volume
 (`pds2-data`) is not backed up yet.
 
-## Reports
+## Moderation (Ozone)
 
-User reports (the iOS Report action) go to the PDS, which forwards them to
-Ozone, Bluesky's moderation service, over the Compose network (ADR-0009).
-Ozone keeps them in a review queue in the `ozone` schema of the AppView's
-Postgres database. It has no public hostname yet, so its web UI is not
-reachable; list the newest reports with
+Ozone, Bluesky's moderation service, is the baseline labeler, report queue,
+and moderators' web UI (ADR-0009). User reports (the iOS Report action) go to
+the PDS, which forwards them to Ozone over the Compose network. Ozone keeps
+them, with labels and moderation history, in the `ozone` schema of the
+AppView's Postgres database, so backups include it. It runs as two containers,
+`ozone` (API and UI, 768 MB limit) and `ozone-daemon` (takedown push retries,
+scheduled actions, 256 MB). The classifier (ADR-0013,
+[classifier.md](../docs/architecture/classifier.md)) runs beside them as
+`classifier` (384 MB) and records a verdict on every video in Ozone.
+
+| Hostname | What it serves |
+|---|---|
+| `https://mod.dev.openreel.social` | Ozone: its `did:web` document, `com.atproto.label.subscribeLabels` / `queryLabels`, and the web UI |
+| `https://plc.dev.openreel.social` | The private PLC, read-only (GET and HEAD), as at `/plc/` |
+
+Ozone's identity is `did:web:mod.dev.openreel.social`, which Ozone serves
+itself; its label signing key is the `OZONE_SIGNING_KEY_HEX` parameter. The
+image is built by the deploy workflow's `ozone-image` job from
+`bluesky-social/ozone` at the commit pinned there (`OZONE_COMMIT`), with the
+UI pointed at our PLC and PDS. Changing the pin or those settings builds a new
+image on the next deploy; otherwise the existing one is reused. The
+`classifier-image` job does the same for `services/classifier`, keyed by that
+directory's git tree: the image, whose build runs PyTorch to export the
+model, is rebuilt only when something under it changes.
+
+What runs, and what turns it on:
+
+| Piece | Runs when | Set by |
+|---|---|---|
+| `ozone`, `ozone-daemon`; the PDSs send reports to Ozone | `OZONE_SIGNING_KEY_HEX` exists | `deploy.sh` (`ozone` profile) |
+| `classifier` | With Ozone, unless a `CLASSIFIER` parameter is `off` | `deploy.sh` (`classifier` profile) |
+| Ozone resolves DIDs over HTTPS, dev mode off | `plc.dev` has its certificate | `deploy.sh` (`OZONE_DID_PLC_URL`, `OZONE_DEV_MODE`) |
+| The PDS accepts Ozone's takedowns | `mod.dev` has its certificate | `deploy.sh` (`PDS_MOD_SERVICE_*`) |
+| The AppView ingests and attaches Ozone's labels | `mod.dev` has its certificate | `deploy.sh` (`LABELERS=did:web:mod.dev.openreel.social=http://ozone:3000`; a `LABELERS` parameter replaces it) |
+| The feed generator sinks `spam` | Always; there are no labels until the AppView has them | `compose.yaml` (`FEEDGEN_BASELINE_LABELER`, default Ozone's DID) |
+| Discovery feeds admit only `safe` posts | A `FEEDGEN_SAFE_ONLY` parameter is `on` | Off by default; step 10 below |
+| iOS sends `atproto-accept-labelers` and proxies reports to Ozone | Builds with `Backend.baselineLabelerDID` set for `.aws` | `apps/ios/Sources/OpenReel/Backend.swift` |
+
+### Activation checklist
+
+Once, in this order. Steps 1 to 6 host Ozone (ADR-0009 phase 2); steps 7 to
+10 turn on labels, the classifier, and safe-only discovery. Local commands
+run with `AWS_PROFILE=openreel-dev`. Host commands run as root in
+`/srv/openreel`, in a shell from `aws ssm start-session --target <InstanceId>`.
+
+1. **ECR repositories.** `cdk deploy OpenReel-Dev` creates
+   `openreel-dev-ozone` and `openreel-dev-classifier`. Do this before the
+   changes that add the `ozone-image` and `classifier-image` jobs reach
+   `main`, or that deploy fails.
+2. **Signing key.** `infra/scripts/init-secrets.sh` creates
+   `OZONE_SIGNING_KEY_HEX` if it does not exist yet (it skips existing
+   parameters). Never copy the key anywhere else: labels are verified against
+   it, and rotating it is a deliberate `put-parameter --overwrite` plus a
+   redeploy.
+3. **DNS.** In Cloudflare, add two A records pointing at the host's Elastic
+   IP (`HostIp`), both **DNS only**, like `dev`: `mod.dev` and `plc.dev`.
+   Cloudflare's proxy would break the label WebSocket.
+4. **Moderators.** Choose accounts on our first PDS
+   (`*.dev.openreel.social` handles). Store their DIDs, comma-separated with
+   no spaces, as plain parameters; `deploy.sh` copies every parameter under
+   the path into `.env`:
+
+   ```sh
+   aws ssm put-parameter --region us-east-1 --type String \
+     --name /openreel/dev/OZONE_ADMIN_DIDS --value 'did:plc:...,did:plc:...'
+   # Optional, same format: OZONE_MODERATOR_DIDS, OZONE_TRIAGE_DIDS
+   ```
+
+5. **Memory headroom.** Ozone and the classifier add up to 1.4 GB of limits
+   (768 + 256 + 384 MB) on the 8 GB host; measured, they use about 460 MB.
+   On the host, before the deploy that starts them:
+
+   ```sh
+   free -m
+   docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
+   ```
+
+   With less than about 2 GB available, stop and raise it first (ADR-0009's
+   fallback is a separate instance). The dashboard's memory graph and the
+   `Memory` alarm watch it afterwards.
+6. **Deploy** (rerun the deploy workflow, or merge). Once a hostname
+   resolves, `deploy.sh` obtains its certificate and enables its nginx site;
+   deploys before that warn and skip it without asking Let's Encrypt. The
+   workflow's last step warns about whichever hostname is not reachable, and
+   if the AppView does not apply Ozone's labels. Check:
+
+   ```sh
+   curl -s https://mod.dev.openreel.social/.well-known/did.json | jq
+   #   an #atproto_label key and an #atproto_labeler service
+   curl -s https://mod.dev.openreel.social/xrpc/_health
+   curl -sI https://plc.dev.openreel.social/_health
+   ```
+
+   `https://mod.dev.openreel.social` offers a sign-in; a moderator signs in
+   with their handle and PDS password.
+7. **Labels reach the AppView.** The deploy that finds `mod.` live also sets
+   `LABELERS`. On the host:
+
+   ```sh
+   grep -E '^(LABELERS|PDS_MOD_SERVICE_DID|COMPOSE_PROFILES)=' .env
+   docker compose logs appview | grep -i label | tail
+   ```
+
+   From anywhere, the AppView names Ozone in `atproto-content-labelers`:
+
+   ```sh
+   curl -s -o /dev/null -D - \
+     -H 'atproto-accept-labelers: did:web:mod.dev.openreel.social;redact' \
+     https://dev.openreel.social/appview/xrpc/social.openreel.feed.getFeed |
+     grep -i atproto-content-labelers
+   ```
+
+8. **The classifier labels the existing videos.** It starts with no cursor,
+   so it scans every ready video, about 2.5 s each. On the host:
+
+   ```sh
+   curl -s 127.0.0.1:4111/status | jq
+   #   dryRun false, backlog falling to 0, outcomes counting up, lastError null
+   docker compose logs --tail 20 classifier
+   ```
+
+   Ozone serves its labels publicly, and the AppView attaches them:
+
+   ```sh
+   curl -s 'https://mod.dev.openreel.social/xrpc/com.atproto.label.queryLabels?uriPatterns=at://*&limit=5' |
+     jq '.labels[] | {uri, val}'
+   curl -s -H 'atproto-accept-labelers: did:web:mod.dev.openreel.social' \
+     https://dev.openreel.social/appview/xrpc/social.openreel.feed.getFeed |
+     jq '[.feed[] | {uri, labels: [.labels[]?.val]}] | .[:5]'
+   #   'safe' on scanned posts
+   ```
+
+   Videos it scored as possibly adult are in Ozone's review queue instead,
+   with no `safe`; a moderator confirms `nsfw` or labels them `safe`.
+9. **A report and a label, end to end.** Install an iOS build that includes
+   `Backend.baselineLabelerDID` for `.aws` (TestFlight or Xcode). Account →
+   Moderation shows the labeler as "Always on". Report a test video (hold the
+   heart, **Report**): it appears in the Ozone UI's queue and in
+   `make aws-reports`. In the UI, label that video `spam`: after a refresh
+   the reel shows a badge, and the `getFeed` call in step 8 lists `spam` on
+   it. Remove the label afterwards.
+10. **Safe-only discovery** (plan §5.8.1), only once step 8 shows `backlog`
+    0 with no `lastError`, and the review queue has been worked through.
+    Videos without `safe`, which includes every Bluesky video, then leave
+    Latest, Popular, Trending, Friends of friends, and the personalized
+    feeds; Following is unchanged.
+
+    ```sh
+    aws ssm put-parameter --region us-east-1 --type String \
+      --name /openreel/dev/FEEDGEN_SAFE_ONLY --value on
+    ```
+
+    Redeploy, then check that the default feed (Latest) still returns posts:
+
+    ```sh
+    curl -s https://dev.openreel.social/appview/xrpc/social.openreel.feed.getFeed |
+      jq '.feed | length'
+    ```
+
+    To undo, set the parameter to `off` (or delete it) and redeploy. While
+    the classifier is down or behind, new videos stay out of discovery until
+    it catches up.
+
+The admin password (Basic auth) is refused on the public hostname. To list
+reports from the command line instead of the UI:
 
 ```sh
 AWS_PROFILE=openreel-dev make aws-reports           # LIMIT=50 for more
 ```
 
-and act on one with `make takedown` (below). Ozone runs once the
-`OZONE_SIGNING_KEY_HEX` parameter exists: run
-`AWS_PROFILE=openreel-dev infra/scripts/init-secrets.sh` once, then redeploy.
-Without it, deploys print a warning and reports are refused as before.
+A takedown in the UI is pushed to the AppView and the first PDS with Ozone's
+service auth (see *Takedowns*). Accounts on `pds2` can report, but Ozone's
+takedowns reach only the first PDS.
+
+Without the `OZONE_SIGNING_KEY_HEX` parameter, deploys print a warning,
+neither Ozone nor the classifier runs, and reports are refused as before.
+
+**The classifier's credential.** It calls Ozone's `emitEvent` with the admin
+password (`PDS_ADMIN_PASSWORD`, rendered from Parameter Store into `.env`
+like every secret, and never logged), only over the Compose network. A
+dedicated moderator account with service auth is ADR-0013's follow-up: Ozone
+accepts it, but the classifier would need code to sign in to the PDS and
+mint service-auth tokens, so it is not done yet. To stop the classifier, set
+a `CLASSIFIER` parameter to `off` and redeploy.
+
+**Bluesky videos (ADR-0015)** are off. To show them, add parameters and
+redeploy:
+
+```sh
+aws ssm put-parameter --region us-east-1 --type String \
+  --name /openreel/dev/BLUESKY_VIDEOS --value on
+# Optional: BLUESKY_AUTHORS (comma-separated did:plc, always in scope) and
+# FEEDGEN_BLUESKY_DISCOVERY=on (unlabeled Bluesky posts in discovery feeds)
+```
+
+The AppView then subscribes to Bluesky's labeler
+(`did:plc:ar7c4by46qjdydhdevvrndac`, the `BLUESKY_LABELER` default) on its
+own and applies it to every Bluesky post. Nothing else needs subscribing, and
+it must not be added to `LABELERS` (the AppView refuses to start). The
+classifier does not scan Bluesky videos, so with `FEEDGEN_SAFE_ONLY=on` they
+never reach discovery feeds. See
+[bluesky-videos.md](../docs/architecture/bluesky-videos.md).
 
 ## Takedowns
 

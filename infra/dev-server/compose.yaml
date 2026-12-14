@@ -85,6 +85,13 @@ services:
       # its public hostname, so until that serves it, its calls are refused.
       APPVIEW_DID: did:web:${PDS_HOSTNAME}
       MOD_SERVICE_DIDS: did:web:mod.${PDS_HOSTNAME}
+      # Labelers whose labels the AppView ingests and attaches (ADR-0009).
+      # deploy.sh sets the baseline labeler, Ozone, once its did:web document
+      # is served at https://mod.${PDS_HOSTNAME}:
+      # did:web:mod.<host>=http://ozone:3000, so the label stream stays on the
+      # Compose network while the signing key comes from the public document.
+      # Empty: no labels from labelers.
+      LABELERS: ${LABELERS:-}
       # Bluesky video posts (ADR-0015). Off unless .env (Parameter Store on
       # AWS) turns it on.
       BLUESKY_VIDEOS: ${BLUESKY_VIDEOS:-off}
@@ -124,6 +131,15 @@ services:
       PLC_URL: http://plc:8080
       # Bluesky videos in discovery feeds, not just Following (ADR-0015).
       FEEDGEN_BLUESKY_DISCOVERY: ${FEEDGEN_BLUESKY_DISCOVERY:-off}
+      # The baseline labeler (Ozone, ADR-0009): its 'spam' sinks posts in
+      # discovery feeds. Until the AppView subscribes to it (LABELERS), there
+      # are no labels to read, so this changes nothing.
+      FEEDGEN_BASELINE_LABELER: ${FEEDGEN_BASELINE_LABELER:-did:web:mod.${PDS_HOSTNAME}}
+      # 'on' admits only posts the baseline labeler labeled 'safe' to
+      # discovery feeds. Leave it off until the classifier has labeled the
+      # existing videos (infra/README.md, Moderation); a Parameter Store value
+      # turns it on.
+      FEEDGEN_SAFE_ONLY: ${FEEDGEN_SAFE_ONLY:-off}
     ports:
       - '127.0.0.1:4103:3002'
     depends_on:
@@ -316,6 +332,11 @@ services:
       # deploy.sh sets both once Ozone runs; empty, reports are refused.
       PDS_REPORT_SERVICE_URL: ${PDS_REPORT_SERVICE_URL:-}
       PDS_REPORT_SERVICE_DID: ${PDS_REPORT_SERVICE_DID:-}
+      # The moderation service whose service-auth takedowns the PDS accepts
+      # (Ozone's event pusher). deploy.sh sets both once Ozone's did:web
+      # resolves at its public hostname.
+      PDS_MOD_SERVICE_URL: ${PDS_MOD_SERVICE_URL:-}
+      PDS_MOD_SERVICE_DID: ${PDS_MOD_SERVICE_DID:-}
       PDS_JWT_SECRET: ${PDS_JWT_SECRET:?set PDS_JWT_SECRET in .env}
       PDS_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD:?set PDS_ADMIN_PASSWORD in .env}
       PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: ${PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX:?set PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX in .env}
@@ -358,6 +379,11 @@ services:
       PDS_DID_PLC_URL: http://plc:8080
       PDS_INVITE_REQUIRED: ${PDS_INVITE_REQUIRED:-true}
       LOG_ENABLED: 'true'
+      # Reports from its accounts go to the same Ozone as the first PDS's.
+      # Ozone pushes takedowns only to the first PDS (OZONE_PDS_URL), so pds2
+      # trusts no moderation service.
+      PDS_REPORT_SERVICE_URL: ${PDS_REPORT_SERVICE_URL:-}
+      PDS_REPORT_SERVICE_DID: ${PDS_REPORT_SERVICE_DID:-}
       # Not ':?': Compose interpolates profiled-off services too. deploy.sh
       # refuses to enable the profile without them.
       PDS_JWT_SECRET: ${PDS2_JWT_SECRET:-}
@@ -383,35 +409,61 @@ services:
       retries: 5
       start_period: 15s
 
-  # Bluesky's moderation service (ADR-0009): receives the reports our PDS
-  # forwards and keeps them in a review queue. Reports only for now; it has no
-  # public hostname yet, so its DID document and web UI are not reachable, and
-  # moderators read reports with 'make aws-reports'. Runs with the ozone
-  # profile, which deploy.sh enables once OZONE_SIGNING_KEY_HEX exists.
+  # Bluesky's moderation service (ADR-0009): the baseline labeler, the
+  # report queue, and the moderators' web UI, at https://mod.${PDS_HOSTNAME}
+  # (infra/aws/nginx/openreel-mod.conf). Built by deploy-aws.yml from
+  # bluesky-social/ozone at a pinned commit, with the UI pointed at our PLC and
+  # PDS. Runs with the ozone profile, which deploy.sh enables once
+  # OZONE_SIGNING_KEY_HEX exists.
+  #
+  # Memory: the shared 8 GB host is the risk ADR-0009 names. The API and the
+  # Next.js UI share one Node process; the limit leaves headroom over V8's old
+  # space cap so the heap is collected before the kernel kills the container.
   ozone:
-    image: ghcr.io/bluesky-social/ozone:0.1.111
+    image: ${IMAGE_PREFIX:-ghcr.io/openreelsocial/openreel}-ozone:${IMAGE_TAG:-latest}
     profiles: [ozone]
     restart: unless-stopped
-    environment:
+    mem_limit: 768m
+    environment: &ozone-environment
+      NODE_OPTIONS: --max-old-space-size=512
       OZONE_PUBLIC_URL: https://mod.${PDS_HOSTNAME:?set PDS_HOSTNAME in .env}
       OZONE_SERVER_DID: did:web:mod.${PDS_HOSTNAME}
       # Its own schema in the AppView's database, so backups include it.
       OZONE_DB_POSTGRES_URL: postgres://openreel:${POSTGRES_PASSWORD}@postgres:5432/openreel
       OZONE_DB_POSTGRES_SCHEMA: ozone
       OZONE_DB_MIGRATE: '1'
-      # Required settings; reports work without an app.bsky AppView behind them.
+      # Accounts (com.atproto.admin.getAccountInfos) and records
+      # (com.atproto.repo.getRecord) for the review UI, and takedown pushes
+      # (updateSubjectStatus), all with Ozone's service auth. Ozone talks to
+      # operator-configured services with plain fetch, so the Compose network
+      # works. OZONE_APPVIEW_DID is the audience of those tokens and must match
+      # what the AppView accepts; a Parameter Store value overrides it.
       OZONE_APPVIEW_URL: http://appview:3001
-      OZONE_APPVIEW_DID: did:web:${PDS_HOSTNAME}
-      OZONE_DID_PLC_URL: http://plc:8080
-      # Ozone's DID resolver refuses http: URLs unless in dev mode, so verifying
-      # a reporter against our PLC (http://plc:8080) fails without it. Dev mode
-      # only swaps Ozone's SSRF-guarded fetches for plain fetch; it relaxes no
-      # authentication, and Ozone has no public address. Off once the PLC has
-      # its own HTTPS hostname (ADR-0009, later phases).
-      OZONE_DEV_MODE: 'true'
+      OZONE_APPVIEW_DID: ${OZONE_APPVIEW_DID:-did:web:${PDS_HOSTNAME}}
+      OZONE_APPVIEW_PUSH_EVENTS: 'true'
+      # Takedowns also go to the first PDS, whose service DID is did:web:<host>
+      # (it trusts Ozone through PDS_MOD_SERVICE_DID, set by deploy.sh).
+      OZONE_PDS_URL: http://pds:3000
+      OZONE_PDS_DID: did:web:${PDS_HOSTNAME}
+      # DIDs (reporters, moderators, subjects) resolve in our private PLC.
+      # Outside dev mode Ozone's resolver accepts only public HTTPS URLs, so
+      # deploy.sh points it at https://plc.${PDS_HOSTNAME} and turns dev mode
+      # off once that hostname has its certificate. Until then it keeps the
+      # phase 1 setting: http://plc:8080 in dev mode, which only swaps Ozone's
+      # SSRF-guarded fetches for plain fetch and relaxes no authentication.
+      OZONE_DID_PLC_URL: ${OZONE_DID_PLC_URL:-http://plc:8080}
+      OZONE_DEV_MODE: ${OZONE_DEV_MODE:-true}
+      # Moderators: comma-separated DIDs of accounts on our PDS, signing in to
+      # the UI with their PDS credentials. Parameter Store values (see
+      # infra/README.md); empty, nobody can sign in to the UI.
+      OZONE_ADMIN_DIDS: ${OZONE_ADMIN_DIDS:-}
+      OZONE_MODERATOR_DIDS: ${OZONE_MODERATOR_DIDS:-}
+      OZONE_TRIAGE_DIDS: ${OZONE_TRIAGE_DIDS:-}
       # Request and error logs, as the PDS's; otherwise Ozone logs nothing.
       LOG_ENABLED: 'true'
       # Same operator credential as the PDS, relay, and AppView admin methods.
+      # nginx refuses Basic auth on the public hostname, so it is usable only
+      # from the host ('make aws-reports').
       OZONE_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD:?set PDS_ADMIN_PASSWORD in .env}
       # Not ':?': Compose interpolates profiled-off services too.
       OZONE_SIGNING_KEY_HEX: ${OZONE_SIGNING_KEY_HEX:-}
@@ -434,6 +486,76 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  # Ozone's background process: retries takedown pushes to the AppView and
+  # PDS until they are confirmed, runs scheduled actions, and refreshes the
+  # queue's statistics. No HTTP server; the same image and settings as ozone.
+  ozone-daemon:
+    image: ${IMAGE_PREFIX:-ghcr.io/openreelsocial/openreel}-ozone:${IMAGE_TAG:-latest}
+    profiles: [ozone]
+    restart: unless-stopped
+    command: ['node', './service/daemon.js']
+    mem_limit: 256m
+    environment:
+      <<: *ozone-environment
+      NODE_OPTIONS: --max-old-space-size=160
+    depends_on:
+      # ozone migrates the schema on start.
+      ozone:
+        condition: service_healthy
+
+  # Automated classification (ADR-0013): scans each video once its
+  # renditions are ready and records the outcome in Ozone over the Compose
+  # network: 'safe', a report for review, or a takedown on a hash match. Runs
+  # with the classifier profile, which deploy.sh enables with Ozone. Single
+  # instance: it keeps one cursor. Its image is built by deploy-aws.yml only
+  # when services/classifier changes (PyTorch is in its build).
+  #
+  # Memory: about 210 MiB peak measured (8 frames, one ONNX thread); the limit
+  # leaves headroom on the shared 8 GB host. Fails closed if it is killed:
+  # unscanned videos get no 'safe' and stay out of safe-only feeds.
+  classifier:
+    image: ${IMAGE_PREFIX:-ghcr.io/openreelsocial/openreel}-classifier:${IMAGE_TAG:-latest}
+    profiles: [classifier]
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      PORT: 3007
+      SERVICE_VERSION: *tag
+      DATABASE_URL: postgres://openreel:${POSTGRES_PASSWORD}@postgres:5432/openreel
+      # Renditions over HTTP: CloudFront when .env names it (MEDIA_PUBLIC_URL,
+      # S3 media on AWS), otherwise the media-cdn container directly.
+      CLASSIFIER_MEDIA_URL: ${CLASSIFIER_MEDIA_URL:-${MEDIA_PUBLIC_URL:-http://media-cdn:8080}}
+      CLASSIFIER_OZONE_URL: http://ozone:3000
+      # Recorded as each event's author in Ozone.
+      CLASSIFIER_OZONE_DID: did:web:mod.${PDS_HOSTNAME:?set PDS_HOSTNAME in .env}
+      # Ozone's admin password (Basic auth), the same operator credential as
+      # the ozone service's. Never logged. A scoped moderator identity is a
+      # follow-up (ADR-0013).
+      CLASSIFIER_OZONE_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD:?set PDS_ADMIN_PASSWORD in .env}
+      CLASSIFIER_NSFW_THRESHOLD: ${CLASSIFIER_NSFW_THRESHOLD:-0.5}
+      # Known-bad PDQ hashes, one per line. None by default; an operator
+      # mounts a file outside the repository (docs/architecture/classifier.md).
+      CLASSIFIER_HASH_LIST: ${CLASSIFIER_HASH_LIST:-}
+    ports:
+      - '127.0.0.1:4111:3007'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ozone:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3007/health', timeout=4)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   # Bluesky's relay (ADR-0008): subscribes to every PDS deploy.sh asks it to
   # crawl, keeps only events from the PDS each account's DID document names

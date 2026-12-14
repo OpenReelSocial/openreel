@@ -80,6 +80,30 @@ cursor), and the last error.
 | `CLASSIFIER_MODEL_DIR` | `/models` | Where `nsfw.onnx` and `nsfw.json` are; the image bakes them in |
 | `PORT` | `3007` | HTTP port |
 
+## On AWS
+
+The `classifier` service in `infra/dev-server/compose.yaml` runs on the AWS
+host whenever Ozone does (the `classifier` profile, enabled by
+`infra/aws/scripts/deploy.sh`; a `CLASSIFIER=off` parameter stops it). It
+has a 384 MB memory limit against the roughly 210 MB measured peak, and
+publishes `/status` on the host's loopback only, at `127.0.0.1:4111`.
+
+| Variable | Value on AWS |
+|---|---|
+| `CLASSIFIER_OZONE_URL` | `http://ozone:3000` (Compose network; the public hostname refuses Basic auth) |
+| `CLASSIFIER_OZONE_DID` | `did:web:mod.dev.openreel.social` |
+| `CLASSIFIER_OZONE_ADMIN_PASSWORD` | The `PDS_ADMIN_PASSWORD` parameter, which Ozone also uses |
+| `CLASSIFIER_MEDIA_URL` | `MEDIA_PUBLIC_URL` (CloudFront, `https://media.dev.openreel.social`), or `http://media-cdn:8080` when media is on the host |
+| `CLASSIFIER_NSFW_THRESHOLD`, `CLASSIFIER_HASH_LIST` | Parameter Store values when set; otherwise 0.5 and none |
+
+`CLASSIFIER_APPVIEW_URL` is not set: Ozone pushes takedowns to the AppView
+itself. The image is built by the `classifier-image` job in
+`.github/workflows/deploy-aws.yml`, tagged by the git tree of
+`services/classifier`, and rebuilt only when that changes. Turning it on,
+checking it has labeled the existing videos, and only then turning on
+`FEEDGEN_SAFE_ONLY` are steps 8 to 10 of the activation checklist in
+`infra/README.md` (*Moderation*).
+
 ## Supplying a known-bad hash list
 
 OpenReel ships no hashes and must never commit any. Lists of known child

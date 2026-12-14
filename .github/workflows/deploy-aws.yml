@@ -1,8 +1,9 @@
 # Continuous deployment to the AWS dev/demo host (ADR-0007).
 #
-# After CI passes on main, build every backend image and push it to ECR tagged
-# with the commit SHA, then run infra/aws/scripts/deploy.sh on the host through
-# SSM Run Command: render .env from Parameter Store, pull, migrate, restart,
+# After CI passes on main, build every backend image (and upstream Ozone and
+# the classifier, when they change) and push it to ECR tagged with the commit
+# SHA, then run
+# infra/aws/scripts/deploy.sh on the host through SSM Run Command: render .env from Parameter Store, pull, migrate, restart,
 # and wait for health. Running it by hand (workflow_dispatch) deploys the
 # chosen branch without waiting for CI and without moving the :latest tag.
 #
@@ -94,8 +95,174 @@ jobs:
           cache-from: type=gha,scope=aws-${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=aws-${{ matrix.name }}
 
+  # Upstream Ozone (ADR-0009), built from bluesky-social/ozone at a pinned
+  # commit with its upstream Dockerfile, unpatched. The UI's NEXT_PUBLIC_*
+  # values are compiled in, so they go in .env.production.local, which
+  # `next build` reads; the published image points at Bluesky's PLC and handle
+  # resolver instead of ours. The image is tagged by commit and settings and
+  # built only when that tag is missing from ECR (a build takes several
+  # minutes); each deploy then tags it with the deployed SHA like the others.
+  ozone-image:
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: aws-dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # f574a6a: the commit ADR-0009 reviewed. Same @atproto/ozone (0.10.9),
+      # and so the same database migrations, as the 0.1.111 image phase 1 ran.
+      OZONE_COMMIT: f574a6a15d7140dc3069799dfbf1f3129cce1131
+      REPOSITORY: openreel-dev-ozone
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - id: settings
+        name: Write the UI's build settings
+        run: |
+          host="${PUBLIC_URL#https://}"
+          # Our PLC at an origin root (the UI builds absolute paths), our PDS
+          # for handles, and Ozone's own identity.
+          cat >ozone.env <<EOF
+          NEXT_PUBLIC_PLC_DIRECTORY_URL=https://plc.$host
+          NEXT_PUBLIC_HANDLE_RESOLVER_URL=https://$host
+          NEXT_PUBLIC_OZONE_SERVICE_DID=did:web:mod.$host
+          NEXT_PUBLIC_OZONE_PUBLIC_URL=https://mod.$host
+          EOF
+          echo "tag=${OZONE_COMMIT:0:12}-$(sha256sum ozone.env | cut -c1-8)" >>"$GITHUB_OUTPUT"
+      - id: existing
+        name: Look for the image in ECR
+        env:
+          TAG: ${{ steps.settings.outputs.tag }}
+        run: |
+          # BatchGetImage, not DescribeImages: the deploy role may pull and push.
+          manifest=$(aws ecr batch-get-image --repository-name "$REPOSITORY" \
+            --image-ids imageTag="$TAG" --query 'images[0].imageManifest' --output text)
+          if [[ -n "$manifest" && "$manifest" != None ]]; then
+            echo "found=true" >>"$GITHUB_OUTPUT"
+            echo "$REPOSITORY:$TAG is already built"
+          fi
+      - if: steps.existing.outputs.found != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: bluesky-social/ozone
+          ref: ${{ env.OZONE_COMMIT }}
+          path: ozone
+          persist-credentials: false
+      - if: steps.existing.outputs.found != 'true'
+        run: cp ozone.env ozone/.env.production.local
+      - if: steps.existing.outputs.found != 'true'
+        uses: docker/setup-buildx-action@v3
+      - if: steps.existing.outputs.found != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ozone
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.REPOSITORY }}:${{ steps.settings.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/bluesky-social/ozone
+            org.opencontainers.image.revision=${{ env.OZONE_COMMIT }}
+          # A single-platform manifest, not an index with attestations, so the
+          # retag below copies one manifest.
+          provenance: false
+          cache-from: type=gha,scope=aws-ozone
+          cache-to: type=gha,mode=max,scope=aws-ozone
+      - name: Tag the image with the deployed SHA
+        env:
+          TAG: ${{ steps.settings.outputs.tag }}
+        run: |
+          manifest=$(aws ecr batch-get-image --repository-name "$REPOSITORY" \
+            --image-ids imageTag="$TAG" --query 'images[0].imageManifest' --output text)
+          media_type=$(aws ecr batch-get-image --repository-name "$REPOSITORY" \
+            --image-ids imageTag="$TAG" --query 'images[0].imageManifestMediaType' --output text)
+          # A rerun of the same SHA finds the tag already in place.
+          aws ecr put-image --repository-name "$REPOSITORY" --image-tag "$SHA" \
+            --image-manifest "$manifest" --image-manifest-media-type "$media_type" >/dev/null 2>err.txt ||
+            grep -q ImageAlreadyExistsException err.txt || { cat err.txt >&2; exit 1; }
+          echo "$REPOSITORY:$SHA -> $TAG"
+
+  # The classifier (ADR-0013). Its build exports the NSFW model with PyTorch,
+  # which takes minutes, so like Ozone it is tagged by content (the git tree
+  # of services/classifier) and built only when that tag is missing from ECR;
+  # each deploy then tags it with the deployed SHA.
+  classifier-image:
+    if: >-
+      vars.AWS_DEPLOY_ROLE_ARN != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: aws-dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REPOSITORY: openreel-dev-classifier
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - id: content
+        name: Hash the classifier's sources
+        run: echo "tag=tree-$(git rev-parse HEAD:services/classifier | cut -c1-12)" >>"$GITHUB_OUTPUT"
+      - id: existing
+        name: Look for the image in ECR
+        env:
+          TAG: ${{ steps.content.outputs.tag }}
+        run: |
+          # BatchGetImage, not DescribeImages: the deploy role may pull and push.
+          manifest=$(aws ecr batch-get-image --repository-name "$REPOSITORY" \
+            --image-ids imageTag="$TAG" --query 'images[0].imageManifest' --output text)
+          if [[ -n "$manifest" && "$manifest" != None ]]; then
+            echo "found=true" >>"$GITHUB_OUTPUT"
+            echo "$REPOSITORY:$TAG is already built"
+          fi
+      - if: steps.existing.outputs.found != 'true'
+        uses: docker/setup-buildx-action@v3
+      - if: steps.existing.outputs.found != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: services/classifier
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.REPOSITORY }}:${{ steps.content.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.SHA }}
+          # One manifest, not an index with attestations, so the retag below
+          # copies one manifest.
+          provenance: false
+          # The model export stage only changes with uv.lock or the export
+          # script, so a source-only change reuses it from this cache.
+          cache-from: type=gha,scope=aws-classifier
+          cache-to: type=gha,mode=max,scope=aws-classifier
+      - name: Tag the image with the deployed SHA
+        env:
+          TAG: ${{ steps.content.outputs.tag }}
+        run: |
+          manifest=$(aws ecr batch-get-image --repository-name "$REPOSITORY" \
+            --image-ids imageTag="$TAG" --query 'images[0].imageManifest' --output text)
+          media_type=$(aws ecr batch-get-image --repository-name "$REPOSITORY" \
+            --image-ids imageTag="$TAG" --query 'images[0].imageManifestMediaType' --output text)
+          # A rerun of the same SHA finds the tag already in place.
+          aws ecr put-image --repository-name "$REPOSITORY" --image-tag "$SHA" \
+            --image-manifest "$manifest" --image-manifest-media-type "$media_type" >/dev/null 2>err.txt ||
+            grep -q ImageAlreadyExistsException err.txt || { cat err.txt >&2; exit 1; }
+          echo "$REPOSITORY:$SHA -> $TAG"
+
   deploy:
-    needs: build
+    needs: [build, ozone-image, classifier-image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -186,3 +353,24 @@ jobs:
           # Confirm the running services report this commit.
           curl -fsS "$PUBLIC_URL/appview/health" | grep -q "$SHA" \
             || { echo "::error::appview is not running $SHA"; exit 1; }
+
+      # Ozone's hostnames come up once their DNS records exist (infra/README.md),
+      # so their absence is a warning, not a failed deploy.
+      - name: Check moderation hostnames (ADR-0009)
+        run: |
+          host="${PUBLIC_URL#https://}"
+          for url in "https://mod.$host/xrpc/_health" "https://mod.$host/.well-known/did.json" \
+            "https://plc.$host/_health"; do
+            curl -fsS -o /dev/null --max-time 10 "$url" && echo "up: $url" ||
+              echo "::warning::not reachable: $url (DNS record missing, or OZONE_SIGNING_KEY_HEX unset?)"
+          done
+          # Labels in use: the AppView names the labelers it applied.
+          did="did:web:mod.$host"
+          applied=$(curl -fsS -o /dev/null -D - --max-time 10 -H "atproto-accept-labelers: $did" \
+            "$PUBLIC_URL/appview/xrpc/social.openreel.feed.getFeed" | tr -d '\r' |
+            sed -n 's/^atproto-content-labelers: //Ip' || true)
+          if [[ "$applied" == *"$did"* ]]; then
+            echo "labels: the AppView applies $did"
+          else
+            echo "::warning::the AppView does not apply $did yet (deploy.sh sets LABELERS once mod.$host is live)"
+          fi

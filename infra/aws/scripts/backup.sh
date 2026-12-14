@@ -38,7 +38,9 @@ cd "$OPENREEL_DIR"
   exit 1
 }
 # Ozone (ADR-0009) keeps its reports in the same Postgres, when it runs.
-grep -qE '^COMPOSE_PROFILES=.*ozone' .env && writers+=(ozone)
+grep -qE '^COMPOSE_PROFILES=.*ozone' .env && writers+=(ozone-daemon ozone)
+# The classifier writes its cursor there and emits events to Ozone.
+grep -qE '^COMPOSE_PROFILES=.*classifier' .env && writers=(classifier "${writers[@]}")
 hostname="$(sed -n 's/^PDS_HOSTNAME=//p' .env)"
 sha="$(sed -n 's/^IMAGE_TAG=//p' .env)"
 if [[ -n "$BACKUP_DIR" ]]; then

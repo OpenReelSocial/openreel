@@ -6,10 +6,12 @@ labeler every client uses, any number of optional labelers on top, and an
 automated classifier that proposes labels for human review. Moderation acts on
 reach, not storage: a hidden post still exists on its author's PDS.
 
-The iOS client side is built. On the backend, takedowns and reports work, and
-the AppView can ingest and attach labels (see [Labels in the AppView](#labels-in-the-appview)),
-but no labeler is subscribed to yet: until one is, the client simply sees no
-labels from labelers.
+The iOS client side is built. On AWS, takedowns and reports work, Ozone is
+hosted as the baseline labeler, the AppView subscribes to it, and the
+classifier labels every video, once the activation checklist in
+`infra/README.md` (*Moderation*) has been run; until then the client sees no
+labels from labelers. Locally, no labeler runs and reports fail with a clear
+message.
 
 ## Client behaviour (iOS, done)
 
@@ -76,25 +78,57 @@ needs.
    "Reporting isn't set up on this server yet."
    - ~~**Ozone talks to the AppView.**~~ Done (ADR-0009, AppView changes 1
      and 2); see [Ozone and the AppView](#ozone-and-the-appview) below.
-3. **Baseline labeler** (`services/labeler/`, per #120's follow-up). Needs a DID
-   whose document has an `#atproto_labeler` service and an `#atproto_label`
-   signing key, and must serve `com.atproto.label.subscribeLabels` /
-   `queryLabels`. Ozone provides all of this; it also gives a human review queue
-   for the classifier (layer 3).
+3. **Baseline labeler.** Hosted on AWS (ADR-0009, phase 2): upstream Ozone at
+   `https://mod.dev.openreel.social`, identity
+   `did:web:mod.dev.openreel.social`. Ozone serves that DID's document (an
+   `#atproto_labeler` service and an `#atproto_label` key), signs labels with
+   the `OZONE_SIGNING_KEY_HEX` parameter, and serves
+   `com.atproto.label.subscribeLabels` / `queryLabels` and the moderators'
+   review UI. Moderators are accounts on our first PDS listed in the
+   `OZONE_ADMIN_DIDS` / `OZONE_MODERATOR_DIDS` / `OZONE_TRIAGE_DIDS`
+   parameters. The UI resolves DIDs in the private PLC at
+   `https://plc.dev.openreel.social` (read-only). Turning it on needs DNS
+   records and parameters; the steps are the activation checklist in
+   `infra/README.md` (*Moderation*).
+
+   What it relies on from the rest of the backend:
+
+   | Ozone calls | On | Auth | Status |
+   | --- | --- | --- | --- |
+   | `com.atproto.admin.getAccountInfos`, `com.atproto.repo.getRecord` (subject details in the UI) | AppView, `http://appview:3001` | Ozone service auth, `aud` = `OZONE_APPVIEW_DID` (default `did:web:dev.openreel.social`) | Done (AppView change 1) |
+   | `com.atproto.admin.updateSubjectStatus` (takedown push) | AppView | Same | Done (AppView change 2) |
+   | `com.atproto.admin.updateSubjectStatus` | First PDS, `http://pds:3000` | Service auth, `aud` = `did:web:dev.openreel.social`; the PDS trusts it through `PDS_MOD_SERVICE_DID` | Works once `mod.` is live |
+   | DID resolution (reporters, moderators, subjects) | `https://plc.dev.openreel.social` | None | Works once `plc.` is live; before that, dev mode against `http://plc:8080` |
+
+   To verify Ozone's tokens, a service resolves `did:web:mod.dev.openreel.social`
+   at `https://mod.dev.openreel.social/.well-known/did.json` and checks the
+   `#atproto_label` key. Labels arrive on
+   `wss://mod.dev.openreel.social/xrpc/com.atproto.label.subscribeLabels`.
 4. ~~**AppView attaches labels.**~~ Built; see
-   [Labels in the AppView](#labels-in-the-appview). What is left is turning it
-   on: set `LABELERS` on the AWS AppView once Ozone has its public hostname
-   (ADR-0009). Echoing self-labels into `labels` is not done; the client reads
-   them from the record.
-5. **Feed generators.** Partly done: `spam` from the baseline labeler sinks
-   posts to the end of discovery feeds, and `FEEDGEN_SAFE_ONLY=on` admits only
-   `safe` posts (safe-by-default, plan §5.8.1). Safe-only stays off until the
-   classifier issues `safe` labels. See "Moderation labels" in
+   [Labels in the AppView](#labels-in-the-appview). On AWS, `deploy.sh` sets
+   `LABELERS=did:web:mod.dev.openreel.social=http://ozone:3000` once Ozone's
+   hostname serves its `did:web` document: the key comes from that public
+   document, the label stream from Ozone over the Compose network. Echoing
+   self-labels into `labels` is not done; the client reads them from the
+   record.
+5. **Feed generators.** Done, apart from switching safe-only on: `spam` from
+   the baseline labeler sinks posts to the end of discovery feeds
+   (`FEEDGEN_BASELINE_LABELER`, Ozone's DID on AWS), and `FEEDGEN_SAFE_ONLY=on`
+   admits only `safe` posts (safe-by-default, plan §5.8.1). On AWS it is a
+   Parameter Store value, off until the classifier has labeled the existing
+   videos (checklist step 10 in `infra/README.md`). See "Moderation labels" in
    [feeds.md](feeds.md#moderation-labels).
-6. **Turn it on in the client.** Set `Backend.baselineLabelerDID` in
-   `apps/ios/Sources/OpenReel/Backend.swift` for the deployments that have a
-   labeler. That one line enables the header, report routing, and the labeler's
-   name in the UI.
+6. ~~**Turn it on in the client.**~~ Done for AWS:
+   `Backend.baselineLabelerDID` in `apps/ios/Sources/OpenReel/Backend.swift`
+   is `did:web:mod.dev.openreel.social` there, which enables the header,
+   report routing, and the labeler's name in the UI. The Hetzner and local
+   backends have no labeler and keep `nil`. Reports from a build with it set
+   need `mod.` live, because the PDS resolves Ozone's `did:web` to proxy
+   them.
+7. **Automated classification.** Deployed on AWS beside Ozone (below and
+   [classifier.md](classifier.md#on-aws)). Follow-ups: a moderator identity
+   with service auth instead of the admin password (ADR-0013), graphic
+   violence, audio.
 
 Bluesky video posts (ADR-0015, off by default) are moderated by Bluesky's
 own labeler, which the AppView always applies to them (its `!takedown` and
