@@ -12,18 +12,25 @@
 // the PDS requires one). VIDEO_FILE posts your own clip instead of a generated
 // 3-second one. E2E_TIMEOUT_SECONDS (default 300) bounds the whole run.
 // Needs ffmpeg/ffprobe on PATH.
+//
+// E2E_EXPECT_UNPLAYABLE=1 inverts the last stages for the negative case (row 0:
+// processing stopped): the run passes only if the post is still not playable
+// when the timeout expires, i.e. getFeed never lists it. 'make
+// e2e-upload-stalled' stops the local media worker around such a run.
 
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 
-import { createVideoPost, endpoints, getFeed, session, uploadBlob } from './lib/atproto.mjs'
+import { createVideoPost, endpoints, session, uploadBlob } from './lib/atproto.mjs'
 import { checkPlayback } from './lib/playback.mjs'
+import { waitForPlayable } from './lib/pipeline.mjs'
 import { createReport } from './lib/report.mjs'
 import { generateClip, probe, VIDEO_TYPES } from './lib/video.mjs'
 
 const { pdsUrl, appviewUrl } = endpoints()
 const timeoutMs = Number(process.env.E2E_TIMEOUT_SECONDS ?? 300) * 1000
+const expectUnplayable = process.env.E2E_EXPECT_UNPLAYABLE === '1'
 const started = performance.now()
 const deadline = Date.now() + timeoutMs
 const stages = []
@@ -56,7 +63,10 @@ const clip = await stage('prepare clip', () => {
     return { path: process.env.VIDEO_FILE, mimeType }
   }
   const path = join(mkdtempSync(join(tmpdir(), 'openreel-e2e-')), 'e2e.mp4')
-  generateClip(path, { source: 'testsrc2=size=1080x1920:rate=30', frequency: 440, seconds: 3 })
+  // A random tone makes each run's blob new, so an earlier run's renditions
+  // (same account, same bytes) can never stand in for this one's.
+  const frequency = 300 + Math.floor(Math.random() * 600)
+  generateClip(path, { source: 'testsrc2=size=1080x1920:rate=30', frequency, seconds: 3 })
   return { path, mimeType: 'video/mp4' }
 })
 
@@ -75,16 +85,35 @@ console.log(`    ${uri}`)
 // getFeed only lists posts whose media is ready, so this one stage covers both
 // indexing from the firehose and transcoding to HLS; neither is visible
 // separately from outside the deployment.
+if (expectUnplayable) {
+  await stage('still unplayable at timeout (negative case)', async () => {
+    const found = await waitForPlayable(appviewUrl, uri, deadline, { intervalMs: 2_000 })
+    if (found) throw new Error(`getFeed lists ${uri} as playable; processing was not stopped`)
+  })
+  console.log(`\nPost was not playable within ${seconds(timeoutMs)}, as expected.`)
+  process.exit(0)
+}
+
 const item = await stage('indexed + transcoded (in getFeed)', async () => {
-  while (Date.now() < deadline) {
-    const { feed } = await getFeed(appviewUrl, 100)
-    const found = feed.find((post) => post.uri === uri)
-    if (found?.playlist) return found
-    await new Promise((resolve) => setTimeout(resolve, 2_000))
+  const found = await waitForPlayable(appviewUrl, uri, deadline, { intervalMs: 2_000 })
+  if (!found) {
+    throw new Error(`not in getFeed within ${seconds(timeoutMs)} (E2E_TIMEOUT_SECONDS)`)
   }
-  throw new Error(`not in getFeed within ${seconds(timeoutMs)} (E2E_TIMEOUT_SECONDS)`)
+  return found
 })
 console.log(`    ${item.playlist}`)
+
+await stage('author and caption', async () => {
+  if (item.author?.did !== account.did) {
+    throw new Error(`author is ${item.author?.did}, expected ${account.did}`)
+  }
+  if (account.handle && item.author.handle && item.author.handle !== account.handle) {
+    throw new Error(`author handle is ${item.author.handle}, expected ${account.handle}`)
+  }
+  if (item.record?.caption !== caption) {
+    throw new Error(`caption is ${JSON.stringify(item.record?.caption)}, expected ${caption}`)
+  }
+})
 
 await stage('playable', async () => {
   const report = createReport()

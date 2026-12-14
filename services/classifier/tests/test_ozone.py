@@ -166,3 +166,65 @@ def test_bodies_hold_no_floats() -> None:
     mod.report_unclassifiable(POST, VIDEO, "boom")
     assert all(_floats(body(request)) == [] for request in seen)
     assert body(seen[1])["modTool"]["meta"]["nsfwScore"] == "0.9100"
+
+
+def test_unclassifiable_opens_a_review_without_a_safe_label() -> None:
+    mod, seen = moderator(ok)
+    mod.report_unclassifiable(POST, VIDEO, "FrameError: " + "x" * 2000)
+    (request,) = seen
+    sent = body(request)
+    assert sent["event"]["$type"] == "tools.ozone.moderation.defs#modEventReport"
+    assert sent["event"]["reportType"] == "com.atproto.moderation.defs#reasonOther"
+    assert "no 'safe' label" in sent["event"]["comment"]
+    assert "createLabelVals" not in sent["event"]
+    assert sent["subjectBlobCids"] == [VIDEO]
+    assert sent["externalId"] == f"openreel-classifier:unclassifiable:{VIDEO}"
+    # The error is bounded so a huge ffmpeg log cannot bloat the event.
+    assert len(sent["modTool"]["meta"]["error"]) == 500
+
+
+def test_review_event_carries_the_borderline_score() -> None:
+    mod, seen = moderator(ok)
+    mod.flag_for_review(
+        POST, VIDEO, Verdict(Outcome.REVIEW, 0.5, 8, "model@1", candidate_label="nsfw")
+    )
+    sent = body(seen[0])
+    assert sent["modTool"]["meta"] == {
+        "model": "model@1",
+        "frames": 8,
+        "nsfwScore": "0.5000",
+        "candidateLabel": "nsfw",
+    }
+    assert sent["externalId"] == f"openreel-classifier:review:model@1:{VIDEO}"
+
+
+def test_appview_outage_during_a_block_is_transient() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503) if request.url.host == "appview" else ok(request)
+
+    mod, seen = moderator(handler, appview=True)
+    with pytest.raises(Unavailable):
+        mod.block(POST, VIDEO, BLOCK)
+    # Ozone recorded the takedown first; the retry repeats it under the same
+    # externalId, which Ozone refuses as a duplicate (success).
+    assert [r.url.host for r in seen] == ["ozone", "appview"]
+
+
+def test_dry_run_moderator_sends_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    import logging
+
+    from classifier.ozone import LoggingModerator
+
+    logger = logging.getLogger("dry-run-test")
+    mod = LoggingModerator(logger)
+    with caplog.at_level(logging.INFO, logger="dry-run-test"):
+        mod.label_safe(POST, VIDEO, SAFE)
+        mod.flag_for_review(POST, VIDEO, REVIEW)
+        mod.block(POST, VIDEO, BLOCK)
+        mod.report_unclassifiable(POST, VIDEO, "boom")
+    assert [r.getMessage() for r in caplog.records] == [
+        "dry run: would label safe",
+        "dry run: would flag for review",
+        "dry run: would block",
+        "dry run: would report as unclassifiable",
+    ]

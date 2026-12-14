@@ -98,6 +98,7 @@ def make_worker(
     config: Config = CONFIG,
     scorer: FakeScorer | None = None,
     hashes: HashList | None = None,
+    http: httpx.Client | None = None,
 ) -> Worker:
     return Worker(
         config=config,
@@ -105,7 +106,7 @@ def make_worker(
         moderator=moderator,
         scorer=scorer or FakeScorer(),
         hashes=hashes or HashList.empty(),
-        http=httpx.Client(),
+        http=http or httpx.Client(),
     )
 
 
@@ -261,3 +262,241 @@ def test_hash_match_blocks_a_real_rendition(media_server: str, tmp_path: Path) -
     assert result.outcome is Outcome.BLOCK
     assert result.hash_match is not None
     assert result.hash_match.listed_id == "synthetic-test-pattern"
+
+
+# --- results, failures, and retries (testing plan row 36) -------------------
+
+
+def stub_rendition(monkeypatch: pytest.MonkeyPatch, frames: int = 4) -> None:
+    """Skips the CDN and ffmpeg: classify() gets `frames` blank frames."""
+    monkeypatch.setattr("classifier.worker.smallest_variant_url", lambda _c, _u: "http://cdn/v")
+    monkeypatch.setattr(
+        "classifier.worker.sample_frames",
+        lambda *_a: [Image.new("RGB", (360, 640)) for _ in range(frames)],
+    )
+
+
+def test_each_outcome_becomes_its_moderation_action(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = FakeStore([media(1), media(2), media(3)])
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator)
+    outcomes = {"bafkrei1": Outcome.BLOCK, "bafkrei2": Outcome.REVIEW, "bafkrei3": Outcome.SAFE}
+    monkeypatch.setattr(worker, "classify", lambda m: verdict(outcomes[m.video_cid]))
+
+    worker.run_once()
+    assert moderator.calls == [
+        ("block", "at://did:plc:1/p/bafkrei1"),
+        ("review", "at://did:plc:2/p/bafkrei2"),
+        ("safe", "at://did:plc:3/p/bafkrei3"),
+    ]
+    assert worker.status()["outcomes"] == {
+        "safe": 1,
+        "review": 1,
+        "block": 1,
+        "unclassifiable": 0,
+    }
+
+
+@pytest.mark.parametrize(
+    ("threshold", "score", "action"),
+    [(0.5, 0.4999, "safe"), (0.5, 0.5, "review"), (0.8, 0.79, "safe"), (0.8, 0.81, "review")],
+)
+def test_configured_threshold_decides_borderline_scores(
+    monkeypatch: pytest.MonkeyPatch, threshold: float, score: float, action: str
+) -> None:
+    stub_rendition(monkeypatch)
+    store = FakeStore([media(1)])
+    moderator = FakeModerator()
+    config = replace(CONFIG, nsfw_threshold=threshold)
+    worker = make_worker(store, moderator, config=config, scorer=FakeScorer(score))
+    worker.run_once()
+    assert moderator.calls == [(action, "at://did:plc:1/p/bafkrei1")]
+
+
+class BrokenScorer(FakeScorer):
+    def __init__(self, scores: list[float] | None = None) -> None:
+        super().__init__()
+        self.scores = scores
+
+    def score(self, frames: Sequence[Image.Image]) -> list[float]:
+        if self.scores is None:
+            raise RuntimeError("onnxruntime: bad input")
+        return self.scores
+
+
+@pytest.mark.parametrize("scorer", [BrokenScorer(), BrokenScorer([])], ids=["raises", "no-scores"])
+def test_failed_analysis_fails_closed(monkeypatch: pytest.MonkeyPatch, scorer: FakeScorer) -> None:
+    # A model error, or a model that returns nothing, is never read as safe:
+    # it is retried, then reported for a human, and the post gets no label.
+    stub_rendition(monkeypatch)
+    store = FakeStore([media(1)])
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator, scorer=scorer)
+    for _ in range(CONFIG.max_attempts - 1):
+        with pytest.raises(RetryLater):
+            worker.run_once()
+        assert store.save_calls == []
+    worker.run_once()
+    assert moderator.calls == [("unclassifiable", "at://did:plc:1/p/bafkrei1")]
+    assert worker.status()["outcomes"]["safe"] == 0
+    assert worker.status()["lastError"].startswith(("RuntimeError", "ValueError"))
+
+
+def test_ffmpeg_failure_never_labels_safe(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_a: object) -> list[Image.Image]:
+        raise FrameError("ffmpeg timed out after 120s")
+
+    monkeypatch.setattr("classifier.worker.smallest_variant_url", lambda _c, _u: "http://cdn/v")
+    monkeypatch.setattr("classifier.worker.sample_frames", broken)
+    moderator = FakeModerator()
+    worker = make_worker(FakeStore([media(1)]), moderator)
+    for _ in range(CONFIG.max_attempts - 1):
+        with pytest.raises(RetryLater):
+            worker.run_once()
+    worker.run_once()
+    assert [action for action, _ in moderator.calls] == ["unclassifiable"]
+
+
+def cdn(status: int | None) -> httpx.Client:
+    """A media CDN answering every request with `status`, or refusing connections."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if status is None:
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(status)
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.parametrize("status", [None, 500, 503])
+def test_cdn_outage_is_retried_without_spending_attempts(status: int | None) -> None:
+    store = FakeStore([media(1)])
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator, http=cdn(status))
+    for _ in range(CONFIG.max_attempts + 2):
+        with pytest.raises(RetryLater):
+            worker.run_once()
+    assert moderator.calls == []
+    assert store.save_calls == []
+    assert worker.status()["lastError"].startswith("media CDN")
+
+
+def test_cdn_client_error_spends_attempts_then_reports() -> None:
+    store = FakeStore([media(1)])
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator, http=cdn(410))
+    for _ in range(CONFIG.max_attempts - 1):
+        with pytest.raises(RetryLater):
+            worker.run_once()
+    worker.run_once()
+    assert moderator.calls == [("unclassifiable", "at://did:plc:1/p/bafkrei1")]
+    assert store.saved == 1000
+
+
+def test_cdn_not_found_skips_without_a_label() -> None:
+    # Renditions removed (post deleted or taken down) between ready and scan.
+    store = FakeStore([media(1)])
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator, http=cdn(404))
+    worker.run_once()
+    assert moderator.calls == []
+    assert worker.status()["skipped"] == 1
+    assert store.saved == 1000
+
+
+def test_a_failure_does_not_count_against_a_later_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = FakeStore([media(1)])
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator)
+    results: list[Exception | Verdict] = [FrameError("flaky"), verdict(Outcome.SAFE)]
+
+    def classify(_m: ReadyMedia) -> Verdict:
+        result = results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(worker, "classify", classify)
+    with pytest.raises(RetryLater):
+        worker.run_once()
+    worker.run_once()
+    assert moderator.calls == [("safe", "at://did:plc:1/p/bafkrei1")]
+    assert worker._attempts == {}
+
+
+class UnreachableReports(FakeModerator):
+    def __init__(self) -> None:
+        super().__init__()
+        self.down = True
+
+    def report_unclassifiable(self, post: Post, video_cid: str, error: str) -> None:
+        if self.down:
+            raise Unavailable("ozone down")
+        super().report_unclassifiable(post, video_cid, error)
+
+
+def test_unreachable_ozone_while_reporting_holds_the_cursor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = FakeStore([media(1), media(2)])
+    moderator = UnreachableReports()
+    worker = make_worker(store, moderator, config=replace(CONFIG, max_attempts=1))
+    monkeypatch.setattr(worker, "classify", lambda _m: (_ for _ in ()).throw(FrameError("bad")))
+    for _ in range(3):
+        with pytest.raises(RetryLater):
+            worker.run_once()
+    assert store.save_calls == []
+    assert moderator.calls == []
+
+    moderator.down = False
+    worker.run_once()
+    assert moderator.calls == [
+        ("unclassifiable", "at://did:plc:1/p/bafkrei1"),
+        ("unclassifiable", "at://did:plc:2/p/bafkrei2"),
+    ]
+    assert store.saved == 2000
+
+
+def test_every_post_sharing_a_video_gets_the_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = FakeStore([media(1)])
+    store.posts["bafkrei1"].append(Post("at://did:plc:1/p/repost", "bafyreiq"))
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator)
+    monkeypatch.setattr(worker, "classify", lambda _m: verdict(Outcome.REVIEW))
+    worker.run_once()
+    assert moderator.calls == [
+        ("review", "at://did:plc:1/p/bafkrei1"),
+        ("review", "at://did:plc:1/p/repost"),
+    ]
+
+
+def test_loop_survives_a_database_error_and_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FlakyStore(FakeStore):
+        calls = 0
+
+        def ready_after(self, ready_us: int, limit: int) -> list[ReadyMedia]:
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("database unreachable")
+            return super().ready_after(ready_us, limit)
+
+    store = FlakyStore([media(1)])
+    moderator = FakeModerator()
+    worker = make_worker(store, moderator, config=replace(CONFIG, poll_interval_s=7))
+    monkeypatch.setattr(worker, "classify", lambda _m: verdict(Outcome.SAFE))
+    waits: list[float] = []
+
+    def wait(seconds: float) -> bool:
+        waits.append(seconds)
+        if len(waits) == 2:
+            worker.stop()
+        return False
+
+    monkeypatch.setattr(worker._stop, "wait", wait)
+    worker.run_forever()
+    # Error → wait; work → no wait; idle → wait, then stopped.
+    assert waits == [7, 7]
+    assert moderator.calls == [("safe", "at://did:plc:1/p/bafkrei1")]
+    assert "database unreachable" in worker.status()["lastError"]
