@@ -9,6 +9,7 @@ import * as likeRatioStats from './0006_like_ratio_stats.ts'
 import * as follows from './0007_follows.ts'
 import * as labels from './0008_labels.ts'
 import * as postVisibility from './0009_post_visibility.ts'
+import * as blueskyVideos from './0010_bluesky_videos.ts'
 
 /**
  * Every migration, keyed by name. Kysely applies migrations in the lexical order
@@ -34,6 +35,7 @@ export const migrations: Record<string, Migration> = {
   '0007_follows': follows,
   '0008_labels': labels,
   '0009_post_visibility': postVisibility,
+  '0010_bluesky_videos': blueskyVideos,
 }
 
 /** A `MigrationProvider` backed by the in-memory {@link migrations} map. */

@@ -1,3 +1,4 @@
+import OpenReelATProto
 import SwiftUI
 
 /// Author, caption, and moderation labels in the bottom-left of a reel.
@@ -36,6 +37,12 @@ struct ReelInfoView: View {
                         .overlay(Capsule().stroke(MonoTheme.primary.opacity(isFollowing ? 0.3 : 0.6)))
                         .accessibilityLabel(isFollowing ? "Unfollow \(reel.authorHandle)" : "Follow \(reel.authorHandle)")
                 }
+            }
+
+            if let attribution = reel.source.attribution {
+                Text(attribution)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(MonoTheme.overlayText)
             }
 
             if !reel.caption.isEmpty {

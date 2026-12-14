@@ -36,6 +36,103 @@ export interface AppViewConfig {
    * Empty turns label ingestion and attachment off.
    */
   labelers: LabelerConfig[]
+  /** Bluesky video posts (ADR-0015); `undefined` when `BLUESKY_VIDEOS` is off (the default). */
+  bluesky: BlueskyConfig | undefined
+}
+
+/** Bluesky's moderation service, the labeler Bluesky's own app applies. */
+export const BLUESKY_MODERATION_DID = 'did:plc:ar7c4by46qjdydhdevvrndac'
+/** A public Jetstream run by Bluesky (the v1 protocol our own Jetstream speaks). */
+export const DEFAULT_BLUESKY_JETSTREAM_URL = 'wss://jetstream2.us-east.bsky.network/subscribe'
+export const DEFAULT_BLUESKY_PLAYLIST_URL = 'https://video.bsky.app/watch/{did}/{cid}/playlist.m3u8'
+export const DEFAULT_BLUESKY_THUMBNAIL_URL =
+  'https://video.bsky.app/watch/{did}/{cid}/thumbnail.jpg'
+/** Jetstream refuses more than this many `wantedDids`. */
+export const JETSTREAM_MAX_DIDS = 10_000
+
+/**
+ * Showing Bluesky video posts (ADR-0015, `docs/architecture/bluesky-videos.md`).
+ */
+export interface BlueskyConfig {
+  /** A public Bluesky Jetstream (v1 `/subscribe` protocol). */
+  jetstreamUrl: string
+  /** Bluesky's PLC directory, for the DIDs of Bluesky authors (and its labeler). */
+  plcUrl: string
+  /** Accounts always in scope, followed or not (`BLUESKY_AUTHORS`). */
+  allowList: string[]
+  /** Most accounts in scope; the most-followed win (`BLUESKY_MAX_AUTHORS`). */
+  maxAuthors: number
+  /**
+   * Bluesky's labeler, whose labels on in-scope posts and authors are stored
+   * and always applied to Bluesky posts; `undefined` when `BLUESKY_LABELER=off`.
+   */
+  labeler: string | undefined
+  /** Playlist and poster URL templates; `{did}` and `{cid}` are filled in. */
+  playlistUrl: string
+  thumbnailUrl: string
+}
+
+const PLC_DID_LIST = /^did:plc:[a-z2-7]{24}$/
+
+function onOff(env: NodeJS.ProcessEnv, name: string, fallback: 'on' | 'off'): boolean {
+  const value = env[name]?.trim().toLowerCase() || fallback
+  if (value !== 'on' && value !== 'off') throw new Error(`${name} must be "on" or "off"`)
+  return value === 'on'
+}
+
+function httpUrl(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: string,
+  protocols: string[],
+): string {
+  const value = env[name]?.trim() || fallback
+  if (!URL.canParse(value) || !protocols.includes(new URL(value).protocol)) {
+    throw new Error(`${name} must be a ${protocols.join(' or ')} URL`)
+  }
+  return value.replace(/\/+$/, '')
+}
+
+function urlTemplate(env: NodeJS.ProcessEnv, name: string, fallback: string): string {
+  const value = env[name]?.trim() || fallback
+  const sample = value.replaceAll('{did}', 'did').replaceAll('{cid}', 'cid')
+  if (!value.includes('{cid}') || !URL.canParse(sample) || new URL(sample).protocol !== 'https:') {
+    throw new Error(`${name} must be an https URL containing {cid} (and usually {did})`)
+  }
+  return value
+}
+
+/** The `BLUESKY_*` settings, or `undefined` while `BLUESKY_VIDEOS` is off. */
+export function readBlueskyConfig(env: NodeJS.ProcessEnv): BlueskyConfig | undefined {
+  if (!onOff(env, 'BLUESKY_VIDEOS', 'off')) return undefined
+  const allowList = (env['BLUESKY_AUTHORS'] ?? '')
+    .split(',')
+    .map((did) => did.trim())
+    .filter((did) => did !== '')
+  for (const did of allowList) {
+    if (!PLC_DID_LIST.test(did)) throw new Error(`BLUESKY_AUTHORS: ${did} is not a did:plc`)
+  }
+  const maxRaw = env['BLUESKY_MAX_AUTHORS']?.trim() || '2000'
+  const maxAuthors = /^\d+$/.test(maxRaw) ? Number(maxRaw) : NaN
+  if (!(maxAuthors >= 1 && maxAuthors <= JETSTREAM_MAX_DIDS)) {
+    throw new Error(`BLUESKY_MAX_AUTHORS must be 1-${JETSTREAM_MAX_DIDS}`)
+  }
+  const labelerRaw = env['BLUESKY_LABELER']?.trim() || BLUESKY_MODERATION_DID
+  if (labelerRaw !== 'off' && !PLC_DID_LIST.test(labelerRaw)) {
+    throw new Error('BLUESKY_LABELER must be a did:plc or "off"')
+  }
+  return {
+    jetstreamUrl: httpUrl(env, 'BLUESKY_JETSTREAM_URL', DEFAULT_BLUESKY_JETSTREAM_URL, [
+      'wss:',
+      'ws:',
+    ]),
+    plcUrl: httpUrl(env, 'BLUESKY_PLC_URL', 'https://plc.directory', ['https:', 'http:']),
+    allowList: [...new Set(allowList)],
+    maxAuthors,
+    labeler: labelerRaw === 'off' ? undefined : labelerRaw,
+    playlistUrl: urlTemplate(env, 'BLUESKY_PLAYLIST_URL', DEFAULT_BLUESKY_PLAYLIST_URL),
+    thumbnailUrl: urlTemplate(env, 'BLUESKY_THUMBNAIL_URL', DEFAULT_BLUESKY_THUMBNAIL_URL),
+  }
 }
 
 export interface LabelerConfig {
@@ -104,6 +201,12 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): AppViewConfig {
+  const labelers = parseLabelers(env['LABELERS'])
+  const bluesky = readBlueskyConfig(env)
+  if (bluesky?.labeler !== undefined && labelers.some((l) => l.did === bluesky.labeler)) {
+    // Both would keep one cursor; the Bluesky source subscribes to it filtered.
+    throw new Error(`${bluesky.labeler} is BLUESKY_LABELER; leave it out of LABELERS`)
+  }
   return {
     databaseUrl: required(env, 'DATABASE_URL'),
     jetstreamUrl: env['JETSTREAM_URL'] ?? 'ws://localhost:6008/subscribe',
@@ -115,7 +218,8 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): AppViewConfig 
     mediaPublicUrl: (env['MEDIA_PUBLIC_URL'] ?? 'http://localhost:3006').replace(/\/+$/, ''),
     adminPassword: env['ADMIN_PASSWORD']?.trim() || undefined,
     ...serviceAuth(env),
-    labelers: parseLabelers(env['LABELERS']),
+    labelers,
+    bluesky,
   }
 }
 

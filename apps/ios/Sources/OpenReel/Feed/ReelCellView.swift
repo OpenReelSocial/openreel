@@ -68,7 +68,8 @@ struct ReelCellView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .background {
             ZStack {
-                ReelPlayerView(reel: reel, player: player)
+                // A post of a kind this app can't show is never played.
+                ReelPlayerView(reel: reel, player: reel.source.isSupported ? player : nil)
                     .blur(radius: isCovered ? 60 : 0, opaque: true)
                 scrims
                 status
@@ -98,8 +99,9 @@ struct ReelCellView: View {
     private var status: some View {
         if isCovered {
             EmptyView()
-        } else if hasFailed {
-            Label("This video can't be played right now.", systemImage: "exclamationmark.triangle")
+        } else if hasFailed || !reel.source.isSupported {
+            // Deleted, removed, or its video service is down; or unsupported.
+            Label(reel.source.unavailableMessage, systemImage: "exclamationmark.triangle")
                 .font(.subheadline)
                 .foregroundStyle(MonoTheme.primary)
                 .padding()

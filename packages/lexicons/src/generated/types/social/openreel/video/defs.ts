@@ -16,13 +16,13 @@ const is$typed = _is$typed,
   validate = _validate
 const id = 'social.openreel.video.defs'
 
-/** A video post hydrated by an AppView: the author's record plus derived, playable media. 'playlist' and 'thumbnail' point at renditions the AppView's media pipeline produced from the record's video blob; they are not part of the record. */
+/** A video post hydrated by an AppView: the author's record plus derived, playable media. 'playlist' and 'thumbnail' are derived by the AppView from the record's video blob (author DID and blob CID); they are not part of the record. For a social.openreel.video.post they point at renditions the AppView's media pipeline produced; for a Bluesky video post (record $type app.bsky.feed.post) at the video service that already serves it, such as Bluesky's CDN. */
 export interface PostView {
   $type?: 'social.openreel.video.defs#postView'
   uri: string
   cid: string
   author: AuthorView
-  /** The social.openreel.video.post record as stored in the author's repository. */
+  /** The post record as stored in the author's repository, with its $type: a social.openreel.video.post, or an app.bsky.feed.post whose embed is an app.bsky.embed.video (directly or as the media of an app.bsky.embed.recordWithMedia). Clients should show posts whose $type they do not recognize as unsupported rather than guess at their fields. */
   record: { [_ in string]: unknown }
   /** HLS multivariant playlist (.m3u8) for the video. */
   playlist: string
@@ -36,7 +36,7 @@ export interface PostView {
   /** Number of comments (top-level and replies) the AppView has indexed on the post (social.openreel.video.comment records). */
   commentCount?: number
   indexedAt: string
-  /** Moderation labels on the post or its author from the labelers the request asked for (atproto-accept-labelers), plus the author's self-labels. Retracted (neg) and expired labels may be included; clients resolve them. */
+  /** Moderation labels on the post or its author from the labelers the request asked for (atproto-accept-labelers), plus the author's self-labels. For a Bluesky video post, also those of Bluesky's moderation service, which the AppView always applies to them. Retracted (neg) and expired labels may be included; clients resolve them. */
   labels?: ComAtprotoLabelDefs.Label[]
 }
 

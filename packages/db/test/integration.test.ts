@@ -26,6 +26,7 @@ const hasDb = url !== undefined && url !== ''
 
 const EXPECTED_TABLES = [
   'actor',
+  'bluesky_author',
   'follow',
   'label',
   'moderation_takedown',
@@ -383,6 +384,45 @@ describe.skipIf(!hasDb)('migrations against Postgres', () => {
     }
   })
 
+  it('marks existing posts as OpenReel posts, and drops Bluesky posts on the way down', async () => {
+    const migrator = createMigrator(db)
+    expect((await migrator.migrateTo('0009_post_visibility')).error).toBeUndefined()
+
+    const author = 'did:plc:sourcetest0000000000000001'
+    const postUri = `at://${author}/social.openreel.video.post/1`
+    await sql`insert into actor (did) values (${author})`.execute(db)
+    await sql`
+      insert into video_post (uri, cid, author_did, created_at)
+      values (${postUri}, 'c', ${author}, now())
+    `.execute(db)
+
+    await migrateToLatest(db)
+    const row = await db
+      .selectFrom('video_post')
+      .select('source')
+      .where('uri', '=', postUri)
+      .executeTakeFirstOrThrow()
+    expect(row.source).toBe('openreel')
+
+    const blueskyUri = `at://${author}/app.bsky.feed.post/1`
+    await db
+      .insertInto('video_post')
+      .values({
+        uri: blueskyUri,
+        cid: 'c',
+        author_did: author,
+        created_at: new Date(),
+        source: 'bluesky',
+      })
+      .execute()
+    expect((await migrator.migrateTo('0009_post_visibility')).error).toBeUndefined()
+    const { rows } = await sql<{ uri: string }>`
+      select uri from video_post where author_did = ${author}
+    `.execute(db)
+    expect(rows).toEqual([{ uri: postUri }])
+    await migrateToLatest(db)
+  })
+
   it('migrates all the way down', async () => {
     const { error } = await createMigrator(db).migrateTo(NO_MIGRATIONS)
 
@@ -521,6 +561,7 @@ async function populateEveryTable(db: Kysely<Database>): Promise<void> {
   await db.insertInto('video_media').values({ author_did: did, video_cid: 'v' }).execute()
   await db.insertInto('sync_cursor').values({ name: 'jetstream', cursor: 1 }).execute()
   await db.insertInto('moderation_takedown').values({ subject: 'did:plc:gone', ref: 'r' }).execute()
+  await db.insertInto('bluesky_author').values({ did: 'did:plc:bskyauthor' }).execute()
   await db
     .insertInto('label')
     .values({

@@ -485,6 +485,31 @@ describe(ids.SocialOpenreelFeedGetFeed, () => {
     }
     expect(valid(postView({ labels: [label] }))).toBe(true)
   })
+
+  it('carries a Bluesky video post as the record, played from its CDN (ADR-0015)', () => {
+    const did = 'did:plc:z72i7hdynmk6r22z27h6tvur'
+    const blob = 'bafkreifkpjoytt5meqkkfyn2e2k2pi3egq5nxnqljhybz6adkzkh37uuaq'
+    const bluesky = postView({
+      uri: `at://${did}/app.bsky.feed.post/3lbzbqdquqk2c`,
+      author: { did, handle: 'bsky.app' },
+      record: {
+        $type: 'app.bsky.feed.post',
+        text: 'Sharing posts as images',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        embed: {
+          $type: 'app.bsky.embed.video',
+          video: { $type: 'blob', ref: { $link: blob }, mimeType: 'video/mp4', size: 1000 },
+          aspectRatio: { width: 1080, height: 1620 },
+        },
+      },
+      playlist: `https://video.bsky.app/watch/${encodeURIComponent(did)}/${blob}/playlist.m3u8`,
+      thumbnail: `https://video.bsky.app/watch/${encodeURIComponent(did)}/${blob}/thumbnail.jpg`,
+      aspectRatio: { width: 1080, height: 1620 },
+    })
+    expect(valid(bluesky)).toBe(true)
+    // The record is `unknown`: still an object, whatever its $type.
+    expect(valid({ ...bluesky, record: 'app.bsky.feed.post' })).toBe(false)
+  })
 })
 
 describe(ids.SocialOpenreelFeedGetSuggestedFeeds, () => {

@@ -83,6 +83,12 @@ services:
       # Labelers to subscribe to and attach labels from (docs/architecture/moderation.md).
       # Empty, the default here, turns labels off: no labeler runs locally.
       LABELERS: ${LABELERS:-}
+      # Bluesky video posts from Bluesky's public Jetstream (ADR-0015,
+      # docs/architecture/bluesky-videos.md). Off by default; .env turns it on.
+      BLUESKY_VIDEOS: ${BLUESKY_VIDEOS:-off}
+      BLUESKY_AUTHORS: ${BLUESKY_AUTHORS:-}
+      BLUESKY_MAX_AUTHORS: ${BLUESKY_MAX_AUTHORS:-}
+      BLUESKY_LABELER: ${BLUESKY_LABELER:-}
       # Where clients (the iOS Simulator) fetch HLS: the media-cdn port below.
       MEDIA_PUBLIC_URL: http://localhost:${MEDIA_CDN_PORT:-3006}
     ports:
@@ -123,6 +129,9 @@ services:
       # feeds (docs/architecture/feeds.md). Both off by default.
       FEEDGEN_BASELINE_LABELER: ${FEEDGEN_BASELINE_LABELER:-}
       FEEDGEN_SAFE_ONLY: ${FEEDGEN_SAFE_ONLY:-off}
+      # Unlabeled Bluesky videos in discovery feeds too, not just Following (ADR-0015).
+      FEEDGEN_BLUESKY_DISCOVERY: ${FEEDGEN_BLUESKY_DISCOVERY:-off}
+      FEEDGEN_BLUESKY_LABELER: ${FEEDGEN_BLUESKY_LABELER:-}
     ports:
       - '${FEEDGEN_PORT:-3002}:3002'
     depends_on:

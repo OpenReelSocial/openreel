@@ -36,6 +36,7 @@ export interface Database {
   sync_cursor: SyncCursorTable
   moderation_takedown: ModerationTakedownTable
   label: LabelTable
+  bluesky_author: BlueskyAuthorTable
 }
 
 /** An account seen on the network, keyed by DID. */
@@ -46,7 +47,10 @@ export interface ActorTable {
   indexed_at: GeneratedTimestamp
 }
 
-/** Index of a `social.openreel.video.post` record. */
+/**
+ * Index of a video post: a `social.openreel.video.post` record, or a Bluesky
+ * `app.bsky.feed.post` with a video embed (`source`, ADR-0015).
+ */
 export interface VideoPostTable {
   /** AT-URI of the record (`at://<did>/<collection>/<rkey>`). */
   uri: string
@@ -74,6 +78,27 @@ export interface VideoPostTable {
    * does not recognize are on the author feed only.
    */
   visibility: Generated<string>
+  /**
+   * Where the record comes from (ADR-0015): `'openreel'`, a
+   * `social.openreel.video.post` played from our media pipeline's renditions
+   * (`video_media`); or `'bluesky'`, an `app.bsky.feed.post` with a video
+   * embed, played from Bluesky's video CDN and never transcoded here.
+   */
+  source: ColumnType<VideoPostSource, VideoPostSource | undefined, VideoPostSource>
+}
+
+export type VideoPostSource = 'openreel' | 'bluesky'
+
+/**
+ * A Bluesky account whose video posts are indexed (ADR-0015): followed by an
+ * OpenReel account or allow-listed. Leaving that scope deletes the row and
+ * the account's indexed Bluesky posts.
+ */
+export interface BlueskyAuthorTable {
+  did: string
+  added_at: GeneratedTimestamp
+  /** When its recent posts were read from its PDS; null until then. */
+  backfilled_at: Timestamp | null
 }
 
 /** Index of a `social.openreel.engagement.watchEvent` record. */

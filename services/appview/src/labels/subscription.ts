@@ -26,6 +26,19 @@ export interface LabelSubscriptionOptions {
   maxDelayMs?: number
   /** Shortest time between two re-resolutions of the key after a bad signature. */
   keyRefreshMs?: number
+  /**
+   * Keeps only labels whose subject (`uri`) this accepts; the rest are
+   * dropped before their signature is checked. For a labeler that labels a
+   * whole network, such as Bluesky's (ADR-0015), when only some accounts
+   * matter here.
+   */
+  accept?: (subject: string) => boolean
+  /**
+   * With no saved cursor, start at the labeler's live position instead of
+   * replaying every label it has issued. For a network-wide labeler, whose
+   * history is millions of labels; earlier labels must come some other way.
+   */
+  startLive?: boolean
 }
 
 /** Name of the saved `seq` cursor for one labeler's stream. */
@@ -33,14 +46,20 @@ export function labelCursorName(did: string): string {
   return `appview:labels:${did}`
 }
 
-/** `wss://host/xrpc/com.atproto.label.subscribeLabels?cursor=N` from a labeler's base URL. */
-export function subscribeLabelsUrl(endpoint: string, cursor: number): string {
+/**
+ * `wss://host/xrpc/com.atproto.label.subscribeLabels?cursor=N` from a
+ * labeler's base URL. Without a cursor the labeler starts live.
+ */
+export function subscribeLabelsUrl(endpoint: string, cursor: number | undefined): string {
   const url = new URL(`/xrpc/${SUBSCRIBE_LABELS}`, endpoint)
   if (url.protocol === 'https:') url.protocol = 'wss:'
   else if (url.protocol === 'http:') url.protocol = 'ws:'
-  url.searchParams.set('cursor', String(cursor))
+  if (cursor !== undefined) url.searchParams.set('cursor', String(cursor))
   return url.toString()
 }
+
+/** How often a filtered stream saves its cursor when nothing in it is kept. */
+const IDLE_CURSOR_SAVE_MS = 10_000
 
 function toBytes(data: RawData): Uint8Array {
   if (Array.isArray(data)) return Buffer.concat(data)
@@ -96,7 +115,10 @@ export class LabelSubscription {
   #reconnectTimer: NodeJS.Timeout | undefined
   #delayMs: number
   #queue: Promise<void> = Promise.resolve()
-  #cursor = 0
+  #cursor: number | undefined
+  readonly #accept: ((subject: string) => boolean) | undefined
+  readonly #startLive: boolean
+  #cursorSavedAt = 0
   #signingKey: string | undefined
   #keyResolvedAt = 0
 
@@ -110,10 +132,13 @@ export class LabelSubscription {
     this.#keyRefreshMs = options.keyRefreshMs ?? 60_000
     this.#delayMs = this.#minDelayMs
     this.#cursorName = labelCursorName(options.did)
+    this.#accept = options.accept
+    this.#startLive = options.startLive ?? false
+    this.#cursor = this.#startLive ? undefined : 0
   }
 
-  /** The `seq` of the last stored message. */
-  get cursor(): number {
+  /** The `seq` of the last stored message; `undefined` before the first of a live start. */
+  get cursor(): number | undefined {
     return this.#cursor
   }
 
@@ -127,7 +152,7 @@ export class LabelSubscription {
         .where('name', '=', this.#cursorName)
         .executeTakeFirst(),
     )
-    this.#cursor = row?.cursor ?? 0
+    this.#cursor = row?.cursor ?? (this.#startLive ? undefined : 0)
     void this.#connect()
   }
 
@@ -234,7 +259,29 @@ export class LabelSubscription {
     }
 
     const accepted: VerifiedLabel[] = []
-    for (const raw of frame.labels) {
+    const wanted =
+      this.#accept === undefined
+        ? frame.labels
+        : frame.labels.filter((raw) => {
+            const uri = (raw as { uri?: unknown } | null)?.uri
+            return typeof uri === 'string' && this.#accept?.(uri) === true
+          })
+    const seq = frame.seq
+    if (wanted.length === 0 && this.#accept !== undefined) {
+      // Nothing here for us: move on, saving the position now and then
+      // rather than writing once per message of a busy stream.
+      this.#cursor = seq
+      if (Date.now() - this.#cursorSavedAt >= IDLE_CURSOR_SAVE_MS) {
+        this.#cursorSavedAt = Date.now()
+        try {
+          await this.#saveCursor(this.#db, seq)
+        } catch (error) {
+          console.error(`[appview] failed to save the cursor for ${this.#did}:`, error)
+        }
+      }
+      return
+    }
+    for (const raw of wanted) {
       try {
         accepted.push(await this.#verify(raw))
       } catch (error) {
@@ -243,20 +290,14 @@ export class LabelSubscription {
       }
     }
 
-    const seq = frame.seq
     try {
       await purpose(`Store ${accepted.length} labels from a labeler`, () =>
         this.#db.transaction().execute(async (tx) => {
           for (const label of accepted) await storeLabel(tx, label)
-          await tx
-            .insertInto('sync_cursor')
-            .values({ name: this.#cursorName, cursor: seq })
-            .onConflict((oc) =>
-              oc.column('name').doUpdateSet({ cursor: seq, updated_at: new Date() }),
-            )
-            .execute()
+          await this.#saveCursor(tx, seq)
         }),
       )
+      this.#cursorSavedAt = Date.now()
       this.#cursor = seq
       this.#delayMs = this.#minDelayMs
     } catch (error) {
@@ -264,6 +305,14 @@ export class LabelSubscription {
       console.error(`[appview] failed to store labels from ${this.#did}:`, error)
       socket.close()
     }
+  }
+
+  async #saveCursor(db: Kysely<Database> | Transaction<Database>, seq: number): Promise<void> {
+    await db
+      .insertInto('sync_cursor')
+      .values({ name: this.#cursorName, cursor: seq })
+      .onConflict((oc) => oc.column('name').doUpdateSet({ cursor: seq, updated_at: new Date() }))
+      .execute()
   }
 
   async #verify(raw: unknown): Promise<VerifiedLabel> {

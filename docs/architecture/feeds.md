@@ -135,7 +135,9 @@ is not shipped.
 Following is the plan's tier-1 social feed: the newest playable videos by
 accounts the viewer follows ([The follow graph](#the-follow-graph)), newest
 first, paged like Latest. The viewer's own videos are not in it, nor are
-[unlisted](#unlisted-posts) ones. It reads only the public follow graph, so
+[unlisted](#unlisted-posts) ones. With Bluesky videos on, it includes the
+video posts of followed Bluesky accounts
+([bluesky-videos.md](bluesky-videos.md), ADR-0015). It reads only the public follow graph, so
 its `rankingCriteria` is `social`.
 
 It is the first feed that depends on who is asking. The viewer's identity
@@ -195,8 +197,10 @@ indexed ([The follow graph](#the-follow-graph)), so a viewer whose follows
 live on other PDSs mostly sees the fallback.
 
 Discovery feeds share one candidate query (`discoverablePosts` in
-`feeds.ts`): playable posts, narrowed by safe-only. A rule that keeps a post
-out of discovery but not out of Following belongs there.
+`feeds.ts`): playable posts, narrowed by safe-only, and without Bluesky video
+posts unless `FEEDGEN_BLUESKY_DISCOVERY=on` (then only unlabeled ones; see
+[bluesky-videos.md](bluesky-videos.md)). A rule that keeps a post out of
+discovery but not out of Following belongs there.
 
 ### Personalized feeds
 
@@ -298,6 +302,7 @@ subscribe to the same labeler (`LABELERS`), or there are no labels to read.
 | --- | --- | --- |
 | `FEEDGEN_BASELINE_LABELER` | unset | The baseline labeler's DID. Its `spam` labels, on a post or its author, sink the post below every other post in Latest, Friends of friends, Popular, Trending and the personalized feeds (in each feed's own order among themselves). Unset: labels are ignored. |
 | `FEEDGEN_SAFE_ONLY` | `off` | `on`: discovery feeds admit only posts the baseline labeler labeled `safe` (project plan 5.8.1, safe-by-default). Needs `FEEDGEN_BASELINE_LABELER`. |
+| `FEEDGEN_BLUESKY_DISCOVERY` | `off` | `on`: discovery feeds also admit Bluesky video posts with no self-labels and no label from `FEEDGEN_BLUESKY_LABELER` (default Bluesky's moderation service). They never pass safe-only, since nothing labels them `safe` ([bluesky-videos.md](bluesky-videos.md)). |
 
 - Only effective labels count: not retracted (`neg`) and not expired. A label
   pinned to an older version (`cid`) of a post does not apply to it.
@@ -404,7 +409,9 @@ sees them.
 
 Which follows arrive depends on what the relay crawls: today that is
 OpenReel's own PDSs (ADR-0008), so follows written by accounts on other PDSs,
-including Bluesky's, are not indexed. Nor are follows older than Jetstream's
+including Bluesky's, are not indexed. (Follows *of* Bluesky accounts by
+OpenReel accounts are, and with Bluesky videos on they decide whose Bluesky
+videos are shown; see [bluesky-videos.md](bluesky-videos.md).) Nor are follows older than Jetstream's
 replay window: an account that moves to our PDS brings its follows in its
 repository, but nothing backfills them yet.
 

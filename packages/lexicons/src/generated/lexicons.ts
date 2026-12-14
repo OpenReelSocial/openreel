@@ -1015,7 +1015,7 @@ export const schemaDict = {
             subject: {
               type: 'ref',
               description:
-                'The social.openreel.video.post that was liked, pinned to the version seen.',
+                'The video post that was liked, pinned to the version seen: a social.openreel.video.post, or an app.bsky.feed.post with a video embed that an OpenReel AppView shows (ADR-0015).',
               ref: 'lex:com.atproto.repo.strongRef',
             },
             createdAt: {
@@ -1049,7 +1049,7 @@ export const schemaDict = {
             subject: {
               type: 'ref',
               description:
-                'The social.openreel.video.post that was watched, pinned to the version seen.',
+                'The video post that was watched, pinned to the version seen: a social.openreel.video.post, or an app.bsky.feed.post with a video embed that an OpenReel AppView shows (ADR-0015).',
               ref: 'lex:com.atproto.repo.strongRef',
             },
             watchDurationMs: {
@@ -1611,7 +1611,7 @@ export const schemaDict = {
             subject: {
               type: 'ref',
               description:
-                'The social.openreel.video.post the comment is on, pinned to the version seen.',
+                'The video post the comment is on, pinned to the version seen: a social.openreel.video.post, or an app.bsky.feed.post with a video embed that an OpenReel AppView shows (ADR-0015).',
               ref: 'lex:com.atproto.repo.strongRef',
             },
             parent: {
@@ -1645,7 +1645,7 @@ export const schemaDict = {
       postView: {
         type: 'object',
         description:
-          "A video post hydrated by an AppView: the author's record plus derived, playable media. 'playlist' and 'thumbnail' point at renditions the AppView's media pipeline produced from the record's video blob; they are not part of the record.",
+          "A video post hydrated by an AppView: the author's record plus derived, playable media. 'playlist' and 'thumbnail' are derived by the AppView from the record's video blob (author DID and blob CID); they are not part of the record. For a social.openreel.video.post they point at renditions the AppView's media pipeline produced; for a Bluesky video post (record $type app.bsky.feed.post) at the video service that already serves it, such as Bluesky's CDN.",
         required: ['uri', 'cid', 'author', 'record', 'playlist', 'indexedAt'],
         properties: {
           uri: {
@@ -1663,7 +1663,7 @@ export const schemaDict = {
           record: {
             type: 'unknown',
             description:
-              "The social.openreel.video.post record as stored in the author's repository.",
+              "The post record as stored in the author's repository, with its $type: a social.openreel.video.post, or an app.bsky.feed.post whose embed is an app.bsky.embed.video (directly or as the media of an app.bsky.embed.recordWithMedia). Clients should show posts whose $type they do not recognize as unsupported rather than guess at their fields.",
           },
           playlist: {
             type: 'string',
@@ -1704,7 +1704,7 @@ export const schemaDict = {
           labels: {
             type: 'array',
             description:
-              "Moderation labels on the post or its author from the labelers the request asked for (atproto-accept-labelers), plus the author's self-labels. Retracted (neg) and expired labels may be included; clients resolve them.",
+              "Moderation labels on the post or its author from the labelers the request asked for (atproto-accept-labelers), plus the author's self-labels. For a Bluesky video post, also those of Bluesky's moderation service, which the AppView always applies to them. Retracted (neg) and expired labels may be included; clients resolve them.",
             items: {
               type: 'ref',
               ref: 'lex:com.atproto.label.defs#label',

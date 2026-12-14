@@ -36,6 +36,16 @@ export interface LabelPolicy {
    * 5.8.1, safe-by-default). Off by default: nothing issues `safe` yet.
    */
   safeOnly?: boolean
+  /**
+   * Admit Bluesky video posts (ADR-0015) to discovery feeds. Off by default:
+   * they are not scanned by our classifier, so only Following (accounts the
+   * viewer chose) shows them. On, a Bluesky post is admitted only if it
+   * carries no self-labels and no label from `blueskyLabeler`, and never
+   * under `safeOnly` unless the baseline labeler labeled it `safe`.
+   */
+  blueskyDiscovery?: boolean
+  /** Bluesky's labeler, whose labels keep a Bluesky post out of discovery. */
+  blueskyLabeler?: string
 }
 
 export const NO_LABEL_POLICY: LabelPolicy = {}
@@ -71,31 +81,63 @@ export function spamExpression(policy: LabelPolicy) {
 const listedPost = sql<boolean>`p.visibility = 'public'`
 
 /**
- * Every listed, indexed post whose media is ready to play, aliased `p` (and
- * its media `m`). Every feed starts here, so a condition added here applies
- * to all of them.
+ * Whether post `p` can be played: an OpenReel post whose renditions are ready
+ * (`m`), or a Bluesky post (ADR-0015), which plays from Bluesky's CDN and has
+ * no renditions of ours. The AppView leaves Bluesky posts out while
+ * `BLUESKY_VIDEOS` is off, and removes them when it is turned off.
+ */
+const playable = sql<boolean>`((p.source = 'openreel' and m.status = 'ready') or p.source = 'bluesky')`
+
+/**
+ * Every listed, indexed post that can be played, aliased `p` (and its media
+ * `m`, absent for Bluesky posts). Every feed starts here, so a condition
+ * added here applies to all of them.
  */
 function playablePosts(db: Kysely<Database>) {
   return db
     .selectFrom('video_post as p')
-    .innerJoin('video_media as m', (join) =>
+    .leftJoin('video_media as m', (join) =>
       join.onRef('m.author_did', '=', 'p.author_did').onRef('m.video_cid', '=', 'p.video_cid'),
     )
-    .where('m.status', '=', 'ready')
+    .where(playable)
     .where(listedPost)
 }
 
 /**
+ * Whether Bluesky post `p` may enter discovery: no self-labels on the record
+ * (`labels.values`, which Bluesky's composer writes for adult content) and
+ * no current label from Bluesky's labeler on the post or its author.
+ */
+function blueskyDiscoverable(policy: LabelPolicy) {
+  const selfLabels = sql<boolean>`coalesce(jsonb_array_length(case
+      when jsonb_typeof(p.record->'labels'->'values') = 'array' then p.record->'labels'->'values'
+    end), 0) = 0`
+  if (policy.blueskyLabeler === undefined) return selfLabels
+  const labeled = sql<boolean>`exists (
+    select 1 from label as l
+    where l.src = ${policy.blueskyLabeler} and not l.neg
+      and (l.exp is null or l.exp > now())
+      and ((l.uri = p.uri and (l.cid = '' or l.cid = p.cid)) or (l.uri = p.author_did and l.cid = '')))`
+  return sql<boolean>`(${selfLabels} and not ${labeled})`
+}
+
+/**
  * The posts discovery feeds (every feed but Following) may show: playable,
- * and with `safeOnly` only those the baseline labeler labeled `safe`. A rule
+ * and with `safeOnly` only those the baseline labeler labeled `safe`. Bluesky
+ * posts only with `blueskyDiscovery`, and then only unlabeled ones. A rule
  * that withholds a post from discovery but not from Following belongs here,
  * so every discovery feed applies it.
  */
 export function discoverablePosts(db: Kysely<Database>, policy: LabelPolicy) {
-  return playablePosts(db).$if(
-    policy.safeOnly === true && policy.baselineLabeler !== undefined,
-    (qb) => qb.where(baselineLabel(policy.baselineLabeler ?? '', 'safe', false)),
-  )
+  return playablePosts(db)
+    .where(
+      policy.blueskyDiscovery === true
+        ? sql<boolean>`(p.source <> 'bluesky' or ${blueskyDiscoverable(policy)})`
+        : sql<boolean>`p.source <> 'bluesky'`,
+    )
+    .$if(policy.safeOnly === true && policy.baselineLabeler !== undefined, (qb) =>
+      qb.where(baselineLabel(policy.baselineLabeler ?? '', 'safe', false)),
+    )
 }
 
 /** Thrown for a cursor this generator did not issue. */

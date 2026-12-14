@@ -11,6 +11,8 @@ const THUMB = 'bafkreihvl7yw6zxugnqcm24v3nxy73ab25qdcbkda2xeuszyawmpnt6rcq'
 const POST = `at://${AUTHOR}/social.openreel.video.post/3kpost`
 const COMMENT = `at://${AUTHOR}/social.openreel.video.comment/3kcomment`
 const BSKY_POST = `at://${AUTHOR}/app.bsky.feed.post/3kbsky`
+/** A record that is not a video post in either namespace (ADR-0015 admits Bluesky posts). */
+const BSKY_FOLLOW = `at://${AUTHOR}/app.bsky.graph.follow/3kfollow`
 const CREATED = '2026-11-02T00:00:00.000Z'
 
 const blob = (link: string, mimeType: string) => ({
@@ -107,7 +109,11 @@ describe('readLike', () => {
 
   it('rejects a like whose target is not a video post', () => {
     expect(readLike(like({ uri: COMMENT, cid: CID }))).toBeUndefined()
-    expect(readLike(like({ uri: BSKY_POST, cid: CID }))).toBeUndefined()
+    expect(readLike(like({ uri: BSKY_FOLLOW, cid: CID }))).toBeUndefined()
+  })
+
+  it('accepts a like on a Bluesky post (ADR-0015)', () => {
+    expect(readLike(like({ uri: BSKY_POST, cid: CID }))?.subjectUri).toBe(BSKY_POST)
   })
 
   it('rejects a like without a full target or a valid date', () => {
@@ -168,6 +174,10 @@ describe('readWatchEvent', () => {
 
   it('rejects a watch whose target is not a video post', () => {
     expect(readWatchEvent(watch({ subject: { uri: COMMENT, cid: CID } }))).toBeUndefined()
-    expect(readWatchEvent(watch({ subject: { uri: BSKY_POST, cid: CID } }))).toBeUndefined()
+    expect(readWatchEvent(watch({ subject: { uri: BSKY_FOLLOW, cid: CID } }))).toBeUndefined()
+  })
+
+  it('accepts a watch of a Bluesky post (ADR-0015)', () => {
+    expect(readWatchEvent(watch({ subject: { uri: BSKY_POST, cid: CID } }))).toBeDefined()
   })
 })

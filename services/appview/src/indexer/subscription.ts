@@ -87,18 +87,54 @@ function traceFields(event: JetstreamEvent) {
 /**
  * Builds the subscribe URL: only the collections the AppView indexes, resuming
  * from `cursor`. With no saved cursor it starts from the oldest event Jetstream
- * still retains rather than live, so a fresh index picks up existing posts.
+ * still retains rather than live, so a fresh index picks up existing posts;
+ * `startLive` starts at the live tail instead (the Bluesky source, whose
+ * history comes from backfill). `requireHello` makes Jetstream wait for an
+ * `options_update` message before sending anything, which is how a DID filter
+ * too long for a URL is set.
  */
 export function subscribeUrl(
   base: string,
   collections: string[],
   cursor: number | undefined,
+  { startLive = false, requireHello = false }: { startLive?: boolean; requireHello?: boolean } = {},
 ): string {
   const url = new URL(base)
   url.searchParams.delete('wantedCollections')
   for (const collection of collections) url.searchParams.append('wantedCollections', collection)
-  url.searchParams.set('cursor', String(cursor ?? 1))
+  if (cursor !== undefined || !startLive) url.searchParams.set('cursor', String(cursor ?? 1))
+  else url.searchParams.delete('cursor')
+  if (requireHello) url.searchParams.set('requireHello', 'true')
   return url.toString()
+}
+
+/**
+ * Jetstream's subscriber message replacing a connection's filters. An empty
+ * `wantedDids` means every account, so callers never send one.
+ */
+export function optionsUpdate(collections: string[], dids: readonly string[]): string {
+  return JSON.stringify({
+    type: 'options_update',
+    payload: { wantedCollections: collections, wantedDids: dids, maxMessageSizeBytes: 0 },
+  })
+}
+
+export interface JetstreamSubscriptionOptions {
+  /** Saved-cursor name; defaults to {@link cursorName} of the collections. */
+  cursorName?: string
+  /** With no saved cursor, start at the live tail rather than the oldest retained event. */
+  startLive?: boolean
+  /**
+   * Restrict the stream to these accounts (Jetstream's `wantedDids`, sent as
+   * an `options_update`). While the list is empty the subscription stays
+   * disconnected, because an empty filter would mean every account.
+   * {@link JetstreamSubscription.updateFilter} applies a changed list.
+   */
+  dids?: () => readonly string[]
+  /** Events for which this returns false are skipped (the cursor still advances). */
+  accept?: (event: JetstreamEvent) => boolean
+  /** Prefix for log lines. */
+  name?: string
 }
 
 /**
@@ -117,16 +153,50 @@ export class JetstreamSubscription {
   #reconnectTimer: NodeJS.Timeout | undefined
   #flushTimer: NodeJS.Timeout | undefined
   #queue: Promise<void> = Promise.resolve()
+  readonly #options: JetstreamSubscriptionOptions
+  readonly #name: string
   #cursor: number | undefined
   #savedCursor: number | undefined
   readonly #unparseable = new UnparseableLog()
 
-  constructor(baseUrl: string, collections: string[], db: Kysely<Database>, indexer: Indexer) {
+  constructor(
+    baseUrl: string,
+    collections: string[],
+    db: Kysely<Database>,
+    indexer: Indexer,
+    options: JetstreamSubscriptionOptions = {},
+  ) {
     this.#baseUrl = baseUrl
     this.#collections = collections
-    this.#cursorName = cursorName(collections)
+    this.#cursorName = options.cursorName ?? cursorName(collections)
     this.#db = db
     this.#indexer = indexer
+    this.#options = options
+    this.#name = options.name ?? 'appview'
+  }
+
+  /** Whether a socket is open or opening. */
+  get connected(): boolean {
+    return this.#socket !== undefined
+  }
+
+  /**
+   * Applies a changed `dids` list: sends it to the open connection, connects
+   * if the list was empty before, or disconnects if it is empty now.
+   */
+  updateFilter(): void {
+    if (this.#stopped || this.#options.dids === undefined) return
+    const dids = this.#options.dids()
+    const socket = this.#socket
+    if (socket === undefined) {
+      if (dids.length > 0 && this.#reconnectTimer === undefined) this.#connect()
+      return
+    }
+    if (dids.length === 0) {
+      socket.close()
+      return
+    }
+    if (socket.readyState === WebSocket.OPEN) socket.send(optionsUpdate(this.#collections, dids))
   }
 
   async start(): Promise<void> {
@@ -148,6 +218,7 @@ export class JetstreamSubscription {
   async stop(): Promise<void> {
     this.#stopped = true
     if (this.#reconnectTimer !== undefined) clearTimeout(this.#reconnectTimer)
+    this.#reconnectTimer = undefined
     clearInterval(this.#flushTimer)
     this.#socket?.close()
     await this.#queue
@@ -156,11 +227,29 @@ export class JetstreamSubscription {
 
   #connect(): void {
     if (this.#stopped) return
-    const url = subscribeUrl(this.#baseUrl, this.#collections, this.#cursor)
+    const filter = this.#options.dids
+    // An empty DID filter would mean the whole network; wait for updateFilter.
+    if (filter !== undefined && filter().length === 0) return
+    const url = subscribeUrl(this.#baseUrl, this.#collections, this.#cursor, {
+      startLive: this.#options.startLive ?? false,
+      requireHello: filter !== undefined,
+    })
     const socket = new WebSocket(url)
     this.#socket = socket
 
-    socket.on('open', () => console.log(`[appview] indexing from ${url}`))
+    socket.on('open', () => {
+      if (filter !== undefined) {
+        const dids = filter()
+        if (dids.length === 0) {
+          socket.close()
+          return
+        }
+        socket.send(optionsUpdate(this.#collections, dids))
+        console.log(`[${this.#name}] indexing ${dids.length} accounts from ${url}`)
+      } else {
+        console.log(`[${this.#name}] indexing from ${url}`)
+      }
+    })
     socket.on('message', (data: RawData) => {
       const payload = decode(data)
       const event = parseEvent(payload)
@@ -169,21 +258,28 @@ export class JetstreamSubscription {
         return
       }
       this.#queue = this.#queue.then(async () => {
+        if (this.#options.accept !== undefined && !this.#options.accept(event)) {
+          this.#cursor = event.time_us
+          return
+        }
         try {
           await traceRoot(traceFields(event), () => this.#indexer.handle(event))
         } catch (error) {
           // Skip rather than wedge the stream on one bad event; it is logged
           // and a replay (or the next edit of the record) can fix it.
-          console.error(`[appview] failed to index event from ${event.did}:`, error)
+          console.error(`[${this.#name}] failed to index event from ${event.did}:`, error)
         }
         this.#cursor = event.time_us
       })
     })
-    socket.on('error', (error) => console.error(`[appview] Jetstream error: ${error.message}`))
+    socket.on('error', (error) =>
+      console.error(`[${this.#name}] Jetstream error: ${error.message}`),
+    )
     socket.on('close', () => {
       if (this.#socket === socket) this.#socket = undefined
       if (!this.#stopped) {
         this.#reconnectTimer = setTimeout(() => {
+          this.#reconnectTimer = undefined
           // Resume from what has actually been indexed, not merely received.
           void this.#queue.then(() => this.#connect())
         }, RECONNECT_DELAY_MS)

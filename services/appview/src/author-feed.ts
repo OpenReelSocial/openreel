@@ -3,7 +3,7 @@ import type { SocialOpenreelVideoDefs } from '@openreel/lexicons'
 import type { Kysely } from 'kysely'
 
 import { decodeCursor, encodeCursor } from './cursor.ts'
-import { hydratePosts } from './hydrate.ts'
+import { hydratePosts, type BlueskyHydration } from './hydrate.ts'
 import { NO_LABELERS, type AcceptedLabelers } from './labels/views.ts'
 
 export interface AuthorFeedQuery {
@@ -34,18 +34,27 @@ export async function getAuthorFeed(
   params: AuthorFeedQuery,
   mediaPublicUrl: string,
   accepted: AcceptedLabelers = NO_LABELERS,
+  bluesky?: BlueskyHydration,
 ): Promise<AuthorFeedPage> {
   const after = params.cursor === undefined ? undefined : decodeCursor(params.cursor)
   const did = params.actor.startsWith('did:') ? params.actor : await resolveHandle(db, params.actor)
 
   let query = db
     .selectFrom('video_post as p')
-    .innerJoin('video_media as m', (join) =>
+    .leftJoin('video_media as m', (join) =>
       join.onRef('m.author_did', '=', 'p.author_did').onRef('m.video_cid', '=', 'p.video_cid'),
     )
     .select(['p.uri', 'p.sort_at'])
     .where('p.author_did', '=', did)
-    .where('m.status', '=', 'ready')
+    // Bluesky posts (ADR-0015) have no renditions of ours; they play from Bluesky.
+    .where((eb) =>
+      bluesky === undefined
+        ? eb.and([eb('p.source', '=', 'openreel'), eb('m.status', '=', 'ready')])
+        : eb.or([
+            eb.and([eb('p.source', '=', 'openreel'), eb('m.status', '=', 'ready')]),
+            eb('p.source', '=', 'bluesky'),
+          ]),
+    )
     .orderBy('p.sort_at', 'desc')
     .orderBy('p.uri', 'desc')
     .limit(params.limit)
@@ -66,6 +75,7 @@ export async function getAuthorFeed(
     rows.map((row) => row.uri),
     mediaPublicUrl,
     accepted,
+    { bluesky },
   )
   const last = rows.at(-1)
   return {

@@ -2,6 +2,7 @@ export {
   closeDb,
   createDb,
   type ActorTable,
+  type BlueskyAuthorTable,
   type Database,
   type GeneratedTimestamp,
   type LabelTable,
@@ -13,6 +14,7 @@ export {
   type VideoMediaStatus,
   type VideoMediaTable,
   type VideoPostStatsTable,
+  type VideoPostSource,
   type VideoPostTable,
   type WatchEventTable,
 } from './database.ts'

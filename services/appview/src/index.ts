@@ -8,6 +8,7 @@ import {
 } from '@openreel/service-core'
 
 import { createApp, DEFAULT_PORT, SERVICE_NAME } from './app.ts'
+import { applyScope, BlueskySource } from './bluesky/source.ts'
 import { readConfig } from './config.ts'
 import {
   COMMENT_COLLECTION,
@@ -41,6 +42,22 @@ const subscription = new JetstreamSubscription(
   db,
   indexer,
 )
+// Bluesky video posts (ADR-0015): their own Jetstream, indexer, and PLC
+// directory (Bluesky's public one; ours stays the only one our accounts and
+// labelers are resolved in). Off: whatever an earlier run indexed is removed.
+const bluesky =
+  config.bluesky === undefined
+    ? undefined
+    : new BlueskySource({
+        db,
+        config: config.bluesky,
+        indexer: new Indexer(db, new PlcResolver(config.bluesky.plcUrl), { blueskyPosts: true }),
+        identity: new PlcResolver(config.bluesky.plcUrl),
+        labelerResolver: new DidLabelerResolver(config.bluesky.plcUrl),
+        fetchJson: createPublicJsonFetch(),
+      })
+if (config.bluesky === undefined) await applyScope(db, [], undefined)
+
 const labelerResolver = new DidLabelerResolver(config.plcUrl)
 const labelSubscriptions = config.labelers.map(
   (labeler) =>
@@ -86,16 +103,33 @@ serve(
     ...(config.adminPassword === undefined ? {} : { adminPassword: config.adminPassword }),
     ...(modService === undefined ? {} : { modService }),
     labelers: new Set(config.labelers.map((labeler) => labeler.did)),
+    ...(config.bluesky === undefined
+      ? {}
+      : {
+          bluesky: {
+            playlistUrl: config.bluesky.playlistUrl,
+            thumbnailUrl: config.bluesky.thumbnailUrl,
+            labeler: config.bluesky.labeler,
+          },
+        }),
   }),
   SERVICE_NAME,
   DEFAULT_PORT,
 )
 await subscription.start()
 for (const labels of labelSubscriptions) await labels.start()
+if (bluesky !== undefined) {
+  console.log(`[appview] showing Bluesky videos from ${config.bluesky?.jetstreamUrl} (ADR-0015)`)
+  await bluesky.start()
+}
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
-    void Promise.all([subscription.stop(), ...labelSubscriptions.map((labels) => labels.stop())])
+    void Promise.all([
+      subscription.stop(),
+      ...labelSubscriptions.map((labels) => labels.stop()),
+      bluesky?.stop(),
+    ])
       .then(() => db.destroy())
       .finally(() => process.exit(0))
   })
