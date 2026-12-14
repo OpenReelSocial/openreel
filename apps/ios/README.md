@@ -24,7 +24,7 @@ environment variable.
 
 | Path | Contents |
 | --- | --- |
-| `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos and recording them in the app (`Create/`, `Create/Capture/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), and the sign-in / account UI under `Auth/` |
+| `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos and recording them in the app (`Create/`, `Create/Capture/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), and onboarding (create an account or sign in) and the account UI under `Auth/` |
 | `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, service-auth tokens, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), comments (`Comments/`), follows (`Graph/`), and moving an account to another PDS (`Migration/`, ADR-0011). No UI. See ADR-0004 |
 | `OAuth/ios-client-metadata.json` | The OAuth client-metadata document; must be hosted at `https://openreel.social/oauth/ios-client-metadata.json` for release builds. Declares `identity:*` for account migration (ADR-0011) |
 | `Supporting/Info.plist` | URL schemes for the OAuth redirects (release, AWS, Hetzner dev server) and the local-networking ATS exception |
@@ -75,8 +75,9 @@ For the local stack:
 make up                      # PDS on localhost:3000, private PLC on 127.0.0.1:2582
 ```
 
-Create an account with a password you know (the demo script generates a random
-one it does not print):
+Tap **Create Account** to make one on the local PDS (no invite needed there,
+handles end in `.pds.example.com`), or create one with a password you know
+(the demo script generates a random one it does not print):
 
 ```bash
 curl -s http://localhost:3000/xrpc/com.atproto.server.createAccount \
@@ -96,6 +97,33 @@ Release builds use `client_id`
 `social.openreel:/oauth/callback`. Sign-in fails with
 `invalid_client_metadata` until `OAuth/ios-client-metadata.json` is served at
 that URL. Keep the hosted copy identical to the committed file.
+
+## Creating an account
+
+The first screen (project plan §5.6.2) has two sections:
+
+- **New to OpenReel.** **Create Account** registers on this build's
+  deployment PDS (`Backend.swift`) in one tap. **Use Another Server** asks
+  for any PDS address (`pds.example.com`; `https://` is assumed) and does
+  the same there.
+- **Have an Account.** The handle / DID / server field and **Sign In**.
+
+Creating an account is AT Protocol OAuth with `prompt=create` on the pushed
+authorization request: the server's own page collects the handle, email,
+password, and an invite code if the server requires one (ours do; see
+`infra/README.md` for making one), then asks the user to approve OpenReel
+and redirects back like an ordinary sign-in. The app never sees the
+password. It finishes as a server-first sign-in: the new DID comes from the
+token, and its PDS must be served by the authorization server the app
+started at. A server that does not list `create` in its
+`prompt_values_supported` metadata gets a message to sign up on its website
+instead; the pinned PDS (0.4.219) lists it.
+
+Debug builds resolve DIDs at the deployment's private PLC directory, so an
+account created on a server outside that deployment (which registers its
+DID at plc.directory) is created but cannot finish signing in from a Debug
+build. Release builds resolve at plc.directory, which in turn cannot see the
+dev deployments' accounts.
 
 ## Moving your account to another server
 

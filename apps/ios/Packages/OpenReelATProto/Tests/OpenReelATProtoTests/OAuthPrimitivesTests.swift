@@ -69,6 +69,20 @@ final class ServerMetadataTests: XCTestCase {
         let metadata = try JSONDecoder().decode(AuthorizationServerMetadata.self, from: data)
         XCTAssertNoThrow(try metadata.validate(fetchedFrom: "https://pds.example.com", client: Fixtures.client))
         XCTAssertEqual(metadata.revocationEndpoint?.absoluteString, "https://pds.example.com/oauth/revoke")
+        XCTAssertTrue(metadata.supportsAccountCreation)
+    }
+
+    func testAccountCreationNeedsCreatePromptAdvertised() throws {
+        var json = Fixtures.authServerJSON
+        json["prompt_values_supported"] = ["none", "login", "consent"]
+        var metadata = try JSONDecoder().decode(AuthorizationServerMetadata.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertFalse(metadata.supportsAccountCreation)
+
+        json.removeValue(forKey: "prompt_values_supported")
+        metadata = try JSONDecoder().decode(AuthorizationServerMetadata.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertFalse(metadata.supportsAccountCreation)
+        // Still a valid server for signing in.
+        XCTAssertNoThrow(try metadata.validate(fetchedFrom: "https://pds.example.com", client: Fixtures.client))
     }
 
     func testRejectsIssuerThatDoesNotMatchOrigin() throws {

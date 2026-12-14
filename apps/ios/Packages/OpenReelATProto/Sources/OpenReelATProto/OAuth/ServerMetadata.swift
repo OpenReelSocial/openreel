@@ -25,6 +25,10 @@ public struct AuthorizationServerMetadata: Codable, Sendable, Equatable {
     public let codeChallengeMethodsSupported: [String]?
     public let clientIdMetadataDocumentSupported: Bool?
     public let authorizationResponseIssParameterSupported: Bool?
+    /// OpenID Connect `prompt` values the server accepts. `create` means it
+    /// can register a new account inside the authorization flow
+    /// (openid.net/specs/openid-connect-prompt-create-1_0.html).
+    public let promptValuesSupported: [String]?
 
     private enum CodingKeys: String, CodingKey {
         case issuer
@@ -37,12 +41,14 @@ public struct AuthorizationServerMetadata: Codable, Sendable, Equatable {
         case codeChallengeMethodsSupported = "code_challenge_methods_supported"
         case clientIdMetadataDocumentSupported = "client_id_metadata_document_supported"
         case authorizationResponseIssParameterSupported = "authorization_response_iss_parameter_supported"
+        case promptValuesSupported = "prompt_values_supported"
     }
 
     public init(issuer: URL, authorizationEndpoint: URL, tokenEndpoint: URL, pushedAuthorizationRequestEndpoint: URL,
                 revocationEndpoint: URL? = nil, scopesSupported: [String]? = nil,
                 dpopSigningAlgValuesSupported: [String]? = ["ES256"], codeChallengeMethodsSupported: [String]? = ["S256"],
-                clientIdMetadataDocumentSupported: Bool? = true, authorizationResponseIssParameterSupported: Bool? = true) {
+                clientIdMetadataDocumentSupported: Bool? = true, authorizationResponseIssParameterSupported: Bool? = true,
+                promptValuesSupported: [String]? = nil) {
         self.issuer = issuer
         self.authorizationEndpoint = authorizationEndpoint
         self.tokenEndpoint = tokenEndpoint
@@ -53,6 +59,14 @@ public struct AuthorizationServerMetadata: Codable, Sendable, Equatable {
         self.codeChallengeMethodsSupported = codeChallengeMethodsSupported
         self.clientIdMetadataDocumentSupported = clientIdMetadataDocumentSupported
         self.authorizationResponseIssParameterSupported = authorizationResponseIssParameterSupported
+        self.promptValuesSupported = promptValuesSupported
+    }
+
+    /// Whether the server says it can create an account during authorization
+    /// (`prompt=create`). Servers that do not advertise it may ignore the
+    /// parameter and show their sign-in page, so treat absence as "no".
+    public var supportsAccountCreation: Bool {
+        promptValuesSupported?.contains("create") == true
     }
 
     /// The checks the atproto OAuth profile requires before trusting a server.

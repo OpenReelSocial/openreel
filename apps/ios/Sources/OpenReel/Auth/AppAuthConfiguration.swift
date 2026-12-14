@@ -71,6 +71,27 @@ enum AppAuthConfiguration {
     static let signInPlaceholder = "handle, DID, or server"
     #endif
 
+    /// The server "Create Account" registers on in one tap (project plan
+    /// §5.6.2): this deployment's PDS. "Use Another Server" takes any other.
+    static var defaultServer: URL { Backend.current.pdsURL }
+
+    /// `defaultServer` as the user sees it: host, plus the port if it has one.
+    static var defaultServerName: String {
+        let host = defaultServer.host(percentEncoded: false) ?? defaultServer.absoluteString
+        return defaultServer.port.map { "\(host):\($0)" } ?? host
+    }
+
+    /// What a new handle on `defaultServer` looks like. Must follow that
+    /// PDS's `PDS_SERVICE_HANDLE_DOMAINS` (`infra/pds/compose.yaml`,
+    /// `infra/dev-server/compose.yaml` with the deployment's `.env`).
+    static var newHandleExample: String {
+        switch Backend.current {
+        case .aws: return "you.dev.openreel.social"
+        case .devServer: return "you.openreel.zackmurry.com"
+        case .localStack: return "you.pds.example.com"
+        }
+    }
+
     static let callbackPath = "/oauth/callback"
 
     /// Custom scheme `ASWebAuthenticationSession` should intercept, or `nil`
