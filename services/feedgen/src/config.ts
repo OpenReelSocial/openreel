@@ -15,18 +15,55 @@ export interface SignalWeight {
 /**
  * How a feed picks and orders posts. `following` is newest first among the
  * accounts the viewer follows, and `socialDiscovery` ranks creators the
- * viewer's follows follow (see `socialDiscovery` in `feeds.ts`). Both need to
- * know who is asking (service auth; see `verifyServiceAuth` in
- * `@openreel/service-core`).
+ * viewer's follows follow (see `socialDiscovery` in `feeds.ts`). The
+ * personalized types (`contentBased`, `collaborative`, `hybrid`; ADR-0014)
+ * rank by the viewer's likes and shared watches (see `personalized.ts`).
+ * All of these need to know who is asking (service auth; see
+ * `verifyServiceAuth` in `@openreel/service-core`).
  */
 export type Ranking =
   | { type: 'chronological' }
   | { type: 'following' }
   | { type: 'socialDiscovery' }
+  | { type: PersonalizedMethod }
   | { type: 'weighted'; weights: SignalWeight[] }
 
+/** Tier-2 personalized rankings (ADR-0014). */
+export const PERSONALIZED_METHODS = ['contentBased', 'collaborative', 'hybrid'] as const
+export type PersonalizedMethod = (typeof PERSONALIZED_METHODS)[number]
+
 /** Ranking types configured by `type` alone, with no other settings. */
-const PLAIN_RANKINGS = ['chronological', 'following', 'socialDiscovery'] as const
+const PLAIN_RANKINGS = [
+  'chronological',
+  'following',
+  'socialDiscovery',
+  ...PERSONALIZED_METHODS,
+] as const
+
+/** Collections of the viewer's records a feed reads; disclosed as `viewerRecords`. */
+export const FOLLOW_COLLECTION = 'app.bsky.graph.follow'
+export const LIKE_COLLECTION = 'social.openreel.engagement.like'
+export const WATCH_EVENT_COLLECTION = 'social.openreel.engagement.watchEvent'
+
+/**
+ * Which of the requesting viewer's own record collections a ranking reads
+ * (`generatorView#viewerRecords`). Derived from the code's behaviour rather
+ * than configured, so the disclosure cannot drift from what the feed does.
+ */
+export function viewerRecords(ranking: Ranking): string[] {
+  switch (ranking.type) {
+    case 'chronological':
+    case 'weighted':
+      return []
+    case 'following':
+    case 'socialDiscovery':
+      return [FOLLOW_COLLECTION]
+    case 'contentBased':
+    case 'collaborative':
+    case 'hybrid':
+      return [LIKE_COLLECTION, WATCH_EVENT_COLLECTION]
+  }
+}
 
 /** One feed this generator serves, as declared in the feeds file. */
 export interface FeedDefinition {

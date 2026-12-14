@@ -1,3 +1,4 @@
+import Foundation
 import OpenReelATProto
 
 /// Plain-language text for how a feed ranks, from what its generator
@@ -35,6 +36,35 @@ enum FeedDisclosure {
         return feed.weights
             .map { "\(signalName($0.signal)) \(Int(($0.fraction * 100).rounded()))%" }
             .joined(separator: " · ")
+    }
+
+    /// Names for the viewer's record collections a feed declares it reads
+    /// (`viewerRecords`).
+    static func recordName(_ nsid: String) -> String {
+        switch nsid {
+        case ViewerRecordCollection.like: return "Your likes"
+        case ViewerRecordCollection.watchEvent: return "Your watch history"
+        case ViewerRecordCollection.follow: return "Who you follow"
+        default: return nsid
+        }
+    }
+
+    static func recordSymbol(_ nsid: String) -> String {
+        switch nsid {
+        case ViewerRecordCollection.like: return "heart"
+        case ViewerRecordCollection.watchEvent: return "play.rectangle"
+        case ViewerRecordCollection.follow: return "person.2"
+        default: return "doc"
+        }
+    }
+
+    /// `likes and watch history` for a personalized feed, for My feeds.
+    static func consentSummary(_ feed: FeedGeneratorView) -> String {
+        let records = feed.consentRecords.isEmpty
+            ? [ViewerRecordCollection.like, ViewerRecordCollection.watchEvent]
+            : feed.consentRecords
+        let names = records.map { recordName($0).replacingOccurrences(of: "Your ", with: "") }
+        return names.formatted(.list(type: .and))
     }
 
     /// SF Symbol for a feed's ranking family.

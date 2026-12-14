@@ -10,14 +10,9 @@ import {
 import type { Express, Request, Response } from 'express'
 import type { Kysely } from 'kysely'
 
-import type { FeedDefinition } from './config.ts'
-import {
-  buildFeeds,
-  InvalidCursorError,
-  ViewerRequiredError,
-  type Feed,
-  type LabelPolicy,
-} from './feeds.ts'
+import { buildFeeds } from './build.ts'
+import { viewerRecords, type FeedDefinition } from './config.ts'
+import { InvalidCursorError, ViewerRequiredError, type Feed, type LabelPolicy } from './feeds.ts'
 
 export const SERVICE_NAME = 'feedgen'
 export const DEFAULT_PORT = 3002
@@ -59,12 +54,16 @@ function feedFor(feeds: Record<string, Feed>, feedUri: string): Feed | undefined
   return Object.hasOwn(feeds, rkey) ? feeds[rkey] : undefined
 }
 
-/** What clients are shown about a feed: its URI, method, and weights in basis points. */
+/**
+ * What clients are shown about a feed: its URI, method, weights in basis
+ * points, and which of the viewer's record collections it reads.
+ */
 export function generatorView(
   def: FeedDefinition,
   publisher: string,
   serviceDid: string,
 ): SocialOpenreelFeedDefs.GeneratorView {
+  const records = viewerRecords(def.ranking)
   return {
     uri: `at://${publisher}/${GENERATOR_COLLECTION}/${def.id}`,
     did: serviceDid,
@@ -80,6 +79,7 @@ export function generatorView(
           })),
         }
       : {}),
+    ...(records.length === 0 ? {} : { viewerRecords: records }),
   }
 }
 

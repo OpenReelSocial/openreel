@@ -44,6 +44,27 @@
           { "signal": "recency", "weight": 0.3, "halfLifeHours": 24 }
         ]
       }
+    },
+    {
+      "id": "for-you",
+      "displayName": "For you",
+      "description": "Half tag and creator matches with videos you liked or finished, half what similar viewers liked or finished; new videos favored. Every 5th video: a little-seen creator new to you. Shows Trending until you like or finish one. Reads your likes and shared watches; asks first.",
+      "rankingCriteria": "hybrid",
+      "ranking": { "type": "hybrid" }
+    },
+    {
+      "id": "interests",
+      "displayName": "Your interests",
+      "description": "Videos sharing tags or creators with videos you liked or watched 80% of (last 90 days), favoring new ones; then the rest, newest first. Shows Trending until you like or finish a video. Reads your likes and shared watch history; asks first.",
+      "rankingCriteria": "personalized",
+      "ranking": { "type": "contentBased" }
+    },
+    {
+      "id": "similar",
+      "displayName": "Similar viewers",
+      "description": "Videos liked or finished by at least two accounts that liked or finished the same videos as you, favoring new ones; then the rest, newest first. Shows Trending until you like or finish a video. Reads your likes and shared watch history; asks first.",
+      "rankingCriteria": "collaborative",
+      "ranking": { "type": "collaborative" }
     }
   ]
 }

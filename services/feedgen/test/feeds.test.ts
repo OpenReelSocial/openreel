@@ -24,6 +24,9 @@ describe('feeds file', () => {
       'discover',
       'popular',
       'trending',
+      'for-you',
+      'interests',
+      'similar',
     ])
   })
 
@@ -71,6 +74,11 @@ describe('feeds file', () => {
   it('accepts a social discovery feed', () => {
     const [feed] = parseFeeds(feedsFile({ type: 'socialDiscovery' }))
     expect(feed?.ranking).toEqual({ type: 'socialDiscovery' })
+  })
+
+  it.each(['contentBased', 'collaborative', 'hybrid'])('accepts a %s feed', (type) => {
+    const [feed] = parseFeeds(feedsFile({ type }))
+    expect(feed?.ranking).toEqual({ type })
   })
 
   it.each([
@@ -134,12 +142,14 @@ describe('GET describeFeedGenerator', () => {
         did: 'did:web:openreel.social',
         displayName: 'Following',
         rankingCriteria: 'social',
+        viewerRecords: ['app.bsky.graph.follow'],
       }),
       expect.objectContaining({
         uri: 'at://openreel.social/social.openreel.feed.generator/discover',
         did: 'did:web:openreel.social',
         displayName: 'Friends of friends',
         rankingCriteria: 'social',
+        viewerRecords: ['app.bsky.graph.follow'],
       }),
       expect.objectContaining({
         uri: 'at://openreel.social/social.openreel.feed.generator/popular',
@@ -157,8 +167,28 @@ describe('GET describeFeedGenerator', () => {
           { signal: 'recency', weightBps: 3_000, halfLifeHours: 24 },
         ],
       }),
+      ...(
+        [
+          ['for-you', 'For you', 'hybrid'],
+          ['interests', 'Your interests', 'personalized'],
+          ['similar', 'Similar viewers', 'collaborative'],
+        ] as const
+      ).map(([id, displayName, rankingCriteria]): unknown =>
+        expect.objectContaining({
+          uri: `at://openreel.social/social.openreel.feed.generator/${id}`,
+          did: 'did:web:openreel.social',
+          displayName,
+          rankingCriteria,
+          viewerRecords: [
+            'social.openreel.engagement.like',
+            'social.openreel.engagement.watchEvent',
+          ],
+        }),
+      ),
     ])
     expect(body.feeds[0]).not.toHaveProperty('weights')
+    // Feeds that are the same for everyone read none of the viewer's records.
+    for (const index of [0, 3, 4]) expect(body.feeds[index]).not.toHaveProperty('viewerRecords')
   })
 })
 

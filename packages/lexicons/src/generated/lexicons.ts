@@ -1098,7 +1098,7 @@ export const schemaDict = {
       generatorView: {
         type: 'object',
         description:
-          'A feed a client can offer the viewer, with its ranking method disclosed. Mirrors the social.openreel.feed.generator record, plus the AT-URI to pass to getFeed and, for weighted feeds, the weights applied.',
+          'A feed a client can offer the viewer, with its ranking method disclosed. Mirrors the social.openreel.feed.generator record, plus the AT-URI to pass to getFeed, for weighted feeds the weights applied, and for feeds ranked per viewer the viewer records read.',
         required: ['uri', 'displayName', 'rankingCriteria'],
         properties: {
           uri: {
@@ -1143,6 +1143,16 @@ export const schemaDict = {
             items: {
               type: 'ref',
               ref: 'lex:social.openreel.feed.defs#rankingWeight',
+            },
+          },
+          viewerRecords: {
+            type: 'array',
+            description:
+              "Collections (NSIDs) of the requesting viewer's own records that the generator reads to rank this feed for them when the request identifies the viewer (see 'did'), e.g. app.bsky.graph.follow, social.openreel.engagement.like, social.openreel.engagement.watchEvent. Absent or empty: the feed is the same for everyone. Self-declared, like rankingCriteria. Clients use it to tell the viewer what a feed reads, and to ask before identifying the viewer to a feed that reads engagement records.",
+            maxLength: 16,
+            items: {
+              type: 'string',
+              format: 'nsid',
             },
           },
         },

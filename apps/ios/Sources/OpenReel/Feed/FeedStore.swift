@@ -34,6 +34,8 @@ final class FeedStore {
     private(set) var feeds: [FeedGeneratorView] = []
     /// The viewer's tab order, hidden feeds, and feeds added from elsewhere.
     private(set) var preferences: FeedPreferences
+    /// Personalized feeds the viewer agreed to be identified to (ADR-0014).
+    private(set) var consents: FeedConsents
     /// URI of the feed being shown; `nil` means the AppView's default.
     private(set) var selectedFeedURI: String?
     /// Everything loaded for the selected feed, including reels the
@@ -58,6 +60,7 @@ final class FeedStore {
     let moderation: ModerationController
 
     static let preferencesKey = "feedPreferences"
+    static let consentsKey = "feedConsents"
 
     init(loadFeeds: @escaping FeedsLoader = { [] }, loadPage: @escaping PageLoader,
          lookUp: @escaping FeedLookup = { throw FeedLookupError.invalidDomain($0) },
@@ -69,6 +72,8 @@ final class FeedStore {
         self.defaults = defaults
         preferences = defaults?.data(forKey: Self.preferencesKey)
             .flatMap { try? JSONDecoder().decode(FeedPreferences.self, from: $0) } ?? FeedPreferences()
+        consents = defaults?.data(forKey: Self.consentsKey)
+            .flatMap { try? JSONDecoder().decode(FeedConsents.self, from: $0) } ?? FeedConsents()
     }
 
     convenience init(client: AppViewClient, moderation: ModerationController, viewerToken: @escaping ViewerToken = { _ in nil }) {
@@ -153,6 +158,43 @@ final class FeedStore {
     /// The feeds served at the domain the viewer typed.
     func lookUpFeeds(at domain: String) async throws -> (host: String, feeds: [FeedGeneratorView]) {
         try await lookUp(domain)
+    }
+
+    // MARK: - Consent (ADR-0014)
+
+    /// Whether the app would tell this feed who the viewer is: only the
+    /// AppView's own feeds, which name the generator's DID (ADR-0010, ADR-0012).
+    func identifiesViewer(to feed: FeedGeneratorView) -> Bool {
+        feeds.contains { $0.uri == feed.uri && $0.did != nil }
+    }
+
+    /// Whether picking `feed` must first show the confirmation sheet: it is
+    /// personalized, the app would identify the viewer to it, and they have
+    /// not agreed to what it reads.
+    func needsConsent(_ feed: FeedGeneratorView) -> Bool {
+        identifiesViewer(to: feed) && !consents.allows(feed)
+    }
+
+    /// The viewer agreed on the confirmation sheet.
+    func grantConsent(_ feed: FeedGeneratorView) {
+        updateConsents { $0.grant(feed) }
+    }
+
+    /// Stops identifying the viewer to `feed`. Picking it again asks again.
+    func revokeConsent(_ feed: FeedGeneratorView) {
+        updateConsents { $0.revoke(feed.uri) }
+    }
+
+    /// The first tab the viewer can watch without being asked anything.
+    var firstUsableTab: FeedGeneratorView? {
+        tabFeeds.first { !needsConsent($0) }
+    }
+
+    private func updateConsents(_ change: (inout FeedConsents) -> Void) {
+        change(&consents)
+        if let defaults, let data = try? JSONEncoder().encode(consents) {
+            defaults.set(data, forKey: Self.consentsKey)
+        }
     }
 
     private func updatePreferences(_ change: (inout FeedPreferences) -> Void) {
@@ -255,8 +297,10 @@ final class FeedStore {
             feeds = try await loadFeeds()
             if selectedFeedURI == nil {
                 // The first tab: the AppView lists its default first, but the
-                // viewer may have reordered or hidden it.
-                selectedFeedURI = tabFeeds.first?.uri ?? feeds.first?.uri
+                // viewer may have reordered or hidden it. A personalized feed
+                // they have not agreed to is skipped rather than asked about
+                // at launch.
+                selectedFeedURI = firstUsableTab?.uri ?? feeds.first?.uri
             }
         } catch {
             print("[feed] could not list feeds: \(error)")
@@ -271,8 +315,9 @@ final class FeedStore {
         var posts: [VideoPostView] = []
         let feed = selectedFeedURI
         // Only the AppView's own feeds get the viewer's identity; feeds added
-        // from other domains are requested anonymously (ADR-0010).
-        let generator = feeds.first { $0.uri == feed }?.did
+        // from other domains are requested anonymously (ADR-0010). A
+        // personalized feed gets it only once the viewer agreed (ADR-0014).
+        let generator = feeds.first { $0.uri == feed && consents.allows($0) }?.did
         for _ in 0..<3 {
             let page = try await loadPage(feed, generator, cursor)
             posts += page.feed

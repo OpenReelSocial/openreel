@@ -15,6 +15,11 @@ public struct FeedGeneratorView: Codable, Sendable, Equatable, Identifiable {
     /// service-auth token that tells it who is asking. `nil` from a generator
     /// that does not say.
     public let did: String?
+    /// NSIDs of the viewer's own record collections the generator reads to
+    /// rank this feed for them (`viewerRecords`), such as
+    /// `social.openreel.engagement.like`. Empty for a feed that is the same
+    /// for everyone, or a generator that does not say.
+    public let viewerRecords: [String]
 
     public var id: String { uri }
 
@@ -28,17 +33,18 @@ public struct FeedGeneratorView: Codable, Sendable, Equatable, Identifiable {
     }
 
     public init(uri: String, displayName: String, description: String? = nil, rankingCriteria: String,
-                weights: [RankingWeight] = [], did: String? = nil) {
+                weights: [RankingWeight] = [], did: String? = nil, viewerRecords: [String] = []) {
         self.uri = uri
         self.displayName = displayName
         self.description = description
         self.rankingCriteria = rankingCriteria
         self.weights = weights
         self.did = did
+        self.viewerRecords = viewerRecords
     }
 
     private enum CodingKeys: String, CodingKey {
-        case uri, displayName, description, rankingCriteria, weights, did
+        case uri, displayName, description, rankingCriteria, weights, did, viewerRecords
     }
 
     public init(from decoder: Decoder) throws {
@@ -51,6 +57,9 @@ public struct FeedGeneratorView: Codable, Sendable, Equatable, Identifiable {
         // client does not understand hides them rather than the feed.
         weights = (try? container.decodeIfPresent([RankingWeight].self, forKey: .weights)) ?? []
         did = try? container.decodeIfPresent(String.self, forKey: .did)
+        // Disclosure too: an unreadable list reads as none, and the consent
+        // check (`needsConsent`) still asks for personalized families.
+        viewerRecords = (try? container.decodeIfPresent([String].self, forKey: .viewerRecords)) ?? []
     }
 
     /// Same shape as the Lexicon, so a saved feed decodes like a fetched one.
@@ -64,6 +73,9 @@ public struct FeedGeneratorView: Codable, Sendable, Equatable, Identifiable {
             try container.encode(weights, forKey: .weights)
         }
         try container.encodeIfPresent(did, forKey: .did)
+        if !viewerRecords.isEmpty {
+            try container.encode(viewerRecords, forKey: .viewerRecords)
+        }
     }
 }
 
