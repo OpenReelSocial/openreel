@@ -198,6 +198,29 @@ describe.skipIf(!hasDb)('migrations against Postgres', () => {
     expect(row).toEqual({ viewer_count: 1, viewer_like_count: 1 })
   })
 
+  it('backfills existing posts as public', async () => {
+    const migrator = createMigrator(db)
+    expect((await migrator.migrateTo('0008_labels')).error).toBeUndefined()
+
+    const author = 'did:plc:visibilitytest00000000001'
+    const postUri = `at://${author}/social.openreel.video.post/1`
+    // Before 0009 the column does not exist, so write without the typed layer.
+    await sql`insert into actor (did) values (${author})`.execute(db)
+    await sql`
+      insert into video_post (uri, cid, author_did, created_at)
+      values (${postUri}, 'c', ${author}, now())
+    `.execute(db)
+
+    await migrateToLatest(db)
+
+    const row = await db
+      .selectFrom('video_post')
+      .select('visibility')
+      .where('uri', '=', postUri)
+      .executeTakeFirstOrThrow()
+    expect(row.visibility).toBe('public')
+  })
+
   it('migrates all the way down', async () => {
     const { error } = await createMigrator(db).migrateTo(NO_MIGRATIONS)
 

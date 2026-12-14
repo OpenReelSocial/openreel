@@ -124,8 +124,9 @@ is not shipped.
 
 Following is the plan's tier-1 social feed: the newest playable videos by
 accounts the viewer follows ([The follow graph](#the-follow-graph)), newest
-first, paged like Latest. The viewer's own videos are not in it. It reads only
-the public follow graph, so its `rankingCriteria` is `social`.
+first, paged like Latest. The viewer's own videos are not in it, nor are
+[unlisted](#unlisted-posts) ones. It reads only the public follow graph, so
+its `rankingCriteria` is `social`.
 
 It is the first feed that depends on who is asking. The viewer's identity
 reaches the generator the way it reaches Bluesky feed generators
@@ -156,6 +157,44 @@ A request without a token gets `AuthenticationRequired` (HTTP 401) from
 Following, and the app shows "Sign in to see this feed". The other feeds
 ignore the viewer, so they work with or without a token, but a token that is
 present must be valid.
+
+## Unlisted posts
+
+A post's author chooses its visibility in the composer: **Public** (the
+default) or **Unlisted**. The choice is the record's `visibility` field
+(`social.openreel.video.post`; see "Post visibility" in
+`packages/lexicons/AGENTS.md`).
+
+| Where                                                    | Public | Unlisted |
+| -------------------------------------------------------- | ------ | -------- |
+| Every feed (Latest, Following, Popular, Trending, ...)   | Yes    | No       |
+| The author feed (`getAuthorFeed`, the creator's profile) | Yes    | Yes      |
+| By its AT-URI, read from the author's PDS                | Yes    | Yes      |
+
+Unlisted is not private. The record and its video are public on the author's
+PDS like every other record, and the app says so beside the control. It only
+keeps OpenReel from recommending the post.
+
+- **Following leaves unlisted posts out too.** Following is a feed; following
+  someone is not a request to see what they chose not to list. Unlisted
+  posts are reached from the author's profile or a link.
+- **Unknown values count as unlisted.** Only `public`, or no field at all,
+  admits a post to feeds. A value a later Lexicon adds is stored as written
+  and kept out of feeds until something here understands it.
+- **Where it is enforced:** the AppView indexes the field as
+  `video_post.visibility` (absent stored as `public`, updated when the record
+  is edited, so a post can move either way). Feedgen builds every feed on one
+  query, `playablePosts` in `services/feedgen/src/feeds.ts`, which admits only
+  `visibility = 'public'`; a new feed that starts there inherits the rule. The
+  AppView's `getFeed` also drops non-public posts from any skeleton, so a
+  generator that ignores the field, including someone else's, cannot put an
+  unlisted post in a feed. `getAuthorFeed` does not filter.
+- Weighted feeds normalize `views` and `likes`, and take the site means for
+  `completion` and `likeRatio`, over listed posts only.
+- The app's own profile grid still shows the viewer's posts from the feeds it
+  has loaded, so an unlisted post does not appear there until the profile
+  reads `getAuthorFeed`. After posting an unlisted video, the composer waits
+  for it on the author feed instead of Latest.
 
 ## Moderation labels
 
@@ -310,8 +349,9 @@ use that domain, or `did:web:` plus the domain, as the authority:
   no redirects, 5 s and 1 MB limits. Skeletons are validated against the
   Lexicon and cut to the requested `limit`.
 - **What a generator controls:** only which of the AppView's indexed, playable,
-  not-taken-down posts appear and in what order. Hydration and moderation are
-  the same as for our feeds. Its ranking disclosure is self-declared.
+  public (not [unlisted](#unlisted-posts)), not-taken-down posts appear and in
+  what order. Hydration and moderation are the same as for our feeds. Its
+  ranking disclosure is self-declared.
 - **Turning it off:** `EXTERNAL_FEEDS=off` on the AppView serves only our own
   feeds; other feed URIs return `UnknownFeed`.
 

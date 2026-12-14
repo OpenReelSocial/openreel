@@ -40,6 +40,11 @@ final class PostStore {
     var tagsText = ""
     /// Content warnings the author puts on the post, written as self-labels.
     var contentWarnings: Set<ContentCategory> = []
+    /// Whether feeds may show the post. Unlisted posts are still public.
+    var visibility: PostVisibility = .public
+    /// The visibility of the post being processed or just posted, for the
+    /// confirmation (the form's own value resets once the record is written).
+    private(set) var postedVisibility: PostVisibility = .public
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var postTask: Task<Void, Never>?
@@ -126,6 +131,7 @@ final class PostStore {
         caption = ""
         tagsText = ""
         contentWarnings = []
+        visibility = .public
         errorMessage = nil
         needsSignIn = false
         phase = .idle
@@ -138,6 +144,7 @@ final class PostStore {
         let caption = caption
         let tags = tags
         let selfLabels = selfLabels
+        let visibility = visibility
         do {
             try VideoPostLimits.validateDetails(durationMs: video.durationMs, caption: caption, tags: tags, selfLabels: selfLabels)
         } catch {
@@ -166,6 +173,7 @@ final class PostStore {
                     caption: caption,
                     tags: tags,
                     selfLabels: selfLabels,
+                    visibility: visibility,
                     uploadProgress: { [weak self] fraction in
                         Task { @MainActor in self?.uploadProgressed(fraction) }
                     }
@@ -186,8 +194,10 @@ final class PostStore {
             self.caption = ""
             self.tagsText = ""
             self.contentWarnings = []
+            self.visibility = .public
+            postedVisibility = visibility
             phase = .processing(uri: output.uri)
-            await waitUntilPlayable(output.uri, since: started)
+            await waitUntilPlayable(output.uri, visibility: visibility, since: started)
         }
     }
 
@@ -197,13 +207,21 @@ final class PostStore {
     }
 
     /// Polls the default (newest-first) feed until the AppView hydrates the
-    /// post, which it does only once its HLS renditions exist.
-    private func waitUntilPlayable(_ uri: String, since started: Date) async {
+    /// post, which it does only once its HLS renditions exist. An unlisted
+    /// post never reaches a feed, so it is looked for on the author feed.
+    private func waitUntilPlayable(_ uri: String, visibility: PostVisibility, since started: Date) async {
+        // at://<did>/<collection>/<rkey>
+        let author = uri.dropFirst("at://".count).split(separator: "/").first.map(String.init) ?? ""
         while Date().timeIntervalSince(started) < Self.processingTimeout {
             try? await Task.sleep(for: Self.pollInterval)
             guard !Task.isCancelled, phase == .processing(uri: uri) else { return }
+            let page: VideoFeedPage?
+            switch visibility {
+            case .public: page = try? await appView.getFeed(limit: 30)
+            case .unlisted: page = try? await appView.getAuthorFeed(actor: author, limit: 30)
+            }
             // A failed poll (offline for a moment) just waits for the next.
-            if let page = try? await appView.getFeed(limit: 30), page.feed.contains(where: { $0.uri == uri }) {
+            if let page, page.feed.contains(where: { $0.uri == uri }) {
                 guard phase == .processing(uri: uri) else { return }
                 let seconds = Int(Date().timeIntervalSince(started).rounded())
                 print("[post] \(uri) playable \(seconds)s after posting")

@@ -92,6 +92,37 @@ final class VideoPostTests: XCTestCase {
         XCTAssertEqual(Set(json.keys), ["$type", "video", "durationMs", "createdAt"])
     }
 
+    func testWritesVisibilityOnlyWhenUnlisted() throws {
+        func encoded(_ visibility: PostVisibility) throws -> [String: Any] {
+            let record = NewVideoPostRecord(
+                video: BlobRef(link: "bafkreivideo", mimeType: "video/mp4", size: 10),
+                durationMs: 1, visibility: visibility,
+                createdAt: Date(timeIntervalSince1970: 1_700_000_000)
+            )
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as? [String: Any])
+        }
+        // Absent means public in the Lexicon, so public leaves the field out.
+        XCTAssertNil(try encoded(.public)["visibility"])
+        XCTAssertEqual(try encoded(.unlisted)["visibility"] as? String, "unlisted")
+        XCTAssertEqual(PostVisibility.allCases.map(\.rawValue), ["public", "unlisted"])
+    }
+
+    func testPostsAnUnlistedVideo() async throws {
+        let transport = StubTransport()
+        let manager = try await signedIn(transport)
+        transport.json("POST", uploadURL, ["blob": blobJSON])
+        transport.json("POST", createURL, ["uri": "at://\(Fixtures.did.rawValue)/social.openreel.video.post/3kv", "cid": "bafyreipost"])
+
+        _ = try await manager.postVideo(
+            Data([0, 1, 2, 3]), mimeType: "video/quicktime", durationMs: 3_000, aspectRatio: nil,
+            visibility: .unlisted
+        )
+
+        let sent = try body(transport.requests(matching: createURL).last)
+        let written = try XCTUnwrap(sent["record"] as? [String: Any])
+        XCTAssertEqual(written["visibility"] as? String, "unlisted")
+    }
+
     func testRejectsNonVideoWithoutSendingAnything() async throws {
         let transport = StubTransport()
         let manager = try await signedIn(transport)

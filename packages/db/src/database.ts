@@ -68,6 +68,12 @@ export interface VideoPostTable {
   aspect_height: number | null
   /** The record as indexed (JSON); write it with `JSON.stringify`. */
   record: ColumnType<Record<string, unknown> | null, string | null, string | null>
+  /**
+   * The record's `visibility` as written, `'public'` when absent. Only
+   * `'public'` posts appear in feeds; `'unlisted'` and any value this AppView
+   * does not recognize are on the author feed only.
+   */
+  visibility: Generated<string>
 }
 
 /** Index of a `social.openreel.engagement.watchEvent` record. */

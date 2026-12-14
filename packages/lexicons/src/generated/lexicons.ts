@@ -1898,6 +1898,13 @@ export const schemaDict = {
                 'Self-applied labels, for example adult content markers.',
               refs: ['lex:com.atproto.label.defs#selfLabels'],
             },
+            visibility: {
+              type: 'string',
+              description:
+                "Where the author wants AppViews and feed generators to surface the post. 'public' (also when absent): anywhere. 'unlisted': on the author's profile and by direct link, but not in feeds. This is not access control: the record and its video are publicly readable either way. Treat a value you do not recognize as 'unlisted'.",
+              knownValues: ['public', 'unlisted'],
+              maxLength: 64,
+            },
             createdAt: {
               type: 'string',
               description:

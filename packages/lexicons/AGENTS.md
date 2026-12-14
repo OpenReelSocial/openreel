@@ -180,6 +180,28 @@ flag the change as potentially breaking in the PR rather than deciding alone.
   because no `feed.generator` records are published yet for an AppView to
   hydrate from. Once they are, `describeFeedGenerator` can shrink to URIs.
 
+- **Post visibility is `visibility` on `social.openreel.video.post`, and it is
+  not privacy.** Every repository record, and the blob it points at, is
+  publicly readable from the author's PDS, so no field can hide a post. The
+  field only asks AppViews and feed generators where to surface it:
+  `public` (the default, also when the field is absent, which is every post
+  written before the field existed) shows it anywhere; `unlisted` shows it on
+  the author's profile (`getAuthorFeed`) and by direct link, and in no feed,
+  Following included. Clients must not describe unlisted as private.
+  - `knownValues`, not `enum`, so a value added later (say, a narrower
+    audience) still validates against older readers instead of making the
+    whole post invalid.
+  - **A reader that does not recognize a value treats the post as unlisted.**
+    Any future value will be a way of showing a post to fewer people, never
+    more, so failing closed keeps an older AppView or generator from putting
+    such a post in public feeds. The cost is that the post still shows on the
+    author's profile, as unlisted posts do; a value that must also leave the
+    profile would need its own rollout.
+  - Absent rather than a `default`, so a public post's record is unchanged by
+    the field's existence; writers omit it for public posts.
+  - `postView` does not repeat it: the record, field included, is already on
+    the view.
+
 ## Not decided here
 
 - **Swift bindings for the iOS client.** ADR-0002 leaves the Swift generation

@@ -101,6 +101,8 @@ export function createApp(deps: AppViewDeps): Express {
         skeleton.feed.map((item) => item.post),
         deps.mediaPublicUrl,
         acceptLabelers(req, res, labelers),
+        // Unlisted posts are on the author feed only, whatever the generator returns.
+        { listedOnly: true },
       )
       res.status(200).json({
         feed,

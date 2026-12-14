@@ -87,6 +87,22 @@ describe(ids.SocialOpenreelVideoPost, () => {
     expect(() => lexicons.assertValidRecord(nsid, record)).not.toThrow()
   })
 
+  it('keeps visibility an open set of known values, absent meaning public', () => {
+    // knownValues, not enum: a value added later must still validate here, so
+    // readers (not the schema) decide what an unrecognized value means.
+    const props = lexicons.getDefOrThrow(nsid, ['record']).record.properties
+    expect(props['visibility']).toMatchObject({
+      type: 'string',
+      knownValues: ['public', 'unlisted'],
+    })
+    expect(props['visibility']).not.toHaveProperty('enum')
+    expect(props['visibility']).not.toHaveProperty('default')
+    for (const visibility of ['public', 'unlisted', 'followers-only']) {
+      const record = { ...videoPost(), visibility }
+      expect(() => lexicons.assertValidRecord(nsid, record)).not.toThrow()
+    }
+  })
+
   it('round-trips through the JSON wire form', () => {
     const wire = lexToJson(videoPost())
     expect(() => lexicons.assertValidRecord(nsid, jsonToLex(wire))).not.toThrow()
@@ -108,6 +124,8 @@ describe(ids.SocialOpenreelVideoPost, () => {
     ['langs with an invalid language tag', (r) => (r['langs'] = ['not a language'])],
     ['too many langs', (r) => (r['langs'] = ['en', 'es', 'fr', 'de'])],
     ['labels without a $type', (r) => (r['labels'] = { values: [] })],
+    ['visibility that is not a string', (r) => (r['visibility'] = true)],
+    ['visibility over maxLength', (r) => (r['visibility'] = 'x'.repeat(65))],
     [
       'selfLabels with a val over maxLength',
       (r) =>

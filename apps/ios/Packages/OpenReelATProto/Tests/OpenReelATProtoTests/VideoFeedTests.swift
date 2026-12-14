@@ -73,6 +73,21 @@ final class VideoFeedTests: XCTestCase {
         XCTAssertEqual(requests[1].value(forHTTPHeaderField: "Accept"), "application/json")
     }
 
+    func testGetsAnAuthorFeed() async throws {
+        let transport = StubTransport()
+        let url = appView.appending(path: "xrpc/social.openreel.feed.getAuthorFeed").absoluteString
+        transport.json("GET", url, ["feed": [postJSON(rkey: "3k1")], "cursor": "c1"])
+
+        let page = try await AppViewClient(serviceURL: appView, transport: transport)
+            .getAuthorFeed(actor: "did:plc:alice", limit: 30)
+
+        XCTAssertEqual(page.feed.map(\.uri), ["at://did:plc:alice/social.openreel.video.post/3k1"])
+        XCTAssertEqual(page.cursor, "c1")
+        let request = try XCTUnwrap(transport.requests(matching: url).last)
+        let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(Set(query), [URLQueryItem(name: "actor", value: "did:plc:alice"), URLQueryItem(name: "limit", value: "30")])
+    }
+
     func testMalformedPostIsDroppedNotThePage() async throws {
         var noPlaylist = postJSON(rkey: "3k2")
         noPlaylist.removeValue(forKey: "playlist")
