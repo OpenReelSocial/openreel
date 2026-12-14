@@ -14,6 +14,11 @@ export interface AtprotoIdentity {
    * account's repository commits and the service-auth tokens its PDS issues.
    */
   signingKey?: string
+  /**
+   * The `#atproto_label` verification method as a `did:key`: the key a
+   * labeler (Ozone) signs labels and its own service-auth tokens with.
+   */
+  labelKey?: string
 }
 
 const PLC_DID = /^did:plc:[a-z2-7]{24}$/
@@ -22,7 +27,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Extracts the handle and PDS endpoint from a DID document, ignoring anything malformed. */
+/** Extracts the handle, PDS endpoint, and keys from a DID document, ignoring anything malformed. */
 export function parseDidDocument(did: string, doc: unknown): AtprotoIdentity {
   if (!isRecord(doc) || doc['id'] !== did) throw new Error(`DID document does not describe ${did}`)
   const identity: AtprotoIdentity = { did }
@@ -39,17 +44,23 @@ export function parseDidDocument(did: string, doc: unknown): AtprotoIdentity {
       s['type'] === 'AtprotoPersonalDataServer',
   )
   const methods = Array.isArray(doc['verificationMethod']) ? doc['verificationMethod'] : []
-  const key = methods.find(
-    (m): m is Record<string, unknown> =>
-      isRecord(m) &&
-      (m['id'] === '#atproto' || m['id'] === `${did}#atproto`) &&
-      m['type'] === 'Multikey',
-  )
-  const multibase = key?.['publicKeyMultibase']
-  // A multikey is the method-specific part of a did:key.
-  if (typeof multibase === 'string' && multibase.startsWith('z')) {
-    identity.signingKey = `did:key:${multibase}`
+  const multikey = (id: string): string | undefined => {
+    const key = methods.find(
+      (m): m is Record<string, unknown> =>
+        isRecord(m) &&
+        (m['id'] === `#${id}` || m['id'] === `${did}#${id}`) &&
+        m['type'] === 'Multikey',
+    )
+    const multibase = key?.['publicKeyMultibase']
+    // A multikey is the method-specific part of a did:key.
+    return typeof multibase === 'string' && multibase.startsWith('z')
+      ? `did:key:${multibase}`
+      : undefined
   }
+  const signingKey = multikey('atproto')
+  if (signingKey !== undefined) identity.signingKey = signingKey
+  const labelKey = multikey('atproto_label')
+  if (labelKey !== undefined) identity.labelKey = labelKey
 
   const endpoint = pds?.['serviceEndpoint']
   if (typeof endpoint === 'string') {
@@ -64,10 +75,10 @@ export function parseDidDocument(did: string, doc: unknown): AtprotoIdentity {
 /**
  * Resolves `did:plc` identities against an operator-configured PLC directory.
  *
- * Only `did:plc` is supported: its documents come from a URL the operator
- * chose, so a plain fetch is safe even when that URL is private (the Compose
- * `plc` service). `did:web` would fetch an attacker-chosen host and needs an
- * SSRF-protected client, which is left for when it is needed.
+ * Its documents come from a URL the operator chose, so a plain fetch is safe
+ * even when that URL is private (the Compose `plc` service). `did:web` fetches
+ * a host named in the DID itself; `DidWebResolver` (`did-web.ts`) resolves
+ * only the ones the operator lists.
  */
 export class PlcResolver {
   readonly #plcUrl: string

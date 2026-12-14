@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@atproto/crypto": "^0.5.9",
     "express": "^5.1.0"
   },
   "devDependencies": {

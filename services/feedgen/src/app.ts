@@ -1,10 +1,15 @@
 import { traceRequests, type Database } from '@openreel/db'
 import { ids, lexicons, type SocialOpenreelFeedDefs } from '@openreel/lexicons'
-import { createServiceApp } from '@openreel/service-core'
+import {
+  AuthError,
+  bearerToken,
+  createServiceApp,
+  verifyServiceAuth,
+  type SigningKeyResolver,
+} from '@openreel/service-core'
 import type { Express, Request, Response } from 'express'
 import type { Kysely } from 'kysely'
 
-import { AuthError, bearerToken, verifyServiceAuth, type SigningKeyResolver } from './auth.ts'
 import type { FeedDefinition } from './config.ts'
 import { buildFeeds, InvalidCursorError, ViewerRequiredError, type Feed } from './feeds.ts'
 
@@ -118,7 +123,7 @@ export function createApp(deps: FeedgenDeps): Express {
       const token = bearerToken(req.headers.authorization)
       if (token !== undefined) {
         viewer = await verifyServiceAuth(token, {
-          serviceDid: deps.serviceDid,
+          audience: deps.serviceDid,
           lxm: ids.SocialOpenreelFeedGetFeedSkeleton,
           keys: deps.keys,
         })

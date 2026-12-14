@@ -10,6 +10,7 @@ import { CommentsNotFoundError, getComments } from './comments.ts'
 import { InvalidCursorError } from './cursor.ts'
 import { getProfile, getRelationships, ProfileNotFoundError } from './graph.ts'
 import { hydratePosts } from './hydrate.ts'
+import { mountModService, type ModServiceAuth } from './mod-service.ts'
 import { SkeletonError, type SkeletonSource } from './skeleton.ts'
 
 export const SERVICE_NAME = 'appview'
@@ -22,8 +23,13 @@ export interface AppViewDeps {
   mediaPublicUrl: string
   /** Applies takedowns from `com.atproto.admin.updateSubjectStatus`. */
   takedowns?: Takedowns
-  /** Password for the admin method; without it the method is not offered. */
+  /** Password for the admin method (Basic auth). */
   adminPassword?: string
+  /**
+   * Verifies the moderation service's service auth (ADR-0009), for the
+   * `com.atproto.*` methods it calls; without it they are not offered.
+   */
+  modService?: ModServiceAuth
 }
 
 function xrpcError(res: Response, status: number, error: string, message: string): void {
@@ -245,7 +251,10 @@ export function createApp(deps: AppViewDeps): Express {
     },
   )
 
-  if (deps.takedowns !== undefined) mountAdmin(app, deps.takedowns, deps.adminPassword)
+  mountModService(app, deps.db, deps.modService)
+  if (deps.takedowns !== undefined) {
+    mountAdmin(app, deps.takedowns, { password: deps.adminPassword, modService: deps.modService })
+  }
 
   return app
 }

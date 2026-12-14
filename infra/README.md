@@ -319,6 +319,15 @@ accepts the same password:
   invalidation takes a few minutes to reach every edge. Renditions shared
   with another post by the same author stay until that post goes too.
 
+A moderator's takedown in Ozone reaches the AppView the same way, with Ozone's
+service auth instead of the password, and has the same effects. That needs
+Ozone to push events (`OZONE_APPVIEW_PUSH_EVENTS`) and its `did:web` document
+to be served at `https://mod.<PDS_HOSTNAME>`; until then the AppView refuses
+its calls. The AppView accepts it from the DIDs in
+`MOD_SERVICE_DIDS`, addressed to `APPVIEW_DID`, both set in
+`dev-server/compose.yaml`; see `docs/architecture/moderation.md`. The AppView
+logs who applied each takedown.
+
 `REF=...` records why, for example a report ID. `REVERSE=1` lifts a takedown
 on both servers. It does not restore what the AppView removed: a record
 comes back once its author writes it again, and an account's content once

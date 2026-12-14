@@ -9,6 +9,9 @@ import {
 import { schemas } from './lexicons.js'
 import { CID } from 'multiformats/cid'
 import { type OmitKey, type Un$Typed } from './util.js'
+import * as ComAtprotoAdminDefs from './types/com/atproto/admin/defs.js'
+import * as ComAtprotoAdminGetAccountInfos from './types/com/atproto/admin/getAccountInfos.js'
+import * as ComAtprotoAdminUpdateSubjectStatus from './types/com/atproto/admin/updateSubjectStatus.js'
 import * as ComAtprotoLabelDefs from './types/com/atproto/label/defs.js'
 import * as ComAtprotoRepoCreateRecord from './types/com/atproto/repo/createRecord.js'
 import * as ComAtprotoRepoDefs from './types/com/atproto/repo/defs.js'
@@ -17,6 +20,7 @@ import * as ComAtprotoRepoGetRecord from './types/com/atproto/repo/getRecord.js'
 import * as ComAtprotoRepoListRecords from './types/com/atproto/repo/listRecords.js'
 import * as ComAtprotoRepoPutRecord from './types/com/atproto/repo/putRecord.js'
 import * as ComAtprotoRepoStrongRef from './types/com/atproto/repo/strongRef.js'
+import * as ComAtprotoServerDefs from './types/com/atproto/server/defs.js'
 import * as SocialOpenreelActorDefs from './types/social/openreel/actor/defs.js'
 import * as SocialOpenreelActorGetProfile from './types/social/openreel/actor/getProfile.js'
 import * as SocialOpenreelEngagementCompletionRate from './types/social/openreel/engagement/completionRate.js'
@@ -36,6 +40,9 @@ import * as SocialOpenreelVideoDefs from './types/social/openreel/video/defs.js'
 import * as SocialOpenreelVideoGetComments from './types/social/openreel/video/getComments.js'
 import * as SocialOpenreelVideoPost from './types/social/openreel/video/post.js'
 
+export * as ComAtprotoAdminDefs from './types/com/atproto/admin/defs.js'
+export * as ComAtprotoAdminGetAccountInfos from './types/com/atproto/admin/getAccountInfos.js'
+export * as ComAtprotoAdminUpdateSubjectStatus from './types/com/atproto/admin/updateSubjectStatus.js'
 export * as ComAtprotoLabelDefs from './types/com/atproto/label/defs.js'
 export * as ComAtprotoRepoCreateRecord from './types/com/atproto/repo/createRecord.js'
 export * as ComAtprotoRepoDefs from './types/com/atproto/repo/defs.js'
@@ -44,6 +51,7 @@ export * as ComAtprotoRepoGetRecord from './types/com/atproto/repo/getRecord.js'
 export * as ComAtprotoRepoListRecords from './types/com/atproto/repo/listRecords.js'
 export * as ComAtprotoRepoPutRecord from './types/com/atproto/repo/putRecord.js'
 export * as ComAtprotoRepoStrongRef from './types/com/atproto/repo/strongRef.js'
+export * as ComAtprotoServerDefs from './types/com/atproto/server/defs.js'
 export * as SocialOpenreelActorDefs from './types/social/openreel/actor/defs.js'
 export * as SocialOpenreelActorGetProfile from './types/social/openreel/actor/getProfile.js'
 export * as SocialOpenreelEngagementCompletionRate from './types/social/openreel/engagement/completionRate.js'
@@ -91,11 +99,45 @@ export class ComNS {
 
 export class ComAtprotoNS {
   _client: XrpcClient
+  admin: ComAtprotoAdminNS
   repo: ComAtprotoRepoNS
 
   constructor(client: XrpcClient) {
     this._client = client
+    this.admin = new ComAtprotoAdminNS(client)
     this.repo = new ComAtprotoRepoNS(client)
+  }
+}
+
+export class ComAtprotoAdminNS {
+  _client: XrpcClient
+
+  constructor(client: XrpcClient) {
+    this._client = client
+  }
+
+  getAccountInfos(
+    params?: ComAtprotoAdminGetAccountInfos.QueryParams,
+    opts?: ComAtprotoAdminGetAccountInfos.CallOptions,
+  ): Promise<ComAtprotoAdminGetAccountInfos.Response> {
+    return this._client.call(
+      'com.atproto.admin.getAccountInfos',
+      params,
+      undefined,
+      opts,
+    )
+  }
+
+  updateSubjectStatus(
+    data?: ComAtprotoAdminUpdateSubjectStatus.InputSchema,
+    opts?: ComAtprotoAdminUpdateSubjectStatus.CallOptions,
+  ): Promise<ComAtprotoAdminUpdateSubjectStatus.Response> {
+    return this._client.call(
+      'com.atproto.admin.updateSubjectStatus',
+      opts?.qp,
+      data,
+      opts,
+    )
   }
 }
 

@@ -80,6 +80,11 @@ services:
       # com.atproto.admin.updateSubjectStatus (make takedown) takes the PDS's
       # admin password, so one operator credential covers both.
       ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD}
+      # Ozone's service auth (ADR-0009). APPVIEW_DID must equal the ozone
+      # service's OZONE_APPVIEW_DID. Ozone's did:web document is fetched from
+      # its public hostname, so until that serves it, its calls are refused.
+      APPVIEW_DID: did:web:${PDS_HOSTNAME}
+      MOD_SERVICE_DIDS: did:web:mod.${PDS_HOSTNAME}
     ports:
       - '127.0.0.1:4102:3001'
     depends_on:

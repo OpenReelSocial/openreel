@@ -15,7 +15,7 @@ export interface SignalWeight {
 /**
  * How a feed picks and orders posts. `following` is newest first among the
  * accounts the viewer follows, so it needs to know who is asking (service
- * auth; see `auth.ts`).
+ * auth; see `verifyServiceAuth` in `@openreel/service-core`).
  */
 export type Ranking =
   { type: 'chronological' } | { type: 'following' } | { type: 'weighted'; weights: SignalWeight[] }
