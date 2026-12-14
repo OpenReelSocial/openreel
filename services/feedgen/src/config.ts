@@ -14,11 +14,19 @@ export interface SignalWeight {
 
 /**
  * How a feed picks and orders posts. `following` is newest first among the
- * accounts the viewer follows, so it needs to know who is asking (service
- * auth; see `verifyServiceAuth` in `@openreel/service-core`).
+ * accounts the viewer follows, and `socialDiscovery` ranks creators the
+ * viewer's follows follow (see `socialDiscovery` in `feeds.ts`). Both need to
+ * know who is asking (service auth; see `verifyServiceAuth` in
+ * `@openreel/service-core`).
  */
 export type Ranking =
-  { type: 'chronological' } | { type: 'following' } | { type: 'weighted'; weights: SignalWeight[] }
+  | { type: 'chronological' }
+  | { type: 'following' }
+  | { type: 'socialDiscovery' }
+  | { type: 'weighted'; weights: SignalWeight[] }
+
+/** Ranking types configured by `type` alone, with no other settings. */
+const PLAIN_RANKINGS = ['chronological', 'following', 'socialDiscovery'] as const
 
 /** One feed this generator serves, as declared in the feeds file. */
 export interface FeedDefinition {
@@ -109,10 +117,12 @@ function parseRanking(raw: unknown, at: string, problems: string[]): Ranking | u
     problems.push(`${at}: must be an object`)
     return undefined
   }
-  if (raw['type'] === 'chronological') return { type: 'chronological' }
-  if (raw['type'] === 'following') return { type: 'following' }
-  if (raw['type'] !== 'weighted') {
-    problems.push(`${at}.type: must be "chronological", "following", or "weighted"`)
+  const type = raw['type']
+  const plain = PLAIN_RANKINGS.find((name) => name === type)
+  if (plain !== undefined) return { type: plain }
+  if (type !== 'weighted') {
+    const names = [...PLAIN_RANKINGS, 'weighted'].map((name) => `"${name}"`)
+    problems.push(`${at}.type: must be one of ${names.join(', ')}`)
     return undefined
   }
 

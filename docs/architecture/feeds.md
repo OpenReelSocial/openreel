@@ -57,8 +57,9 @@ startup and refuses to start if it is invalid.
   accurate.
 - `ranking` is `{ "type": "chronological" }` (newest first),
   `{ "type": "following" }` (newest first from accounts the viewer follows;
-  see [Following](#following)), or `weighted`. A weighted feed's weights must
-  sum to 1.
+  see [Following](#following)), `{ "type": "socialDiscovery" }` (creators the
+  viewer's follows follow; see [Friends of friends](#friends-of-friends)), or
+  `weighted`. A weighted feed's weights must sum to 1.
 
 Adding a feed is a config edit and a feedgen restart. It needs no code change
 and no app release.
@@ -107,12 +108,13 @@ likes-to-views aggregate. Nothing serves it yet, and it is not this signal.
 
 ### Shipped feeds
 
-| Feed      | Ranking                                                                   |
-| --------- | ------------------------------------------------------------------------- |
-| Latest    | Chronological, every playable video                                       |
-| Following | Chronological, videos by accounts the viewer follows (needs sign-in)      |
-| Popular   | Weighted, 100% likes                                                      |
-| Trending  | Weighted, 40% completion, 30% like ratio, 30% recency (halves every 24 h) |
+| Feed               | Ranking                                                                       |
+| ------------------ | ----------------------------------------------------------------------------- |
+| Latest             | Chronological, every playable video                                           |
+| Following          | Chronological, videos by accounts the viewer follows (needs sign-in)          |
+| Friends of friends | Social discovery, creators the viewer's follows follow (needs sign-in)        |
+| Popular            | Weighted, 100% likes                                                          |
+| Trending           | Weighted, 40% completion, 30% like ratio, 30% recency (halves every 24 h)     |
 
 Trending is the plan's heuristic feed (project plan 5.5.3). It uses only public
 aggregates, so its `rankingCriteria` is `heuristic`.
@@ -154,9 +156,39 @@ iOS app ──getFeed(feed) + Authorization: Bearer <jwt>──▶ AppView ─�
    issuer is the viewer.
 
 A request without a token gets `AuthenticationRequired` (HTTP 401) from
-Following, and the app shows "Sign in to see this feed". The other feeds
-ignore the viewer, so they work with or without a token, but a token that is
-present must be valid.
+Following and Friends of friends, and the app shows "Sign in to see this
+feed". The other feeds ignore the viewer, so they work with or without a
+token, but a token that is present must be valid.
+
+### Friends of friends
+
+Friends of friends (feed `discover`) is the plan's tier-1 Social Discovery
+feed: videos from creators in the viewer's extended follow graph. Like
+Following it reads only the public follow graph, so its `rankingCriteria` is
+`social`, and it learns who the viewer is the same way.
+
+1. **Candidates** are playable posts by accounts the viewer does not follow,
+   other than the viewer. Followed accounts are Following's job.
+2. **Second-degree creators come first:** accounts followed by at least one
+   account the viewer follows. Each post scores
+   `0.6 × reach + 0.4 × recency`, where reach is how many of the viewer's
+   follows follow the creator (distinct accounts) over the most any candidate
+   has, and recency halves every 48 hours (`DISCOVERY_GRAPH_WEIGHT` and
+   `DISCOVERY_HALF_LIFE_HOURS` in `services/feedgen/src/feeds.ts`).
+3. **Then everyone else,** scored the same way, with reach as the creator's
+   follower count across the indexed graph. This is the fallback when the
+   viewer follows no one or their follows follow no one new, and it keeps the
+   feed from ending after the second-degree posts. With no follows indexed at
+   all it is newest first.
+
+It is a discovery feed, so the [label policy](#moderation-labels) applies.
+It pages by offset, like weighted feeds. Only follows the relay crawls are
+indexed ([The follow graph](#the-follow-graph)), so a viewer whose follows
+live on other PDSs mostly sees the fallback.
+
+Discovery feeds share one candidate query (`discoverablePosts` in
+`feeds.ts`): playable posts, narrowed by safe-only. A rule that keeps a post
+out of discovery but not out of Following belongs there.
 
 ## Unlisted posts
 
@@ -205,7 +237,7 @@ subscribe to the same labeler (`LABELERS`), or there are no labels to read.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| `FEEDGEN_BASELINE_LABELER` | unset | The baseline labeler's DID. Its `spam` labels, on a post or its author, sink the post below every other post in Latest, Popular and Trending (newest first, or by score, among themselves). Unset: labels are ignored. |
+| `FEEDGEN_BASELINE_LABELER` | unset | The baseline labeler's DID. Its `spam` labels, on a post or its author, sink the post below every other post in Latest, Friends of friends, Popular and Trending (in each feed's own order among themselves). Unset: labels are ignored. |
 | `FEEDGEN_SAFE_ONLY` | `off` | `on`: discovery feeds admit only posts the baseline labeler labeled `safe` (project plan 5.8.1, safe-by-default). Needs `FEEDGEN_BASELINE_LABELER`. |
 
 - Only effective labels count: not retracted (`neg`) and not expired. A label
@@ -357,8 +389,8 @@ use that domain, or `did:web:` plus the domain, as the authority:
 
 ## Not built yet
 
-- Social Discovery (plan tier 1: what the people you follow liked). Following
-  is built; discovery reads the same graph.
+- Social discovery from what the people you follow like or watch, rather than
+  whom they follow. Friends of friends reads only follows.
 - Serving feedgen's `did:web` document. Nothing in our stack resolves the
   generator's DID yet, so none is published. If a PDS starts checking that
   a token's audience resolves, feedgen will need to serve one.
