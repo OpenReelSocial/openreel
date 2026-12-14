@@ -6,6 +6,9 @@ labeler every client uses, any number of optional labelers on top, and an
 automated classifier that proposes labels for human review. Moderation acts on
 reach, not storage: a hidden post still exists on its author's PDS.
 
+The user-facing description of all this is the draft
+[moderation policy](../policies/moderation-policy.md); keep it in step.
+
 The iOS client side is built. On the backend, takedowns and reports work, and
 the AppView can ingest and attach labels (see [Labels in the AppView](#labels-in-the-appview)),
 but no labeler is subscribed to yet: until one is, the client simply sees no

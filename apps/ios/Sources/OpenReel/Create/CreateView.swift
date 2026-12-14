@@ -17,6 +17,8 @@ struct CreateView: View {
 
     @State private var pickerItem: PhotosPickerItem?
     @State private var isShowingCamera = false
+    @State private var isShowingPublicNotice = false
+    @AppStorage(PublicDataNotice.firstPostAcknowledgedKey) private var acknowledgedPublicNotice = false
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -48,6 +50,15 @@ struct CreateView: View {
             RecordView { take in
                 store.load(recordingAt: take)
             }
+        }
+        .alert(PublicDataNotice.firstPostTitle, isPresented: $isShowingPublicNotice) {
+            Button("Post") {
+                acknowledgedPublicNotice = true
+                store.post()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(PublicDataNotice.firstPost)
         }
     }
 
@@ -279,7 +290,12 @@ struct CreateView: View {
 
                     Button {
                         focusedField = nil
-                        store.post()
+                        // Once per device: say posts are public before the first one.
+                        if acknowledgedPublicNotice {
+                            store.post()
+                        } else {
+                            isShowingPublicNotice = true
+                        }
                     } label: {
                         Text("Post")
                             .font(.headline)

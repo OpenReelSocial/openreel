@@ -76,6 +76,14 @@ Current engineering documents describe the system as it is presently intended to
 
 If a documentation change represents a durable architectural decision rather than an explanation of an existing decision, add or update an ADR as appropriate.
 
+### Policies
+
+`docs/policies/` holds user-facing policy drafts: the privacy notice and the
+moderation policy. They describe what the system actually does, are bundled
+into the iOS app, and must be updated in the same pull request as any change
+to what is collected, shared, filtered, or flagged. They are drafts for team
+and legal review until a reviewer says otherwise.
+
 ### Reference Documentation
 
 `docs/reference/` contains imported, historical, or otherwise non-canonical design context.

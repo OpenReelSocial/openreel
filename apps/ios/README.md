@@ -24,8 +24,8 @@ environment variable.
 
 | Path | Contents |
 | --- | --- |
-| `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos and recording them in the app (`Create/`, `Create/Capture/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), and onboarding (create an account or sign in) and the account UI under `Auth/` |
-| `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, service-auth tokens, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), comments (`Comments/`), follows (`Graph/`), moving an account to another PDS (`Migration/`, ADR-0011), and the app's feed-paging and playback decisions (`Feed/FeedPaging.swift`; `Playback/`: preload window, watch timing, when a watch is shared), kept here so they are unit-tested. No UI. See ADR-0004 |
+| `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos and recording them in the app (`Create/`, `Create/Capture/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), onboarding (create an account or sign in) and the account UI under `Auth/` (including Your Data, ADR-0016), and the bundled policies and public-data notices (`Legal/`) |
+| `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, service-auth tokens, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), comments (`Comments/`), follows (`Graph/`), moving an account to another PDS (`Migration/`, ADR-0011), deleting the account's OpenReel records and requesting account deletion (`Account/`, ADR-0016), the policy-document parser (`Legal/`), and the app's feed-paging and playback decisions (`Feed/FeedPaging.swift`; `Playback/`: preload window, watch timing, when a watch is shared), kept here so they are unit-tested. No UI. See ADR-0004 |
 | `OAuth/ios-client-metadata.json` | The OAuth client-metadata document; must be hosted at `https://openreel.social/oauth/ios-client-metadata.json` for release builds. Declares `identity:*` for account migration (ADR-0011) |
 | `Supporting/Info.plist` | URL schemes for the OAuth redirects (release, AWS, Hetzner dev server) and the local-networking ATS exception |
 
@@ -161,6 +161,32 @@ When the app launches with a session whose DID now names another PDS (the
 account was moved from another device or by an operator), it signs out and
 asks you to sign in again.
 
+## Privacy and your data
+
+The draft privacy notice and moderation policy (`docs/policies/`, for team
+and legal review) are bundled into the app by `project.yml` and shown from
+the sign-in screen and Account > Privacy, offline. The sign-in screen says
+that posts, comments, likes, and follows are public AT Protocol records,
+and the composer says it again, once per device, before the first post.
+
+Account > Your Data (ADR-0016):
+
+- **Delete Watch History** and **Delete All OpenReel Data** delete the
+  account's `social.openreel.*` records (videos, comments, likes, watch
+  events) with `applyWrites`, through the ordinary OAuth session, on any
+  PDS. Follows are kept: they are Bluesky records other apps share.
+- **Request Account Deletion**, for accounts on this build's PDS (or a
+  subdomain of it, like the second PDS), files a report on the account
+  itself that starts `[account-deletion-request]`. OAuth cannot delete an
+  account and our PDSs send no email, so an operator deletes it with
+  `make delete-account` (`infra/README.md`, "Deleting an account"). Like
+  any report it fails with "Reporting isn't set up on this server yet"
+  where no moderation service is configured, including the local stack.
+  Accounts on other servers are told to delete them there.
+
+Your own videos can be deleted from the Profile tab: hold a thumbnail and
+choose **Delete Video**.
+
 ## Watching the feed
 
 After sign-in the app shows `social.openreel.feed.getFeed` from the backend's
@@ -249,7 +275,9 @@ sign-out paths, record writes, video upload and `video.post` record building
 with the Lexicon's limits, `getFeed` and `getAuthorFeed` request building and response decoding,
 follow records, profile and relationship reads, service-auth tokens, and the
 account-migration sequence (ordering, scope checks, the copy check, resuming,
-cancelling, and destination token refresh), against a stubbed HTTP transport.
+cancelling, and destination token refresh), deleting a post and all of the
+account's OpenReel records and requesting account deletion, against a stubbed
+HTTP transport, and parsing the bundled policies.
 They also cover the decisions the feed and player make, which live in the
 package for that reason: when to request the next page and how many empty
 pages to follow, dropping repeated posts, which reels to preload, how long a

@@ -17,6 +17,12 @@ targets:
     platform: iOS
     sources:
       - path: Sources/OpenReel
+      # The draft policies, bundled from the repository's copy so the app
+      # shows them offline (Legal/PolicyView.swift).
+      - path: ../../docs/policies/privacy.md
+        buildPhase: resources
+      - path: ../../docs/policies/moderation-policy.md
+        buildPhase: resources
     dependencies:
       - package: OpenReelATProto
     # Generate the shared scheme so 'xcodegen generate' and command-line

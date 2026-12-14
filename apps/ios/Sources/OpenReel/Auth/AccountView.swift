@@ -66,6 +66,19 @@ struct AccountView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        YourDataView(auth: auth, session: session, moderation: moderation)
+                    } label: {
+                        Label("Your Data", systemImage: "externaldrive")
+                    }
+                    PolicyLinks()
+                } header: {
+                    Text("Privacy")
+                } footer: {
+                    Text("What's public, deleting your OpenReel data or your account, and the policies.")
+                }
+
+                Section {
                     Button("Sign Out", role: .destructive) {
                         isSigningOut = true
                         Task {

@@ -452,7 +452,7 @@ export class Indexer {
   async #accountChanged(event: AccountEvent): Promise<void> {
     const { active, status } = event.account
     if (active || status === undefined || !REMOVED_STATUSES.has(status)) return
-    await this.#purgeAccount(event.did)
+    await this.#purgeAccount(event.did, { forget: status === 'deleted' })
   }
 
   /**
@@ -517,20 +517,24 @@ export class Indexer {
     return row !== undefined
   }
 
-  async #purgeAccount(did: string): Promise<void> {
+  /**
+   * Deletes everything the index holds that the account wrote, and queues
+   * all of its renditions for removal. With `forget` (the account was
+   * deleted, not taken down) its `actor` row, and so its handle, goes too.
+   */
+  async #purgeAccount(did: string, { forget = false } = {}): Promise<void> {
     await purpose('Purge content of removed account', () =>
       this.#db.transaction().execute(async (tx) => {
         // Comments on the account's videos go with them (foreign key cascade).
-        const posts = await tx
-          .deleteFrom('video_post')
+        await tx.deleteFrom('video_post').where('author_did', '=', did).execute()
+        // Every rendition of the account's blobs, including any no post used
+        // any more (a post edited to another video leaves its old one).
+        await tx
+          .updateTable('video_media')
+          .set({ status: 'removing', claimed_at: null, updated_at: new Date() })
           .where('author_did', '=', did)
-          .returning('video_cid')
+          .where('status', '!=', 'removing')
           .execute()
-        await releaseMedia(
-          tx,
-          did,
-          posts.flatMap((row) => (row.video_cid === null ? [] : [row.video_cid])),
-        )
         const commented = await tx
           .deleteFrom('video_comment')
           .where('author_did', '=', did)
@@ -553,6 +557,7 @@ export class Indexer {
           tx,
           [...watched, ...liked, ...commented].map((row) => row.subject_uri),
         )
+        if (forget) await tx.deleteFrom('actor').where('did', '=', did).execute()
       }),
     )
   }
