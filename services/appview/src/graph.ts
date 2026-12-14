@@ -7,7 +7,11 @@ import type {
 } from '@openreel/lexicons'
 import { sql, type Kysely } from 'kysely'
 
-/** A handle the AppView has not seen, or an account that was taken down. */
+/**
+ * An actor the AppView does not know (a handle it has not seen, or a DID that
+ * is neither an indexed account nor followed by one), or an account that was
+ * taken down.
+ */
 export class ProfileNotFoundError extends Error {}
 
 /** The DID for a handle, from the accounts the AppView has indexed. */
@@ -40,8 +44,14 @@ async function resolveActor(db: Kysely<Database>, actor: string): Promise<string
 /**
  * An account's handle and follow counts. Follows are counted when read, as
  * distinct accounts, so a second follow record of the same account does not
- * count twice. A DID the AppView has never seen has zero counts and no handle;
- * a taken-down account is not found.
+ * count twice.
+ *
+ * An account is known to the AppView when it has an `actor` row (it wrote a
+ * record the indexer stores, such as a post, like, comment, or follow, or the
+ * relay announced its identity) or an indexed follow names it as the subject
+ * (a followed account that has written nothing here yet). Anything else is
+ * not found rather than an all-zero profile, as is a taken-down account. A
+ * known account with no posts or follows has zero counts.
  */
 export async function getProfile(
   db: Kysely<Database>,
@@ -52,6 +62,12 @@ export async function getProfile(
     db
       .selectNoFrom((eb) => [
         eb.selectFrom('actor').select('handle').where('did', '=', did).as('handle'),
+        eb
+          .or([
+            eb.exists(eb.selectFrom('actor').select('did').where('did', '=', did)),
+            eb.exists(eb.selectFrom('follow').select('uri').where('subject_did', '=', did)),
+          ])
+          .as('known'),
         eb
           .selectFrom('follow')
           .select(sql<number>`count(distinct actor_did)`.as('n'))
@@ -69,6 +85,7 @@ export async function getProfile(
       .executeTakeFirstOrThrow(),
   )
   if (row.taken_down) throw new ProfileNotFoundError(`${did} is not available`)
+  if (!row.known) throw new ProfileNotFoundError(`unknown actor ${did}`)
   return {
     did,
     ...(row.handle === null ? {} : { handle: row.handle }),

@@ -44,6 +44,8 @@ final class FeedPlaybackController {
         case hidden
         /// The focused reel is blurred by a content warning.
         case moderated
+        /// Another account's profile is open over the feed.
+        case profile
     }
 
     /// Players by reel ID. Cells read this to attach a player layer.

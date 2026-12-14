@@ -11,6 +11,8 @@ struct FeedView: View {
     let follows: FollowStore
     /// Builds a reel's comment section; `nil` in previews.
     var comments: CommentsFactory?
+    /// Opens a reel author's profile; `nil` in previews.
+    var onOpenProfile: ((ProfileTarget) -> Void)?
 
     @State private var visibleReelID: String?
     @State private var isChoosingFeed = false
@@ -183,6 +185,7 @@ struct FeedView: View {
                             onToggleLike: { likes.toggle(reel) },
                             isFollowing: follows.isFollowing(reel.authorDID),
                             onToggleFollow: { follows.toggle(reel.authorDID) },
+                            onOpenAuthor: openAuthor(of: reel),
                             onAction: { perform($0, on: reel) },
                             moderation: store.moderation.decision(for: reel),
                             isCovered: store.moderation.isCovered(reel),
@@ -211,6 +214,11 @@ struct FeedView: View {
             visibleReelID = id
             store.didReveal()
         }
+    }
+
+    private func openAuthor(of reel: Reel) -> (() -> Void)? {
+        guard let onOpenProfile else { return nil }
+        return { onOpenProfile(ProfileTarget(author: reel)) }
     }
 
     /// The scroll view leaves the hierarchy while the new feed loads, so the

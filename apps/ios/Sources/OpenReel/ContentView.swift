@@ -11,10 +11,16 @@ struct ContentView: View {
     @State private var feed: FeedStore
     @State private var playback = FeedPlaybackController()
     @State private var selectedTab = AppTab.home
+    @State private var watchEvents: WatchEventRecorder
+    /// The signed-in account's profile, for the Profile tab.
+    @State private var ownProfile: ProfileStore?
+    /// Another account's profile, open over the tabs.
+    @State private var openProfile: ProfileStore?
 
     init() {
         let auth = AuthController()
         _auth = State(initialValue: auth)
+        _watchEvents = State(initialValue: WatchEventRecorder(auth: auth))
         _likes = State(initialValue: LikeStore(auth: auth))
         _follows = State(initialValue: FollowStore(auth: auth, appView: Backend.current.appViewClient()))
         _posts = State(initialValue: PostStore(auth: auth, appView: Backend.current.appViewClient()))
@@ -62,7 +68,7 @@ struct ContentView: View {
         .tint(MonoTheme.primary)
         .preferredColorScheme(.dark)
         .task {
-            let recorder = WatchEventRecorder(auth: auth)
+            let recorder = watchEvents
             playback.onWatchFinished = { recorder.record($0) }
             await auth.restore()
         }
@@ -70,6 +76,17 @@ struct ContentView: View {
         .task(id: auth.session?.did.rawValue) { await likes.sync() }
         // Follow buttons and profile counts are the signed-in account's.
         .task(id: auth.session?.did.rawValue) { await follows.sync() }
+        .onChange(of: auth.session?.did.rawValue, initial: true) { _, _ in
+            ownProfile = auth.session.map { session in
+                ProfileStore(
+                    target: ProfileTarget(did: session.did.rawValue,
+                                          displayHandle: session.handle.map { "@\($0.rawValue)" } ?? session.did.rawValue),
+                    appView: Backend.current.appViewClient(),
+                    moderation: moderation
+                )
+            }
+            openProfile = nil
+        }
     }
 
     private var tabs: some View {
@@ -87,7 +104,8 @@ struct ContentView: View {
                     playback: playback,
                     likes: likes,
                     follows: follows,
-                    comments: CommentsFactory(appView: Backend.current.appViewClient(), auth: auth, moderation: moderation)
+                    comments: comments,
+                    onOpenProfile: showProfile
                 )
             case .create:
                 CreateView(store: posts, auth: auth) { uri in
@@ -108,21 +126,68 @@ struct ContentView: View {
             } else {
                 playback.suspend(.hidden)
             }
+            // Pages stay alive, so the profile picks up new posts and counts here.
+            if tab == .profile, let ownProfile {
+                Task {
+                    await follows.refreshProfile()
+                    await ownProfile.reload()
+                }
+            }
         }
         .onDisappear { playback.suspend(.hidden) }
+        .fullScreenCover(item: $openProfile) { store in
+            ProfileView(
+                store: store,
+                follows: follows,
+                likes: likes,
+                comments: comments,
+                onClose: { openProfile = nil },
+                onWatchFinished: profileWatchFinished
+            )
+            .preferredColorScheme(.dark)
+        }
+        // The feed keeps its players and place underneath, paused.
+        .onChange(of: openProfile != nil) { _, isOpen in
+            if isOpen {
+                playback.suspend(.profile)
+            } else {
+                playback.resume(.profile)
+            }
+        }
+    }
+
+    private var comments: CommentsFactory {
+        CommentsFactory(appView: Backend.current.appViewClient(), auth: auth, moderation: moderation)
+    }
+
+    private var profileWatchFinished: @MainActor (WatchSession) -> Void {
+        let recorder = watchEvents
+        return { recorder.record($0, context: "profile") }
+    }
+
+    /// Opens an author's profile over the feed; the viewer's own goes to the
+    /// Profile tab instead.
+    private func showProfile(_ target: ProfileTarget) {
+        if target.did == auth.session?.did.rawValue {
+            selectedTab = .profile
+            return
+        }
+        openProfile = ProfileStore(target: target, appView: Backend.current.appViewClient(), moderation: moderation)
     }
 
     @ViewBuilder
     private var profile: some View {
-        if let session = auth.session {
+        if let session = auth.session, let ownProfile, ownProfile.did == session.did.rawValue {
             ProfileView(
-                auth: auth,
-                session: session,
-                unavailability: unavailability,
-                reels: feed.reels.filter { $0.authorDID == session.did.rawValue },
-                moderation: moderation,
-                follows: follows
+                store: ownProfile,
+                follows: follows,
+                likes: likes,
+                own: OwnProfile(auth: auth, session: session, unavailability: unavailability),
+                comments: comments,
+                onWatchFinished: profileWatchFinished
             )
+            // A new store per account, so nothing of the last one shows.
+            .id(session.did.rawValue)
         } else {
             PlaceholderTabView(tab: .profile)
         }

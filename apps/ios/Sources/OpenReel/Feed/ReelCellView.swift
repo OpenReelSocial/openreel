@@ -23,6 +23,8 @@ struct ReelCellView: View {
     /// Whether the viewer follows the author; `nil` hides the follow button.
     var isFollowing: Bool?
     var onToggleFollow: () -> Void = {}
+    /// Opens the author's profile from their handle; `nil` disables it.
+    var onOpenAuthor: (() -> Void)?
     var onAction: (ReelAction) -> Void = { _ in }
     /// What the viewer's moderation preferences make of the reel's labels.
     var moderation: ModerationDecision = .none
@@ -34,7 +36,8 @@ struct ReelCellView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             HStack(alignment: .bottom, spacing: 12) {
-                ReelInfoView(reel: reel, badges: badges, isFollowing: isFollowing, onToggleFollow: onToggleFollow)
+                ReelInfoView(reel: reel, badges: badges, isFollowing: isFollowing, onToggleFollow: onToggleFollow,
+                             onOpenAuthor: onOpenAuthor)
                 VStack(spacing: -6) {
                     ReelHeartButton(isLiked: isLiked, onToggleLike: onToggleLike, onAction: onAction)
                         .accessibilityValue(likeCount == 1 ? "1 like" : "\(likeCount) likes")

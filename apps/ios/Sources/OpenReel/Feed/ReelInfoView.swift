@@ -9,12 +9,24 @@ struct ReelInfoView: View {
     /// out, the viewer's own reel, or not known yet).
     var isFollowing: Bool?
     var onToggleFollow: () -> Void = {}
+    /// Opens the author's profile when the handle is tapped; `nil` leaves
+    /// the handle as plain text.
+    var onOpenAuthor: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Text(reel.authorHandle)
-                    .font(.headline)
+                if let onOpenAuthor {
+                    Button(action: onOpenAuthor) {
+                        Text(reel.authorHandle)
+                            .font(.headline)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens their profile")
+                } else {
+                    Text(reel.authorHandle)
+                        .font(.headline)
+                }
                 if let isFollowing {
                     Button(isFollowing ? "Following" : "Follow", action: onToggleFollow)
                         .font(.subheadline.weight(.semibold))
