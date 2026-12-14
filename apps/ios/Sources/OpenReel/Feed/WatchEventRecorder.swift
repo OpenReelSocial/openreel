@@ -18,7 +18,9 @@ final class WatchEventRecorder {
         self.auth = auth
     }
 
-    func record(_ watch: WatchSession) {
+    /// `context` is the surface it was watched from, one of the Lexicon's
+    /// known values (`feed`, `profile`).
+    func record(_ watch: WatchSession, context: String = "feed") {
         guard UserDefaults.standard.bool(forKey: Self.sharingKey),
               auth.session != nil,
               watch.watchedMs >= Self.minimumWatchMs
@@ -31,7 +33,7 @@ final class WatchEventRecorder {
             // The feed has no mute control; clips always play with sound.
             soundEnabled: true,
             rewatchCount: watch.rewatchCount,
-            context: "feed"
+            context: context
         )
         let manager = auth.manager
         let uri = watch.reel.id

@@ -257,6 +257,17 @@ sees them.
    public, so neither needs authentication: a client passes its own DID as
    the actor to learn whom the viewer follows, and the URI is what it deletes
    to unfollow.
+4. `getProfile` answers only for accounts the AppView knows: one with an
+   `actor` row (it wrote a record the indexer stores, such as a post, like,
+   comment, or follow, or the relay sent an identity event for it), or one an
+   indexed follow names as its subject (followed, but has written nothing
+   here). Anything else is `NotFound` (HTTP 404), not a profile of zeros, so a
+   client can tell "no such account here" from "no followers yet". A known
+   account with no posts or follows gets zero counts. The answer can change:
+   a never-indexed account stops being known when its last follower unfollows.
+   Handles are resolved only from the `actor` table, so an unknown handle is
+   `NotFound` too. Profile records (`app.bsky.actor.profile`: display name,
+   avatar, bio) are not indexed, so profiles carry only the handle.
 
 Which follows arrive depends on what the relay crawls: today that is
 OpenReel's own PDSs (ADR-0008), so follows written by accounts on other PDSs,

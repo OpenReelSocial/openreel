@@ -921,7 +921,7 @@ export const schemaDict = {
       main: {
         type: 'query',
         description:
-          "Get an account's profile from an AppView: its handle and follow counts. Mirrors app.bsky.actor.getProfile. A DID the AppView has not indexed returns zero counts; whether the viewer follows the account comes from social.openreel.graph.getRelationships.",
+          "Get an account's profile from an AppView: its handle and follow counts. Mirrors app.bsky.actor.getProfile. An account the AppView knows but that has no follows returns zero counts; an actor it does not know at all is NotFound. Whether the viewer follows the account comes from social.openreel.graph.getRelationships.",
         parameters: {
           type: 'params',
           required: ['actor'],
@@ -944,7 +944,7 @@ export const schemaDict = {
           {
             name: 'NotFound',
             description:
-              'The actor is a handle the AppView has not seen, or an account that was taken down.',
+              'The actor is a handle the AppView has not seen, a DID it has neither indexed records from nor seen followed, or an account that was taken down.',
           },
         ],
       },

@@ -1,24 +1,39 @@
 import OpenReelATProto
 import SwiftUI
 
-/// The signed-in user's profile: avatar, name, counts, actions, and a grid of
-/// their videos.
-///
-/// There is no profile record yet, so the name comes from the handle. Follow
-/// counts come from the AppView (`FollowStore`), and the videos are the
-/// user's posts among those the feed has loaded. Account details and sign-out
-/// open as a sheet.
-struct ProfileView: View {
+/// The signed-in account's own profile, with what only it has: account and
+/// settings entry points, the server-unavailable banner, and the Liked tab.
+struct OwnProfile {
     let auth: AuthController
     let session: OAuthSession
     /// Set when the server could not be reached on launch.
     let unavailability: ServerUnavailability?
-    let reels: [Reel]
-    let moderation: ModerationController
+}
+
+/// An account's profile: avatar, name, follow counts, actions, and a grid of
+/// their videos that opens into a vertical player.
+///
+/// The same view serves the signed-in account (`own` set, in the Profile tab)
+/// and anyone else (opened from a reel's author, with `onClose`). There is no
+/// profile record yet, so the name comes from the handle. Counts and videos
+/// come from the AppView (`ProfileStore`); whether the viewer follows the
+/// account, and the viewer's own follows count, from `FollowStore`.
+struct ProfileView: View {
+    let store: ProfileStore
     let follows: FollowStore
+    let likes: LikeStore
+    /// The signed-in account's extras; `nil` for anyone else's profile.
+    var own: OwnProfile?
+    /// Builds a reel's comment section in the player; `nil` hides comments.
+    var comments: CommentsFactory?
+    /// Shows a back button that calls this; for a profile opened over the app.
+    var onClose: (() -> Void)?
+    /// Reports each finished watch in the player.
+    var onWatchFinished: (@MainActor (WatchSession) -> Void)?
 
     @State private var section: ContentTab = .videos
     @State private var isShowingAccount = false
+    @State private var playingReel: Reel?
 
     enum ContentTab: CaseIterable, Identifiable {
         case videos
@@ -44,46 +59,95 @@ struct ProfileView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                if let unavailability {
+                if let unavailability = own?.unavailability {
                     unavailableBanner(unavailability)
                 }
-                header
-                    .padding(.top, 24)
-                    .padding(.horizontal, 20)
-                sectionPicker
-                    .padding(.top, 28)
-                content
+                switch store.phase {
+                // A new account the AppView has not seen yet is still the
+                // viewer's own profile, just empty.
+                case .notFound where own == nil:
+                    emptyState("Account not found",
+                               detail: "This account isn't on OpenReel, or is no longer available.",
+                               systemImage: "person.crop.circle.badge.questionmark")
+                        .padding(.top, 40)
+                case let .failed(message) where own == nil:
+                    failure(message)
+                default:
+                    header
+                        .padding(.top, 24)
+                        .padding(.horizontal, 20)
+                    sectionPicker
+                        .padding(.top, 28)
+                    content
+                }
             }
         }
         .scrollIndicators(.hidden)
         .background(MonoTheme.background)
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
+        .refreshable { await reload() }
         // Counts change as follows are indexed; reload them on each visit.
-        .task { await follows.refreshProfile() }
-        .sheet(isPresented: $isShowingAccount) {
-            AccountView(auth: auth, session: session, unavailability: unavailability, moderation: moderation)
-                .preferredColorScheme(.dark)
+        .task { await reload() }
+        // Whether the viewer follows this account, for the button.
+        .task(id: store.did) {
+            if own == nil { await follows.lookUp([store.did]) }
         }
+        .sheet(isPresented: $isShowingAccount) {
+            if let own {
+                AccountView(auth: own.auth, session: own.session, unavailability: own.unavailability,
+                            moderation: store.moderation)
+                    .preferredColorScheme(.dark)
+            }
+        }
+        .fullScreenCover(item: $playingReel) { reel in
+            ProfileReelsView(
+                store: store,
+                startID: reel.id,
+                likes: likes,
+                follows: follows,
+                comments: comments,
+                onWatchFinished: onWatchFinished
+            )
+            .preferredColorScheme(.dark)
+        }
+    }
+
+    private func reload() async {
+        // The viewer's own counts come from FollowStore, which adds their
+        // follows the AppView has not indexed yet.
+        if own != nil { await follows.refreshProfile() }
+        await store.reload()
     }
 
     // MARK: - Header
 
     private var topBar: some View {
         ZStack {
-            Text(handle)
+            Text(store.displayHandle)
                 .font(.headline)
                 .lineLimit(1)
+                .truncationMode(.middle)
                 .padding(.horizontal, 56)
             HStack {
-                Spacer()
-                Button {
-                    isShowingAccount = true
-                } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 20, weight: .regular))
-                        .frame(width: 44, height: 44)
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 20, weight: .regular))
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Back")
                 }
-                .accessibilityLabel("Account settings")
+                Spacer()
+                if own != nil {
+                    Button {
+                        isShowingAccount = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 20, weight: .regular))
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Account settings")
+                }
             }
             .padding(.horizontal, 8)
         }
@@ -98,7 +162,7 @@ struct ProfileView: View {
             VStack(spacing: 4) {
                 Text(displayName)
                     .font(.title2.weight(.bold))
-                Text(handle)
+                Text(store.displayHandle)
                     .font(.subheadline)
                     .foregroundStyle(MonoTheme.secondary)
                     .lineLimit(1)
@@ -110,23 +174,45 @@ struct ProfileView: View {
                 .padding(.top, 6)
 
             HStack(spacing: 10) {
-                Button {
-                    isShowingAccount = true
-                } label: {
-                    actionLabel("Account")
+                if own != nil {
+                    Button {
+                        isShowingAccount = true
+                    } label: {
+                        actionLabel("Account")
+                    }
+                } else if let isFollowing {
+                    Button {
+                        store.willToggleFollow(wasFollowing: isFollowing)
+                        follows.toggle(store.did)
+                    } label: {
+                        actionLabel(isFollowing ? "Following" : "Follow", isProminent: !isFollowing)
+                    }
+                    .accessibilityLabel(isFollowing ? "Unfollow \(store.displayHandle)" : "Follow \(store.displayHandle)")
                 }
-                ShareLink(item: "Find me on OpenReel: \(handle)") {
+                ShareLink(item: shareText) {
                     actionLabel("Share profile")
                 }
             }
             .buttonStyle(.plain)
             .padding(.top, 4)
 
-            Label("Identity hosted on \(session.pdsURL.host() ?? session.pdsURL.absoluteString)", systemImage: "globe")
-                .font(.caption)
-                .foregroundStyle(MonoTheme.secondary)
-                .lineLimit(1)
+            if let session = own?.session {
+                Label("Identity hosted on \(session.pdsURL.host() ?? session.pdsURL.absoluteString)", systemImage: "globe")
+                    .font(.caption)
+                    .foregroundStyle(MonoTheme.secondary)
+                    .lineLimit(1)
+            }
         }
+    }
+
+    /// Whether the viewer follows this account; `nil` hides the button (the
+    /// viewer's own profile, signed out, or not known yet).
+    private var isFollowing: Bool? {
+        own == nil ? follows.isFollowing(store.did) : nil
+    }
+
+    private var shareText: String {
+        own == nil ? "\(store.displayHandle) on OpenReel" : "Find me on OpenReel: \(store.displayHandle)"
     }
 
     private var avatar: some View {
@@ -144,18 +230,33 @@ struct ProfileView: View {
 
     private var stats: some View {
         HStack(spacing: 0) {
-            stat(reels.count, "Videos")
+            stat(videoCount, "Videos")
             divider
-            stat(follows.followsCount, "Following")
+            stat(Text(followingCount, format: .number), "Following")
             divider
-            stat(follows.followersCount, "Followers")
+            stat(Text(followersCount, format: .number), "Followers")
         }
         .fixedSize()
     }
 
-    private func stat(_ value: Int, _ label: String) -> some View {
+    /// Videos loaded so far; the AppView does not count posts, so a profile
+    /// with more pages to load shows a plus.
+    private var videoCount: Text {
+        let count = Text(store.reels.count, format: .number)
+        return store.hasMore ? count + Text("+") : count
+    }
+
+    private var followingCount: Int {
+        own == nil ? store.profile?.followsCount ?? 0 : follows.followsCount
+    }
+
+    private var followersCount: Int {
+        own == nil ? store.followersCount(isFollowing: follows.isFollowing(store.did)) : follows.followersCount
+    }
+
+    private func stat(_ value: Text, _ label: String) -> some View {
         VStack(spacing: 2) {
-            Text(value, format: .number)
+            value
                 .font(.headline.monospacedDigit())
                 .foregroundStyle(MonoTheme.primary)
             Text(label)
@@ -172,12 +273,12 @@ struct ProfileView: View {
             .frame(width: 1, height: 22)
     }
 
-    private func actionLabel(_ title: String) -> some View {
+    private func actionLabel(_ title: String, isProminent: Bool = false) -> some View {
         Text(title)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(MonoTheme.primary)
+            .foregroundStyle(isProminent ? MonoTheme.onAccent : MonoTheme.primary)
             .frame(width: 140, height: 38)
-            .background(MonoTheme.chipFill, in: RoundedRectangle(cornerRadius: 10))
+            .background(isProminent ? MonoTheme.accent : MonoTheme.chipFill, in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func unavailableBanner(_ unavailability: ServerUnavailability) -> some View {
@@ -187,7 +288,7 @@ struct ProfileView: View {
                 .font(.footnote)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button("Retry") {
-                Task { await auth.restore() }
+                Task { await own?.auth.restore() }
             }
             .font(.footnote.weight(.semibold))
         }
@@ -198,11 +299,28 @@ struct ProfileView: View {
         .padding(.top, 8)
     }
 
+    private func failure(_ message: String) -> some View {
+        VStack(spacing: 16) {
+            emptyState("Couldn't load this profile", detail: message, systemImage: "wifi.exclamationmark")
+            Button("Try again") {
+                Task { await store.reload() }
+            }
+            .buttonStyle(.bordered)
+            .tint(MonoTheme.primary)
+        }
+        .padding(.top, 40)
+    }
+
     // MARK: - Videos
+
+    /// Liked videos are the viewer's own; anyone else's profile has only videos.
+    private var tabs: [ContentTab] {
+        own == nil ? [.videos] : ContentTab.allCases
+    }
 
     private var sectionPicker: some View {
         HStack(spacing: 0) {
-            ForEach(ContentTab.allCases) { item in
+            ForEach(tabs) { item in
                 let isSelected = item == section
                 Button {
                     withAnimation(.snappy) { section = item }
@@ -232,18 +350,42 @@ struct ProfileView: View {
     @ViewBuilder
     private var content: some View {
         switch section {
-        case .videos where reels.isEmpty:
-            emptyState("No videos yet", detail: "Videos you post will show up here.", systemImage: "video")
-        case .videos:
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
-                ForEach(reels) { reel in
-                    ProfileVideoCell(reel: reel)
-                }
+        case .videos where store.phase == .idle || store.phase == .loading:
+            ProgressView()
+                .tint(MonoTheme.primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 56)
+        case .videos where store.reels.isEmpty:
+            if let error = store.pagingError {
+                emptyState("Couldn't load videos", detail: error, systemImage: "wifi.exclamationmark")
+            } else {
+                emptyState("No videos yet",
+                           detail: own == nil ? "Videos \(store.displayHandle) posts will show up here." : "Videos you post will show up here.",
+                           systemImage: "video")
             }
-            .padding(.top, 2)
+        case .videos:
+            videoGrid
         case .liked:
             emptyState("No liked videos yet", detail: "Videos you like will show up here.", systemImage: "heart")
         }
+    }
+
+    private var videoGrid: some View {
+        let reels = store.reels
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
+            ForEach(Array(reels.enumerated()), id: \.element.id) { index, reel in
+                Button {
+                    playingReel = reel
+                } label: {
+                    ProfileVideoCell(reel: reel, isCovered: store.moderation.isCovered(reel))
+                }
+                .buttonStyle(.plain)
+                .onAppear {
+                    Task { await store.loadMoreIfNeeded(currentIndex: index) }
+                }
+            }
+        }
+        .padding(.top, 2)
     }
 
     private func emptyState(_ title: String, detail: String, systemImage: String) -> some View {
@@ -261,20 +403,16 @@ struct ProfileView: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 56)
+        .padding(.horizontal, 24)
         .accessibilityElement(children: .combine)
     }
 
     // MARK: - Identity
 
-    /// `@gabe.openreel.example`, or the DID for an account without a handle.
-    private var handle: String {
-        session.handle.map { "@\($0.rawValue)" } ?? session.did.rawValue
-    }
-
     /// The handle's first label, capitalized, until profiles have names.
     private var displayName: String {
-        guard let handle = session.handle?.rawValue,
-              let first = handle.split(separator: ".").first
+        let handle = store.displayHandle
+        guard handle.hasPrefix("@"), let first = handle.dropFirst().split(separator: ".").first
         else { return "OpenReel user" }
         return first.prefix(1).uppercased() + first.dropFirst()
     }
@@ -285,19 +423,27 @@ struct ProfileView: View {
 }
 
 /// One video in the profile grid: its poster in a 9:16 tile with its length.
+/// A video the viewer's moderation preferences cover shows no poster.
 private struct ProfileVideoCell: View {
     let reel: Reel
+    let isCovered: Bool
 
     var body: some View {
         Color(white: 0.12)
             .aspectRatio(9 / 16, contentMode: .fit)
             .overlay {
-                AsyncImage(url: reel.posterURL) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Image(systemName: "play.rectangle")
+                if isCovered {
+                    Image(systemName: "eye.slash")
                         .font(.title3)
                         .foregroundStyle(MonoTheme.secondary)
+                } else {
+                    AsyncImage(url: reel.posterURL) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Image(systemName: "play.rectangle")
+                            .font(.title3)
+                            .foregroundStyle(MonoTheme.secondary)
+                    }
                 }
             }
             .overlay(alignment: .bottomLeading) {
@@ -310,7 +456,14 @@ private struct ProfileVideoCell: View {
                 }
             }
             .clipped()
+            .contentShape(Rectangle())
             .accessibilityElement()
-            .accessibilityLabel(reel.caption.isEmpty ? "Video" : reel.caption)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private var accessibilityLabel: String {
+        if isCovered { return "Video with a content warning" }
+        return reel.caption.isEmpty ? "Video" : reel.caption
     }
 }

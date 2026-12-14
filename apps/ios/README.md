@@ -174,6 +174,24 @@ The follow button on a reel writes or deletes an `app.bsky.graph.follow`
 record in the viewer's repository, and the profile shows follow counts from
 the AppView.
 
+## Profiles
+
+Tapping a reel author's handle opens their profile over the feed, which
+pauses underneath and keeps its place. Tapping your own handle goes to the
+Profile tab. A profile shows the handle (there are no display names or
+avatars yet: the AppView does not index `app.bsky.actor.profile`), follower
+and following counts from `social.openreel.actor.getProfile`, a Follow /
+Following button (not on your own profile), and a grid of the account's
+videos from `social.openreel.feed.getAuthorFeed`, paged as you scroll.
+Videos your content filters hide are left out, and ones they cover show no
+poster. Tapping a video opens the account's videos in a vertical player with
+its own players, so the feed's preloaded reels are kept. An account the
+AppView does not know shows "Account not found".
+
+Your own profile (the Profile tab) is the same view with the account and
+settings entry points and the Liked tab, and reloads each time you open the
+tab. Profiles cannot yet be opened from comments.
+
 The feed is empty until something is posted. `make seed-videos` posts
 generated clips and waits until they are playable — against AWS with the
 variables above, or against `make up` with no variables. `make e2e-upload`
@@ -225,7 +243,7 @@ They cover identifier syntax, DID-document parsing, handle/DID resolution,
 PKCE and DPoP proof construction, authorization-server metadata validation,
 the session manager's sign-in, restore, refresh, expiry, outage, and
 sign-out paths, record writes, video upload and `video.post` record building
-with the Lexicon's limits, `getFeed` request building and response decoding,
+with the Lexicon's limits, `getFeed` and `getAuthorFeed` request building and response decoding,
 follow records, profile and relationship reads, service-auth tokens, and the
 account-migration sequence (ordering, scope checks, the copy check, resuming,
 cancelling, and destination token refresh), against a stubbed HTTP transport.

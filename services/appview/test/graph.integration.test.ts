@@ -19,6 +19,10 @@ const BOB = 'did:plc:bob00000000000000000000000'
 const CAROL = 'did:plc:carol000000000000000000000'
 /** Followed but never indexed: has no actor row. */
 const STRANGER = 'did:plc:stranger00000000000000000'
+/** Never indexed and never followed: unknown to the AppView. */
+const NOBODY = 'did:plc:nobody0000000000000000000'
+/** Announced by the relay, but has no posts or follows. */
+const DAVE = 'did:plc:dave00000000000000000000'
 const CID = 'bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm'
 
 let time = 1_000
@@ -142,6 +146,35 @@ describe.skipIf(!hasDb)('follow graph against Postgres', () => {
       followersCount: 1,
       followsCount: 0,
     })
+  })
+
+  it('answers NotFound for a DID it has never seen', async () => {
+    const unknown = await profile(NOBODY)
+    expect(unknown.status).toBe(404)
+    expect(unknown.body.error).toBe('NotFound')
+  })
+
+  it('gives zero counts for a known account with no follows', async () => {
+    await indexer.handle({
+      kind: 'identity',
+      did: DAVE,
+      time_us: time++,
+      identity: { did: DAVE, handle: 'dave.test' },
+    })
+    expect(await profile(DAVE)).toEqual({
+      status: 200,
+      body: { did: DAVE, handle: 'dave.test', followersCount: 0, followsCount: 0 },
+    })
+    // An indexed account stays known after deleting its last follow.
+    await indexer.handle(unfollow(BOB, '3kba'))
+    expect((await profile(BOB)).body).toMatchObject({ followersCount: 2, followsCount: 0 })
+  })
+
+  it('forgets a never-indexed account once nothing follows it', async () => {
+    await indexer.handle(follow(BOB, '3kbs', STRANGER))
+    expect((await profile(STRANGER)).status).toBe(200)
+    await indexer.handle(unfollow(BOB, '3kbs'))
+    expect((await profile(STRANGER)).status).toBe(404)
   })
 
   it('drops a follow when its record is deleted, and repoints it on update', async () => {
