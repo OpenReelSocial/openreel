@@ -65,6 +65,8 @@ docs/
 ├── agent/
 │   ├── git-workflow.md
 │   └── task-workflow.md
+├── testing/
+│   └── manual-ios.md
 └── adr/
 ```
 

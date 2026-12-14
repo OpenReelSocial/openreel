@@ -70,3 +70,21 @@ def test_refuses_local_files(media_server: str, tmp_path) -> None:
     )
     with pytest.raises(FrameError, match=r"whitelist|not allowed|Protocol"):
         sample_frames(str(local), count=1, duration_ms=None, timeout_s=30)
+
+
+def test_slow_ffmpeg_is_a_frame_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A stalled download or decode is bounded, then retried like any failure.
+    def stall(command: list[str], **kwargs: object) -> None:
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    monkeypatch.setattr(subprocess, "run", stall)
+    with pytest.raises(FrameError, match="timed out after 5s"):
+        sample_frames("http://cdn/v.m3u8", count=2, duration_ms=4000, timeout_s=5)
+
+
+def test_variantless_playlist_is_a_frame_error() -> None:
+    client = httpx.Client(
+        transport=httpx.MockTransport(lambda _r: httpx.Response(200, text="#EXTM3U\n"))
+    )
+    with pytest.raises(FrameError, match="no variants"):
+        smallest_variant_url(client, "http://cdn/a/b/playlist.m3u8")

@@ -152,6 +152,36 @@ smoke: ## Check a running deployment end to end from outside (PUBLIC_URL, defaul
 e2e-upload: ## Post one clip and time it through indexing, transcoding, and playback
 	node scripts/e2e-upload.mjs
 
+# System checks from the testing plan (docs/testing/README.md). The stalled
+# case and pds2 drive local containers, so they are for 'make up' only.
+.PHONY: e2e-upload-stalled
+e2e-upload-stalled: ## Local: stop the media worker, post a clip, and pass only if it never becomes playable
+	$(COMPOSE_FULL) stop media
+	E2E_EXPECT_UNPLAYABLE=1 E2E_TIMEOUT_SECONDS=$${E2E_TIMEOUT_SECONDS:-60} node scripts/e2e-upload.mjs; \
+		status=$$?; $(COMPOSE_FULL) start media; exit $$status
+
+.PHONY: perf-upload
+perf-upload: ## Time upload/processing/total for 3 s and 30 s clips, with 0 and 3 queued (PERF_OUT)
+	node scripts/perf-upload.mjs
+
+.PHONY: interop
+interop: ## Write video.post records with a plain XRPC client and check indexing (PDS2_URL: second PDS)
+	node scripts/interop.mjs
+
+PDS2_COMPOSE := $(COMPOSE_FULL) -f scripts/interop/pds2.compose.yaml
+
+.PHONY: pds2-up
+pds2-up: ## Local: start a throwaway second PDS on 127.0.0.1:PDS2_PORT (default 3010) for 'make interop'
+	PDS2_JWT_SECRET=$$(openssl rand -hex 16) PDS2_ADMIN_PASSWORD=$$(openssl rand -hex 16) \
+	PDS2_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX=$$(openssl ecparam -name secp256k1 -genkey -noout -outform DER \
+		| tail -c +8 | head -c 32 | xxd -p -c 32) \
+	$(PDS2_COMPOSE) up -d --wait pds2
+
+.PHONY: pds2-down
+pds2-down: ## Local: remove the second PDS and its data
+	PDS2_JWT_SECRET=unused PDS2_ADMIN_PASSWORD=unused PDS2_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX=unused \
+	$(PDS2_COMPOSE) rm -sfv pds2
+
 .PHONY: down
 # --remove-orphans also removes the PDS, which is defined in infra/pds and so is
 # an orphan relative to compose.yaml alone. Without it the PDS survives.
