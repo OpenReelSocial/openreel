@@ -266,6 +266,14 @@ export function createDb(
   }
 
   const pool = new pg.Pool({ connectionString, types: int8AsNumber })
+  // An idle pooled connection that drops (a database restart, a network blip)
+  // is reported here. Unheard, the event is an uncaught exception that ends
+  // the process, with the whole pg client in the crash report. The pool has
+  // already discarded the connection, and the next query opens a new one, so
+  // logging the message alone is enough.
+  pool.on('error', (error) => {
+    console.error(`[db] idle database connection lost: ${error.message}`)
+  })
 
   if (options.queryTap === undefined) {
     return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })

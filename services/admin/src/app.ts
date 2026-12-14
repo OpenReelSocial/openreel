@@ -88,8 +88,13 @@ export function createApp(
     try {
       res.status(200).json(await tableCounts(debug.db))
     } catch (error) {
-      console.error('[admin] snapshot failed:', error)
-      res.status(500).json({ error: 'InternalServerError', message: (error as Error).message })
+      // The database is a dependency, not this service, so 503. The client
+      // gets no driver detail: the page is public on the shared host, and a
+      // driver error can name hosts, users, and schema.
+      console.error(`[admin] snapshot failed: ${(error as Error).message}`)
+      res
+        .status(503)
+        .json({ error: 'DatabaseUnavailable', message: 'database details are unavailable' })
     }
   })
 

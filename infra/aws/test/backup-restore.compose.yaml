@@ -1,0 +1,124 @@
+# A throwaway stand-in for the AWS host's Compose project
+# (infra/dev-server/compose.yaml), used only by backup-restore.sh. It keeps
+# the services, users, databases, and volumes backup.sh and restore.sh touch,
+# with the same images for the stateful ones. The services that only write
+# (appview, feedgen, media, admin, event-consumer) are idle stand-ins: the
+# scripts only stop and start them. 'migrate' is a no-op: the AppView schema
+# is not what is under test, and its migrations have their own suite.
+
+x-writer: &writer
+  image: postgres:16.9-alpine
+  init: true
+  command: ['sleep', 'infinity']
+
+services:
+  postgres:
+    image: postgres:16.9-alpine
+    environment:
+      POSTGRES_USER: openreel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: openreel
+      POSTGRES_INITDB_ARGS: --no-sync
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U openreel -d openreel']
+      interval: 2s
+      timeout: 5s
+      retries: 150
+
+  migrate:
+    image: postgres:16.9-alpine
+    profiles: [tools]
+    command: ['true']
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  plc-db:
+    image: postgres:16.9-alpine
+    environment:
+      POSTGRES_USER: plc
+      POSTGRES_PASSWORD: ${PLC_DB_PASSWORD:?}
+      POSTGRES_DB: plc
+      POSTGRES_INITDB_ARGS: --no-sync
+    volumes:
+      - plc-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U plc -d plc']
+      interval: 2s
+      timeout: 5s
+      retries: 150
+
+  plc:
+    image: ghcr.io/bluesky-social/did-method-plc:plc-f2ab7516bac5bc0f3f86842fa94e996bd1b3815b
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      PLC_VERSION: dev-f2ab7516
+      ENABLE_MIGRATIONS: 'true'
+      DB_CREDS_JSON: '{"username":"plc","password":"${PLC_DB_PASSWORD}","host":"plc-db","port":5432,"database":"plc"}'
+      DB_MIGRATE_CREDS_JSON: '{"username":"plc","password":"${PLC_DB_PASSWORD}","host":"plc-db","port":5432,"database":"plc"}'
+    ports:
+      - '127.0.0.1::8080'
+    depends_on:
+      plc-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "require('http').get('http://127.0.0.1:8080/_health',r=>process.exit(r.statusCode<400?0:1)).on('error',()=>process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 150
+
+  pds:
+    image: ghcr.io/bluesky-social/pds:0.4.219
+    restart: unless-stopped
+    environment:
+      PDS_HOSTNAME: ${PDS_HOSTNAME:?}
+      PDS_SERVICE_HANDLE_DOMAINS: .pds.example.com
+      PDS_PORT: 3000
+      # Plain-http localhost needs dev mode; the AWS host runs behind TLS.
+      PDS_DEV_MODE: 'true'
+      PDS_DATA_DIRECTORY: /pds
+      PDS_BLOBSTORE_DISK_LOCATION: /pds/blocks
+      PDS_DID_PLC_URL: http://plc:8080
+      PDS_INVITE_REQUIRED: 'false'
+      PDS_JWT_SECRET: ${PDS_JWT_SECRET:?}
+      PDS_ADMIN_PASSWORD: ${PDS_ADMIN_PASSWORD:?}
+      PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX: ${PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX:?}
+    ports:
+      - '127.0.0.1::3000'
+    volumes:
+      - pds-data:/pds
+    depends_on:
+      plc:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/xrpc/_health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 150
+
+  appview: *writer
+  feedgen: *writer
+  media: *writer
+  admin: *writer
+  event-consumer: *writer
+
+volumes:
+  postgres-data:
+  plc-data:
+  pds-data:
