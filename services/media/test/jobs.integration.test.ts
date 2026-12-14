@@ -202,6 +202,40 @@ describe.skipIf(!hasDb)('media job queue against Postgres', () => {
       ])
       expect((await row('bafkreistale')).attempts).toBe(2)
     })
+
+    it('marks a job abandoned on its last attempt failed instead of leaving it processing', async () => {
+      await queueVideo(db, DID, 'bafkreilast', { status: 'processing', attempts: MAX_ATTEMPTS })
+      await ageClaim('bafkreilast', 14 * 60)
+
+      // Still within the claim window: left with its worker.
+      expect(await claimJob(other, MAX_ATTEMPTS)).toBeUndefined()
+      expect((await row('bafkreilast')).status).toBe('processing')
+
+      await ageClaim('bafkreilast', 16 * 60)
+      expect(await claimJob(other, MAX_ATTEMPTS)).toBeUndefined()
+
+      const final = await row('bafkreilast')
+      expect(final.status).toBe('failed')
+      expect(final.attempts).toBe(MAX_ATTEMPTS)
+      expect(final.last_error).toMatch(/final attempt/)
+      expect(await queueStats(db)).toMatchObject({ processing: 0, failed: 1 })
+      // Out of attempts, so never handed out again.
+      await ageUpdate('bafkreilast', 7 * 24 * 3600)
+      expect(await claimJob(db, MAX_ATTEMPTS)).toBeUndefined()
+    })
+
+    it('still hands out other work in the same poll that fails an abandoned last attempt', async () => {
+      await queueVideo(db, DID, 'bafkreilast', {
+        status: 'processing',
+        attempts: MAX_ATTEMPTS,
+        created_at: new Date(Date.now() - 60_000),
+      })
+      await ageClaim('bafkreilast', 16 * 60)
+      await queueVideo(db, DID, 'bafkreifresh')
+
+      expect((await claimJob(db, MAX_ATTEMPTS))?.videoCid).toBe('bafkreifresh')
+      expect((await row('bafkreilast')).status).toBe('failed')
+    })
   })
 
   describe('results and totals (row 77)', () => {

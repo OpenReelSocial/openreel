@@ -74,14 +74,16 @@ function without(record: Record<string, unknown>, field: string): Record<string,
   return copy
 }
 
-/** Resolves handles from a table; DIDs it does not know fail, like a PLC outage. */
+/**
+ * Resolves handles from a table; DIDs it does not know fail, like a PLC outage.
+ * A DID mapped to `null` resolves to a document that names no handle.
+ */
 class TableResolver {
-  readonly handles = new Map<string, string>()
+  readonly handles = new Map<string, string | null>()
   resolve(did: string): Promise<AtprotoIdentity> {
     const handle = this.handles.get(did)
-    return handle === undefined
-      ? Promise.reject(new Error('plc unreachable'))
-      : Promise.resolve({ did, handle })
+    if (handle === undefined) return Promise.reject(new Error('plc unreachable'))
+    return Promise.resolve(handle === null ? { did } : { did, handle })
   }
 }
 
@@ -328,6 +330,43 @@ describe.skipIf(!hasDb)('indexer against Postgres', () => {
         identity: { did: ALICE, handle: 'alice.test' },
       })
       expect(await actors()).toEqual([{ did: ALICE, handle: 'alice.test' }])
+    })
+
+    it('keeps the known handle when an identity event without one cannot be resolved', async () => {
+      resolver.handles.set(ALICE, 'alice.test')
+      await indexer.handle(writePost('3kp1'))
+      expect(await actors()).toEqual([{ did: ALICE, handle: 'alice.test' }])
+
+      resolver.handles.delete(ALICE)
+      await indexer.handle({
+        kind: 'identity',
+        did: ALICE,
+        time_us: time++,
+        identity: { did: ALICE },
+      })
+      expect(await actors()).toEqual([{ did: ALICE, handle: 'alice.test' }])
+
+      // An unresolvable identity event for an unseen DID still records the actor.
+      resolver.handles.delete(BOB)
+      await indexer.handle({ kind: 'identity', did: BOB, time_us: time++, identity: { did: BOB } })
+      expect(await actors()).toEqual([
+        { did: ALICE, handle: 'alice.test' },
+        { did: BOB, handle: null },
+      ])
+    })
+
+    it('clears the handle when the DID document resolves without one', async () => {
+      resolver.handles.set(ALICE, 'alice.test')
+      await indexer.handle(writePost('3kp1'))
+
+      resolver.handles.set(ALICE, null)
+      await indexer.handle({
+        kind: 'identity',
+        did: ALICE,
+        time_us: time++,
+        identity: { did: ALICE },
+      })
+      expect(await actors()).toEqual([{ did: ALICE, handle: null }])
     })
 
     describe('removal', () => {

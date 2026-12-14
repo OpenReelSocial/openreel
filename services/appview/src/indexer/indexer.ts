@@ -359,11 +359,17 @@ export class Indexer {
 
   async #identityChanged(event: IdentityEvent): Promise<void> {
     const handle = event.identity.handle ?? (await this.#resolveHandle(event.did))
+    // A failed lookup says nothing about the handle, so keep the one already
+    // indexed (a new actor starts without one) rather than blank it.
     await purpose('Update actor handle', () =>
       this.#db
         .insertInto('actor')
-        .values({ did: event.did, handle })
-        .onConflict((oc) => oc.column('did').doUpdateSet({ handle }))
+        .values({ did: event.did, handle: handle ?? null })
+        .onConflict((oc) =>
+          handle === undefined
+            ? oc.column('did').doNothing()
+            : oc.column('did').doUpdateSet({ handle }),
+        )
         .execute(),
     )
   }
@@ -487,13 +493,17 @@ export class Indexer {
     await purpose('Insert new actor', () =>
       this.#db
         .insertInto('actor')
-        .values({ did, handle })
+        .values({ did, handle: handle ?? null })
         .onConflict((oc) => oc.column('did').doNothing())
         .execute(),
     )
   }
 
-  async #resolveHandle(did: string): Promise<string | null> {
+  /**
+   * The DID's current handle: `null` if its DID document names none, or
+   * `undefined` if the lookup failed and the handle is unknown.
+   */
+  async #resolveHandle(did: string): Promise<string | null | undefined> {
     try {
       const identity = await traceStep(
         'Resolve DID document via PLC',
@@ -504,7 +514,7 @@ export class Indexer {
     } catch (error) {
       // Index the content anyway; a later identity event fills the handle in.
       console.warn(`[appview] could not resolve ${did}: ${(error as Error).message}`)
-      return null
+      return undefined
     }
   }
 }
