@@ -30,6 +30,8 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+# Classifier model exported by make classifier-model (ADR-0013); never committed.
+services/classifier/.models/
 
 # --- Infra ---
 cdk.out/

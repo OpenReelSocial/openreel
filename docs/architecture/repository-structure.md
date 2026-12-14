@@ -53,7 +53,12 @@ openreel/
 │   ├── feedgen/               # same shape                             DEV-018/024
 │   ├── event-consumer/        # Jetstream subscriber + observation API      DEV-043
 │   ├── admin/                 # internal status page, loopback-bound only
-│   └── media/                 # transcodes video blobs to HLS; cdn.conf  ADR-0006
+│   ├── media/                 # transcodes video blobs to HLS; cdn.conf  ADR-0006
+│   └── classifier/            # Python: hash match + NSFW scan → Ozone   ADR-0013
+│       ├── pyproject.toml     #   uv project; uv.lock committed; Ruff + pytest config
+│       ├── src/classifier/    #   worker, frames, hashing, model, Ozone client
+│       ├── scripts/           #   export_model.py (build-time ONNX export)
+│       └── tests/             #   pytest, synthetic media only
 ├── infra/                     # AWS CDK v2 app (package @openreel/infra)  ADR-0007
 │   ├── bin/openreel.ts        #   CDK entrypoint (cdk.json runs it via tsx)
 │   ├── lib/                   #   config.ts, app.ts (addStacks), dev-stack.ts
@@ -115,16 +120,16 @@ Each appears when the owning task is implemented.
 | `services/gateway/` | Client/backend gateway, **if** the boundary proves necessary | — |
 | `services/labeler/` | Moderation labeling service | — |
 | `infra/relay/` | Relay/firehose configuration, if OpenReel operates one. Upstream implementation, so it belongs beside `infra/pds/` | — |
-| `services/classifier/` | Python + Ruff + pytest; its own `pyproject.toml` | DEV-035 |
 | `services/*/Dockerfile`, `.dockerignore` | Per-service container builds | DEV-023/024 |
 | `patches/` | pnpm patch files, only once one is actually needed | — |
 
 ## Conventions
 
 **Operated vs. authored components.** `services/` holds code OpenReel writes —
-`appview`, `feedgen`, `event-consumer`, and `admin`. Components the project runs
-but does not author live under `infra/` instead, because what we own for them is
-deployment configuration and operational tooling rather than source.
+`appview`, `feedgen`, `event-consumer`, `admin`, `media`, and `classifier`.
+Components the project runs but does not author live under `infra/` instead,
+because what we own for them is deployment configuration and operational
+tooling rather than source.
 `infra/pds/` is the first: a Compose overlay, an `.env.example`, and a
 secret-generation script around pinned upstream PDS, PLC, and Jetstream images.
 A relay, if OpenReel operates one, belongs there too. `infra/` therefore covers
@@ -206,7 +211,7 @@ deliberate rather than accidental.
 | `processing` | `services/media/` | Media/transcode pipeline (ADR-0006) |
 | `tools`, `dev` | `scripts/` | Folded together rather than three overlapping directories |
 | `biome.json` | `.prettierrc.json`, `eslint.config.mjs` | Per ADR-0002 |
-| `pyproject.toml`, `uv.lock` | `package.json`, `pnpm-lock.yaml` | A `pyproject.toml` appears under `services/classifier/` later |
+| `pyproject.toml`, `uv.lock` | `package.json`, `pnpm-lock.yaml` | Python's `pyproject.toml` and `uv.lock` live under `services/classifier/` only (ADR-0013) |
 | `docker-compose.yml` + `.dev.yml` | `compose.yaml` + `infra/pds/compose.yaml` | Two files, as in the reference. Compose interpolates every service in a file regardless of profile, so the PDS's required-variable guards must live in a separate overlay that a plain `make up` never parses |
 | `.env.op-local`, `.env.op-prod` | `.env.example` + ignored `.env` | No secret-manager integration chosen yet |
 | `AGENTS.md`, `README.md` | same | Adopted |

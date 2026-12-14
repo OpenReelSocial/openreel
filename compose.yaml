@@ -200,6 +200,48 @@ services:
       timeout: 5s
       retries: 5
 
+  # Automated video classification (ADR-0013): samples frames from each ready
+  # rendition, hash-matches and scores them, and records the outcome in Ozone.
+  # Opt in with COMPOSE_PROFILES=classifier: the first build downloads PyTorch
+  # to export the model. Without CLASSIFIER_OZONE_URL (the default here, since
+  # the local stack runs no Ozone) it is a dry run that only logs verdicts.
+  # Run one instance: it keeps a single cursor.
+  classifier:
+    build:
+      context: services/classifier
+    profiles: [classifier]
+    restart: unless-stopped
+    environment:
+      PORT: 3007
+      DATABASE_URL: postgres://${POSTGRES_USER:-openreel}:${POSTGRES_PASSWORD:-openreel_dev}@postgres:5432/${POSTGRES_DB:-openreel}
+      CLASSIFIER_MEDIA_URL: http://media-cdn:8080
+      CLASSIFIER_NSFW_THRESHOLD: ${CLASSIFIER_NSFW_THRESHOLD:-0.5}
+      CLASSIFIER_OZONE_URL: ${CLASSIFIER_OZONE_URL:-}
+      CLASSIFIER_OZONE_DID: ${CLASSIFIER_OZONE_DID:-}
+      CLASSIFIER_OZONE_ADMIN_PASSWORD: ${CLASSIFIER_OZONE_ADMIN_PASSWORD:-}
+      CLASSIFIER_TAKEDOWN_BLOBS: ${CLASSIFIER_TAKEDOWN_BLOBS:-true}
+      # Known-bad PDQ hashes, one per line; mount a file and point at it.
+      CLASSIFIER_HASH_LIST: ${CLASSIFIER_HASH_LIST:-}
+    ports:
+      - '127.0.0.1:${CLASSIFIER_PORT:-3007}:3007'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      media-cdn:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3007/health', timeout=4)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
   # Internal status dashboard for local development. Bound to loopback only:
   # it reports on infrastructure and has no authentication.
   admin:
