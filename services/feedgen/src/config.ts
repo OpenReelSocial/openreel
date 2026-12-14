@@ -230,5 +230,35 @@ export function readLabelPolicy(env: NodeJS.ProcessEnv = process.env): {
   if (safeOnly && labeler === undefined) {
     throw new Error('FEEDGEN_SAFE_ONLY=on needs FEEDGEN_BASELINE_LABELER')
   }
-  return { ...(labeler === undefined ? {} : { baselineLabeler: labeler }), safeOnly }
+  return {
+    ...(labeler === undefined ? {} : { baselineLabeler: labeler }),
+    safeOnly,
+  }
+}
+
+/** Bluesky's moderation service (ADR-0015). */
+export const BLUESKY_MODERATION_DID = 'did:plc:ar7c4by46qjdydhdevvrndac'
+
+/**
+ * Bluesky video posts in discovery feeds (ADR-0015):
+ *
+ * - `FEEDGEN_BLUESKY_DISCOVERY=on` admits them (default `off`: Following only).
+ * - `FEEDGEN_BLUESKY_LABELER`: the labeler whose labels keep one out
+ *   (default Bluesky's moderation service; `off` for none).
+ */
+export function readBlueskyPolicy(env: NodeJS.ProcessEnv = process.env): {
+  blueskyDiscovery: boolean
+  blueskyLabeler?: string
+} {
+  const raw = env['FEEDGEN_BLUESKY_DISCOVERY']?.trim().toLowerCase() || 'off'
+  if (!['on', 'off'].includes(raw))
+    throw new Error('FEEDGEN_BLUESKY_DISCOVERY must be "on" or "off"')
+  const labeler = env['FEEDGEN_BLUESKY_LABELER']?.trim() || BLUESKY_MODERATION_DID
+  if (labeler !== 'off' && !/^did:(plc|web):[a-zA-Z0-9._:%-]+$/.test(labeler)) {
+    throw new Error('FEEDGEN_BLUESKY_LABELER must be a did:plc, a did:web, or "off"')
+  }
+  return {
+    blueskyDiscovery: raw === 'on',
+    ...(labeler === 'off' ? {} : { blueskyLabeler: labeler }),
+  }
 }

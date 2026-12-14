@@ -67,7 +67,7 @@ final class ModerationController {
     func sourceName(for cause: ModerationCause) -> String {
         if cause.isSelfLabel { return "the creator" }
         if cause.source == baselineLabelerDID { return "OpenReel Moderation" }
-        return cause.source
+        return PostSource.labelerName(for: cause.source) ?? cause.source
     }
 
     // MARK: - Reporting

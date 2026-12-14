@@ -19,6 +19,34 @@ export function mediaUrls(
 }
 
 /**
+ * How Bluesky video posts (ADR-0015) are played and moderated. Without it,
+ * hydration leaves them out, as when `BLUESKY_VIDEOS` is off.
+ */
+export interface BlueskyHydration {
+  /** URL templates on Bluesky's video CDN; `{did}` and `{cid}` are filled in. */
+  playlistUrl: string
+  thumbnailUrl: string
+  /**
+   * Bluesky's labeler. Its labels are applied to every Bluesky post as if
+   * the client had asked for them with `;redact`: Bluesky's own `!takedown`
+   * or `!hide` removes the post, and its other labels are attached for the
+   * client to act on.
+   */
+  labeler?: string | undefined
+}
+
+/** Bluesky CDN URLs of a Bluesky post's video, from the configured templates. */
+export function blueskyMediaUrls(
+  bluesky: BlueskyHydration,
+  did: string,
+  videoCid: string,
+): { playlist: string; thumbnail: string } {
+  const fill = (template: string) =>
+    template.replaceAll('{did}', encodeURIComponent(did)).replaceAll('{cid}', videoCid)
+  return { playlist: fill(bluesky.playlistUrl), thumbnail: fill(bluesky.thumbnailUrl) }
+}
+
+/**
  * Turns post URIs into playable post views, preserving the given order. Posts
  * that are not indexed, or whose media is not ready, are left out: a client
  * cannot do anything useful with a video post it cannot play.
@@ -30,20 +58,28 @@ export function mediaUrls(
  * (`visibility` unlisted, or a value this AppView does not recognize). Feeds
  * set it, so a generator, ours or anyone's, cannot put an unlisted post in a
  * feed; the author feed does not.
+ *
+ * Bluesky posts (`source` `bluesky`) are played from Bluesky's CDN, so they
+ * have no `video_media` row and are always considered playable; whether the
+ * CDN still has the video is something only the client finds out. They are
+ * included only with `bluesky`.
  */
 export async function hydratePosts(
   db: Kysely<Database>,
   uris: string[],
   mediaPublicUrl: string,
   accepted: AcceptedLabelers = NO_LABELERS,
-  { listedOnly = false }: { listedOnly?: boolean } = {},
+  {
+    listedOnly = false,
+    bluesky,
+  }: { listedOnly?: boolean; bluesky?: BlueskyHydration | undefined } = {},
 ): Promise<SocialOpenreelVideoDefs.PostView[]> {
   if (uris.length === 0) return []
 
   const query = db
     .selectFrom('video_post as p')
     .innerJoin('actor as a', 'a.did', 'p.author_did')
-    .innerJoin('video_media as m', (join) =>
+    .leftJoin('video_media as m', (join) =>
       join.onRef('m.author_did', '=', 'p.author_did').onRef('m.video_cid', '=', 'p.video_cid'),
     )
     .leftJoin('video_post_stats as s', 's.uri', 'p.uri')
@@ -57,6 +93,7 @@ export async function hydratePosts(
       'p.aspect_width',
       'p.aspect_height',
       'p.indexed_at',
+      'p.source',
       'm.width',
       'm.height',
       'm.duration_ms',
@@ -64,7 +101,14 @@ export async function hydratePosts(
       's.comment_count',
     ])
     .where('p.uri', 'in', uris)
-    .where('m.status', '=', 'ready')
+    .where((eb) =>
+      bluesky === undefined
+        ? eb.and([eb('p.source', '=', 'openreel'), eb('m.status', '=', 'ready')])
+        : eb.or([
+            eb.and([eb('p.source', '=', 'openreel'), eb('m.status', '=', 'ready')]),
+            eb('p.source', '=', 'bluesky'),
+          ]),
+    )
     .$if(listedOnly, (qb) => qb.where('p.visibility', '=', 'public'))
   const rows = await purpose('Hydrate post views for skeleton', () => query.execute())
 
@@ -79,7 +123,9 @@ export async function hydratePosts(
       cid: row.cid,
       author: { did: row.author_did, ...(row.handle === null ? {} : { handle: row.handle }) },
       record: row.record,
-      ...mediaUrls(mediaPublicUrl, row.author_did, row.video_cid),
+      ...(row.source === 'bluesky' && bluesky !== undefined
+        ? blueskyMediaUrls(bluesky, row.author_did, row.video_cid)
+        : mediaUrls(mediaPublicUrl, row.author_did, row.video_cid)),
       indexedAt: row.indexed_at.toISOString(),
     }
     // The author's declared ratio wins; otherwise derive it from the rendition.
@@ -96,11 +142,36 @@ export async function hydratePosts(
     views.push(view)
   }
 
+  const subject = (view: SocialOpenreelVideoDefs.PostView) => ({
+    uri: view.uri,
+    cid: view.cid,
+    authorDid: view.author.did,
+  })
+  const fromBluesky = new Set(rows.filter((row) => row.source === 'bluesky').map((row) => row.uri))
   const { labels, hidden } = await labelSubjects(
     db,
-    views.map((view) => ({ uri: view.uri, cid: view.cid, authorDid: view.author.did })),
+    views.filter((view) => !fromBluesky.has(view.uri)).map(subject),
     accepted,
   )
+  if (fromBluesky.size > 0) {
+    // Bluesky's own moderation always applies to its posts, whatever the
+    // client accepts.
+    const labeler = bluesky?.labeler
+    const forBluesky: AcceptedLabelers =
+      labeler === undefined
+        ? accepted
+        : {
+            dids: accepted.dids.includes(labeler) ? accepted.dids : [...accepted.dids, labeler],
+            redact: new Set([...accepted.redact, labeler]),
+          }
+    const extra = await labelSubjects(
+      db,
+      views.filter((view) => fromBluesky.has(view.uri)).map(subject),
+      forBluesky,
+    )
+    for (const [uri, applied] of extra.labels) labels.set(uri, applied)
+    for (const uri of extra.hidden) hidden.add(uri)
+  }
   return views
     .filter((view) => !hidden.has(view.uri))
     .map((view) => {

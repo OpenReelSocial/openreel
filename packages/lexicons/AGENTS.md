@@ -202,6 +202,19 @@ flag the change as potentially breaking in the PR rather than deciding alone.
   - `postView` does not repeat it: the record, field included, is already on
     the view.
 
+- **Bluesky video posts appear as themselves (ADR-0015).** An AppView that
+  shows Bluesky posts with a video embed puts the `app.bsky.feed.post`, with
+  its `$type`, in `postView.record`. The `$type` is the source marker, so
+  `postView` has no separate field that could disagree with it. `playlist`
+  and `thumbnail` are still derived by the AppView from the author DID and
+  blob CID, pointing at the video service that already serves them. Likes,
+  comments and watch events on such a post are OpenReel records whose
+  `subject` names the Bluesky post. Their `subject` descriptions were widened
+  to say so: a semantic widening of published fields, flagged for review,
+  since a strict reader that assumed only `social.openreel.video.post` would
+  skip them. Nothing here vendors `app.bsky.feed.post`. The AppView checks
+  the fields it reads by hand, as for follows.
+
 ## Not decided here
 
 - **Swift bindings for the iOS client.** ADR-0002 leaves the Swift generation

@@ -2,6 +2,7 @@ import { purpose, traceStep, type Database } from '@openreel/db'
 import type { AtprotoIdentity } from '@openreel/service-core'
 import { sql, type Kysely } from 'kysely'
 
+import { BLUESKY_POST_COLLECTION, readBlueskyVideoPost } from './bluesky-post.ts'
 import { readComment } from './comment.ts'
 import type { AccountEvent, CommitEvent, IdentityEvent, JetstreamEvent } from './events.ts'
 import { readFollow } from './follow.ts'
@@ -16,11 +17,23 @@ export const COMMENT_COLLECTION = 'social.openreel.video.comment'
 /** Bluesky's follow record: OpenReel's follow graph (see `packages/lexicons/AGENTS.md`). */
 export const FOLLOW_COLLECTION = 'app.bsky.graph.follow'
 
+export { BLUESKY_POST_COLLECTION } from './bluesky-post.ts'
+
 /** Account statuses whose content must no longer be served. */
 const REMOVED_STATUSES = new Set(['deleted', 'takendown'])
 
 export interface IdentityResolver {
   resolve(did: string): Promise<AtprotoIdentity>
+}
+
+export interface IndexerOptions {
+  /**
+   * Index creates and updates of Bluesky video posts (`app.bsky.feed.post`,
+   * ADR-0015). Only the indexer behind the Bluesky source sets it, so the
+   * main firehose can never add one; deletes (and takedowns) of Bluesky posts
+   * are applied by every indexer.
+   */
+  blueskyPosts?: boolean
 }
 
 /**
@@ -31,10 +44,12 @@ export interface IdentityResolver {
 export class Indexer {
   readonly #db: Kysely<Database>
   readonly #identity: IdentityResolver
+  readonly #blueskyPosts: boolean
 
-  constructor(db: Kysely<Database>, identity: IdentityResolver) {
+  constructor(db: Kysely<Database>, identity: IdentityResolver, options: IndexerOptions = {}) {
     this.#db = db
     this.#identity = identity
+    this.#blueskyPosts = options.blueskyPosts ?? false
   }
 
   async handle(event: JetstreamEvent): Promise<void> {
@@ -46,6 +61,7 @@ export class Indexer {
         else if (event.commit.collection === LIKE_COLLECTION) await this.#like(event)
         else if (event.commit.collection === COMMENT_COLLECTION) await this.#comment(event)
         else if (event.commit.collection === FOLLOW_COLLECTION) await this.#follow(event)
+        else if (event.commit.collection === BLUESKY_POST_COLLECTION) await this.#blueskyPost(event)
         return
       case 'identity':
         await this.#identityChanged(event)
@@ -56,20 +72,24 @@ export class Indexer {
     }
   }
 
+  async #deleteVideoPost(did: string, uri: string): Promise<void> {
+    await this.#db.transaction().execute(async (tx) => {
+      const deleted = await purpose('Delete video post', () =>
+        tx.deleteFrom('video_post').where('uri', '=', uri).returning('video_cid').execute(),
+      )
+      await releaseMedia(
+        tx,
+        did,
+        deleted.flatMap((row) => (row.video_cid === null ? [] : [row.video_cid])),
+      )
+    })
+  }
+
   async #videoPost(event: CommitEvent): Promise<void> {
     const uri = `at://${event.did}/${event.commit.collection}/${event.commit.rkey}`
 
     if (event.commit.operation === 'delete') {
-      await this.#db.transaction().execute(async (tx) => {
-        const deleted = await purpose('Delete video post', () =>
-          tx.deleteFrom('video_post').where('uri', '=', uri).returning('video_cid').execute(),
-        )
-        await releaseMedia(
-          tx,
-          event.did,
-          deleted.flatMap((row) => (row.video_cid === null ? [] : [row.video_cid])),
-        )
-      })
+      await this.#deleteVideoPost(event.did, uri)
       return
     }
 
@@ -126,6 +146,61 @@ export class Indexer {
           .execute(),
       )
       // Watch events and likes can be indexed before their post; count them now.
+      await refreshStats(tx, [uri])
+    })
+  }
+
+  /**
+   * A Bluesky post (ADR-0015). Only posts with a playable video embed are
+   * kept; an edit that drops the video, or turns the post into a reply,
+   * removes it. Nothing is queued for transcoding: Bluesky's CDN serves the
+   * video, so there is no `video_media` row.
+   */
+  async #blueskyPost(event: CommitEvent): Promise<void> {
+    const uri = `at://${event.did}/${event.commit.collection}/${event.commit.rkey}`
+    if (event.commit.operation === 'delete') {
+      await this.#deleteVideoPost(event.did, uri)
+      return
+    }
+    if (!this.#blueskyPosts) return
+
+    const fields = event.commit.record && readBlueskyVideoPost(event.commit.record)
+    if (fields === undefined || event.commit.cid === undefined) {
+      // Almost every post has no video; only an indexed one needs removing.
+      await purpose('Delete Bluesky post that no longer has a video', () =>
+        this.#db.deleteFrom('video_post').where('uri', '=', uri).execute(),
+      )
+      return
+    }
+
+    await this.#ensureActor(event.did)
+    const now = new Date()
+    const columns = {
+      cid: event.commit.cid,
+      caption: fields.caption,
+      duration_ms: null,
+      video_cid: fields.videoCid,
+      thumbnail_cid: null,
+      aspect_width: fields.aspectWidth,
+      aspect_height: fields.aspectHeight,
+      created_at: fields.createdAt,
+      visibility: 'public',
+      source: 'bluesky' as const,
+      record: JSON.stringify(event.commit.record),
+    }
+    await this.#db.transaction().execute(async (tx) => {
+      await purpose('Upsert Bluesky video post', () =>
+        tx
+          .insertInto('video_post')
+          .values({
+            uri,
+            author_did: event.did,
+            sort_at: fields.createdAt < now ? fields.createdAt : now,
+            ...columns,
+          })
+          .onConflict((oc) => oc.column('uri').doUpdateSet(columns))
+          .execute(),
+      )
       await refreshStats(tx, [uri])
     })
   }

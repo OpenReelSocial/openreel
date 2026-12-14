@@ -12,7 +12,7 @@
         "properties": {
           "subject": {
             "type": "ref",
-            "description": "The social.openreel.video.post that was watched, pinned to the version seen.",
+            "description": "The video post that was watched, pinned to the version seen: a social.openreel.video.post, or an app.bsky.feed.post with a video embed that an OpenReel AppView shows (ADR-0015).",
             "ref": "com.atproto.repo.strongRef"
           },
           "watchDurationMs": {

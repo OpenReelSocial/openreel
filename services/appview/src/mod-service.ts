@@ -15,7 +15,11 @@ import {
 import type { Express, Request, Response } from 'express'
 import type { Kysely } from 'kysely'
 
-import { COMMENT_COLLECTION, VIDEO_POST_COLLECTION } from './indexer/indexer.ts'
+import {
+  BLUESKY_POST_COLLECTION,
+  COMMENT_COLLECTION,
+  VIDEO_POST_COLLECTION,
+} from './indexer/indexer.ts'
 
 /**
  * The moderation service's view of the AppView (ADR-0009): Ozone reads the
@@ -137,7 +141,12 @@ async function getRecord(
   // Only posts and comments are stored whole; for anything else the
   // moderation service falls back to the author's PDS.
   let row: { cid: string; record: Record<string, unknown> | null } | undefined
-  if (params.collection === VIDEO_POST_COLLECTION) {
+  // Bluesky video posts (ADR-0015) are in video_post too; their PDS is in the
+  // public PLC directory, which Ozone may not resolve.
+  if (
+    params.collection === VIDEO_POST_COLLECTION ||
+    params.collection === BLUESKY_POST_COLLECTION
+  ) {
     row = await purpose('Look up post for the moderation service', () =>
       db
         .selectFrom('video_post')

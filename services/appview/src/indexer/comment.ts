@@ -1,6 +1,8 @@
 import { jsonToLex } from '@atproto/lexicon'
 import { ids, lexicons, type SocialOpenreelVideoComment } from '@openreel/lexicons'
 
+import { isVideoSubject } from './bluesky-post.ts'
+
 /** The columns the indexer derives from a `social.openreel.video.comment` record. */
 export interface CommentFields {
   subjectUri: string
@@ -29,7 +31,7 @@ export function readComment(json: Record<string, unknown>): CommentFields | unde
 
   const createdAt = new Date(record.createdAt)
   if (Number.isNaN(createdAt.getTime())) return undefined
-  if (record.subject.uri.split('/')[3] !== ids.SocialOpenreelVideoPost) return undefined
+  if (!isVideoSubject(record.subject.uri)) return undefined
   if (
     record.parent !== undefined &&
     record.parent.uri.split('/')[3] !== ids.SocialOpenreelVideoComment

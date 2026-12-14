@@ -25,6 +25,9 @@ struct Reel: Identifiable, Hashable {
     /// does not count them.
     let commentCount: Int
     let accessibilityLabel: String?
+    /// OpenReel's own post, a Bluesky post (ADR-0015), or a kind this app
+    /// can't show, which the cell says instead of playing.
+    let source: PostSource
     /// Labels that apply to the post: the AppView's (from the labelers the
     /// app subscribes to) and the author's own content warnings.
     /// `ModerationController` decides what they mean for the viewer.
@@ -46,6 +49,7 @@ struct Reel: Identifiable, Hashable {
         likeCount = post.likeCount ?? 0
         commentCount = post.commentCount ?? 0
         accessibilityLabel = post.record?.alt
+        source = post.source
         moderationCauses = ModerationPolicy.causes(
             labels: post.labels,
             selfLabels: post.record?.selfLabels ?? [],

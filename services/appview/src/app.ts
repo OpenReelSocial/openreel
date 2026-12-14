@@ -9,7 +9,7 @@ import { getAuthorFeed, UnknownActorError } from './author-feed.ts'
 import { CommentsNotFoundError, getComments } from './comments.ts'
 import { InvalidCursorError } from './cursor.ts'
 import { getProfile, getRelationships, ProfileNotFoundError } from './graph.ts'
-import { hydratePosts } from './hydrate.ts'
+import { hydratePosts, type BlueskyHydration } from './hydrate.ts'
 import { mountModService, type ModServiceAuth } from './mod-service.ts'
 import { acceptLabelers } from './labels/views.ts'
 import { SkeletonError, type SkeletonSource } from './skeleton.ts'
@@ -36,6 +36,8 @@ export interface AppViewDeps {
    * accepted with `atproto-accept-labelers`. None: no labels are attached.
    */
   labelers?: ReadonlySet<string>
+  /** Serve Bluesky video posts (ADR-0015); without it they are left out of every response. */
+  bluesky?: BlueskyHydration
 }
 
 function xrpcError(res: Response, status: number, error: string, message: string): void {
@@ -102,7 +104,7 @@ export function createApp(deps: AppViewDeps): Express {
         deps.mediaPublicUrl,
         acceptLabelers(req, res, labelers),
         // Unlisted posts are on the author feed only, whatever the generator returns.
-        { listedOnly: true },
+        { listedOnly: true, bluesky: deps.bluesky },
       )
       res.status(200).json({
         feed,
@@ -161,6 +163,7 @@ export function createApp(deps: AppViewDeps): Express {
         },
         deps.mediaPublicUrl,
         acceptLabelers(req, res, labelers),
+        deps.bluesky,
       )
       res.status(200).json(page)
     } catch (error) {

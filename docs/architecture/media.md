@@ -1,7 +1,10 @@
 # Video media
 
 How an uploaded video becomes something the iOS feed can play. Decisions and
-alternatives are in ADR-0006.
+alternatives are in ADR-0006. Bluesky video posts (ADR-0015) bypass all of
+this: the AppView points their `playlist` and `thumbnail` at Bluesky's video
+CDN, and no `video_media` row is created
+([bluesky-videos.md](bluesky-videos.md)).
 
 ```
 iOS ──uploadBlob + createRecord──▶ PDS ──firehose──▶ Jetstream

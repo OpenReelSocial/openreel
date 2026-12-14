@@ -85,6 +85,10 @@ services:
       # its public hostname, so until that serves it, its calls are refused.
       APPVIEW_DID: did:web:${PDS_HOSTNAME}
       MOD_SERVICE_DIDS: did:web:mod.${PDS_HOSTNAME}
+      # Bluesky video posts (ADR-0015). Off unless .env (Parameter Store on
+      # AWS) turns it on.
+      BLUESKY_VIDEOS: ${BLUESKY_VIDEOS:-off}
+      BLUESKY_AUTHORS: ${BLUESKY_AUTHORS:-}
     ports:
       - '127.0.0.1:4102:3001'
     depends_on:
@@ -118,6 +122,8 @@ services:
       REDIS_URL: redis://redis:6379
       # Resolves the signing keys of viewers' service-auth tokens (Following feed).
       PLC_URL: http://plc:8080
+      # Bluesky videos in discovery feeds, not just Following (ADR-0015).
+      FEEDGEN_BLUESKY_DISCOVERY: ${FEEDGEN_BLUESKY_DISCOVERY:-off}
     ports:
       - '127.0.0.1:4103:3002'
     depends_on:

@@ -96,6 +96,12 @@ needs.
    labeler. That one line enables the header, report routing, and the labeler's
    name in the UI.
 
+Bluesky video posts (ADR-0015, off by default) are moderated by Bluesky's
+own labeler, which the AppView always applies to them (its `!takedown` and
+`!hide` remove them), as well as by everything above. The classifier does
+not scan them, so they never pass safe-only discovery. See
+[bluesky-videos.md](bluesky-videos.md#moderation).
+
 ## Ozone and the AppView
 
 Ozone reads the accounts and records it shows moderators from the AppView,
