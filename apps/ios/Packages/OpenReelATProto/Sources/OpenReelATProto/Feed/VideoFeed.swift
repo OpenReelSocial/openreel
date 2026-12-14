@@ -211,7 +211,6 @@ public struct VideoFeedPage: Decodable, Sendable, Equatable {
 public struct AppViewClient: Sendable {
     public static let getFeedNSID = "social.openreel.feed.getFeed"
     public static let getSuggestedFeedsNSID = "social.openreel.feed.getSuggestedFeeds"
-    public static let getAuthorFeedNSID = "social.openreel.feed.getAuthorFeed"
 
     private let xrpc: XRPCClient
     /// Labelers whose labels to ask for on every read.
@@ -257,15 +256,6 @@ public struct AppViewClient: Sendable {
         if let cursor { parameters["cursor"] = cursor }
         let headers = serviceAuth.map { ["Authorization": "Bearer \($0)"] } ?? [:]
         return try await query(Self.getFeedNSID, parameters: parameters, extraHeaders: headers, as: VideoFeedPage.self)
-    }
-
-    /// One page of an account's playable posts, newest first. Unlike feeds,
-    /// it includes the account's unlisted posts. `actor` is a DID or handle.
-    public func getAuthorFeed(actor: String, limit: Int? = nil, cursor: String? = nil) async throws -> VideoFeedPage {
-        var parameters = ["actor": actor]
-        if let limit { parameters["limit"] = String(limit) }
-        if let cursor { parameters["cursor"] = cursor }
-        return try await query(Self.getAuthorFeedNSID, parameters: parameters, as: VideoFeedPage.self)
     }
 
     /// The feeds this AppView offers, default first, with how each ranks.
