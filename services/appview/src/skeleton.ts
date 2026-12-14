@@ -32,6 +32,19 @@ export interface SkeletonSource {
   describeFeeds(): Promise<SocialOpenreelFeedDefs.GeneratorView[]>
 }
 
+/**
+ * `fetch`, with a generator that cannot be reached (refused, reset, timed out)
+ * reported as the AppView's upstream failure rather than an internal error.
+ */
+async function reach(url: string | URL, init: RequestInit): Promise<globalThis.Response> {
+  try {
+    return await fetch(url, init)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new SkeletonError(502, 'UpstreamFailure', `feed generator unreachable: ${message}`)
+  }
+}
+
 /** Calls a feed generator's `social.openreel.feed.getFeedSkeleton` over HTTP. */
 export class HttpSkeletonSource implements SkeletonSource {
   readonly #baseUrl: string
@@ -46,7 +59,7 @@ export class HttpSkeletonSource implements SkeletonSource {
       'Describe feed generator',
       { kind: 'call', target: 'feedgen', method: 'GET', path },
       async (note) => {
-        const res = await fetch(`${this.#baseUrl}${path}`, {
+        const res = await reach(`${this.#baseUrl}${path}`, {
           headers: traceHeaders(),
           signal: AbortSignal.timeout(5_000),
         })
@@ -74,7 +87,7 @@ export class HttpSkeletonSource implements SkeletonSource {
       'Fetch feed skeleton from feed generator',
       { kind: 'call', target: 'feedgen', method: 'GET', path: url.pathname + url.search },
       async (note) => {
-        const res = await fetch(url, {
+        const res = await reach(url, {
           headers: {
             ...traceHeaders(),
             ...(request.authorization === undefined
