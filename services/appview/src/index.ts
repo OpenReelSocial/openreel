@@ -25,6 +25,7 @@ import { feedAuthority, RoutingSkeletonSource } from './feed-routing.ts'
 import { ModServiceAuth } from './mod-service.ts'
 import { createPublicJsonFetch } from './public-http.ts'
 import { HttpSkeletonSource } from './skeleton.ts'
+import { ViewerAuth } from './viewer-auth.ts'
 
 const config = readConfig()
 const db = createDb(config.databaseUrl, queryTapOptions(SERVICE_NAME))
@@ -90,6 +91,19 @@ if (modService !== undefined) {
   console.log(`[appview] accepting service auth from ${config.modServiceDids.join(', ')}`)
 }
 
+// Accounts' service auth, so authors see their posts' screening state.
+// Only did:plc accounts, resolved from our PLC directory.
+const viewerAuth =
+  config.appviewDid === undefined
+    ? undefined
+    : new ViewerAuth({
+        audience: config.appviewDid,
+        keys: new CachedSigningKeys(new PlcResolver(config.plcUrl)),
+      })
+if (viewerAuth !== undefined && config.baselineLabeler !== undefined) {
+  console.log(`[appview] showing authors screening states from ${config.baselineLabeler}`)
+}
+
 serve(
   createApp({
     db,
@@ -103,6 +117,8 @@ serve(
     ...(config.adminPassword === undefined ? {} : { adminPassword: config.adminPassword }),
     ...(modService === undefined ? {} : { modService }),
     labelers: new Set(config.labelers.map((labeler) => labeler.did)),
+    ...(viewerAuth === undefined ? {} : { viewerAuth }),
+    ...(config.baselineLabeler === undefined ? {} : { baselineLabeler: config.baselineLabeler }),
     ...(config.bluesky === undefined
       ? {}
       : {

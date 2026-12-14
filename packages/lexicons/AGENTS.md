@@ -215,6 +215,16 @@ flag the change as potentially breaking in the PR rather than deciding alone.
   skip them. Nothing here vendors `app.bsky.feed.post`. The AppView checks
   the fields it reads by hand, as for follows.
 
+- **Screening state is author-only, on `postView` (ADR-0013 amendment).**
+  `postView.moderationState` (`social.openreel.video.defs#moderationState`)
+  is set only when the request carries service auth from the post's author;
+  `social.openreel.video.getModerationStates` answers only for the
+  requester's own posts and leaves anyone else's out rather than erroring.
+  "In review" says the classifier suspected something, so it must never be
+  public. A string def with `knownValues`, read as `pending` when unknown, so
+  a future state can never be mistaken for approval. Both are additive: an
+  older client ignores the field and never calls the method.
+
 ## Not decided here
 
 - **Swift bindings for the iOS client.** ADR-0002 leaves the Swift generation

@@ -32,6 +32,9 @@ struct Reel: Identifiable, Hashable {
     /// app subscribes to) and the author's own content warnings.
     /// `ModerationController` decides what they mean for the viewer.
     var moderationCauses: [ModerationCause] = []
+    /// Where the post stands in screening; only on the signed-in account's
+    /// own posts, and only from an AppView that screens.
+    let moderationState: ModerationState?
 
     init(post: VideoPostView) {
         id = post.uri
@@ -50,6 +53,7 @@ struct Reel: Identifiable, Hashable {
         commentCount = post.commentCount ?? 0
         accessibilityLabel = post.record?.alt
         source = post.source
+        moderationState = post.moderationState
         moderationCauses = ModerationPolicy.causes(
             labels: post.labels,
             selfLabels: post.record?.selfLabels ?? [],

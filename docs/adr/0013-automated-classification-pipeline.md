@@ -123,7 +123,8 @@ it by default.
   logged and the cursor is kept only in memory, so turning Ozone on later
   classifies everything for real.
 
-**Deferred.** Audio transcripts are not classified in this cut. Speech
+**Deferred.** Audio transcripts are not classified in this cut (the
+2026-12-13 amendment below adds them, off by default). Speech
 recognition (Whisper tiny or base, 75–150 MB) plus a text classifier would
 roughly triple the CPU cost per video on a 2-vCPU host that also
 transcodes. The plan's main safety case, explicit and graphic imagery, is
@@ -192,3 +193,189 @@ model 25 times larger. Federated learning (plan §5.8.1) is out of scope.
   example video-level TMK+PDQF), or gains PhotoDNA access.
 - Feeds need classifier scores rather than labels, which would justify a
   results table.
+
+## Amendment (2026-12-13): screening states for authors, and audio screening
+
+The plan's row 31 asks for "automated frame and audio screening before feed
+discovery, with pending, blocked, failed, and approved processing states".
+The cut above screened frames and acted through Ozone, but nobody could see
+where a video stood, and audio was deferred. This amendment adds both. It
+changes nothing above unless stated.
+
+### Screening states, shown to the author only
+
+**States.** `social.openreel.video.defs#moderationState`, a string with
+`knownValues` (clients read an unknown value as `pending`, never as approved):
+
+| State | Meaning | Wording in the app |
+|---|---|---|
+| `pending` | Processing, or not screened yet | "Screening…" |
+| `approved` | The baseline labeler labelled it `safe` | (nothing) |
+| `review` | The classifier reported it; no moderator decision yet | "In review" |
+| `labeled` | The baseline labeler put another label on it (a moderator confirmed `nsfw`) | "Has a content label" |
+| `blocked` | Taken down here, or `!takedown`/`!hide` from the baseline labeler | "Not shown in feeds" |
+| `failed` | Transcoding failed, or the classifier could not process it | "Couldn't be checked" |
+
+`labeled` is not in the plan's list. Without it, a post a moderator reviewed
+and labelled would stay "in review" forever, or be called approved when
+safe-only feeds still leave it out.
+
+**Derived on read, from data the AppView already has.** Nothing stores the
+state itself. In order: a takedown (`moderation_takedown`, on the post or its
+author) or a blocking baseline label wins; then `video_media.status`
+(`failed`, or not yet `ready`); then baseline labels on the post (any label
+but `safe`, then `safe`); then the classifier's own outcome; else `pending`.
+Labels come first because they follow moderators' later decisions; the
+classifier's verdict is only its first word.
+
+**One small migration.** Labels cannot say "reported, awaiting a moderator"
+or "unclassifiable", and Ozone's review queue is not readable without a
+moderator credential the AppView should not hold. So the classifier records
+its outcome per blob in two new nullable columns, `video_media.screening`
+(`safe`, `review`, `block`, `failed`) and `screened_at` (migration
+`0011_video_screening`). This revisits the "no results table" alternative
+above in the smallest form: two columns on the row the classifier already
+follows, written only by the classifier, only after Ozone accepted the
+events, and never in a dry run. Ozone keeps the authoritative history. A
+database error while recording holds the cursor; the next poll re-sends the
+events, which Ozone refuses as duplicates, and records them.
+
+**Exposure: the author only, with service auth to the AppView.** A post in
+review is a sensitive fact (it says the classifier thought it might be
+sexual), so the state must never reach anyone else. The AppView learns who
+is asking the way a feed generator does (ADR-0012): the app asks its PDS for
+a service-auth token (`com.atproto.server.getServiceAuth`) with `aud` the
+AppView's DID (`APPVIEW_DID`, already configured for Ozone, ADR-0009) and
+`lxm` the method, and the AppView verifies it with the same
+`verifyServiceAuth` (`did:plc` issuers, signature against the account's
+`#atproto` key from our PLC directory). Then:
+
+- `social.openreel.feed.getAuthorFeed` adds `moderationState` to each view
+  when the verified issuer is the actor whose feed it is. Anyone else,
+  including a signed-in viewer of someone else's profile, gets exactly what
+  they got before. A present but invalid token is refused (401), as feed
+  generators do; responses carrying states are `Cache-Control: private,
+  no-store`, and every response varies on `Authorization`.
+- `social.openreel.video.getModerationStates` (new, auth required) answers
+  for up to 25 of the requester's own post URIs, including posts that never
+  play (still transcoding, failed, or taken down: a takedown's row is gone
+  but `moderation_takedown` still names it). Other accounts' URIs and unseen
+  URIs are left out silently, so the method confirms nothing about posts
+  that are not yours. The app polls it after posting.
+- The baseline labeler is `BASELINE_LABELER`, default the first of
+  `LABELERS`; `off`, or no labelers, turns states off. Without
+  `APPVIEW_DID` or a baseline labeler, `getAuthorFeed` ignores the header as
+  before and `getModerationStates` answers 501.
+
+The app derives the AppView's DID as `did:web:<AppView host>`
+(`did:web:dev.openreel.social` on AWS, matching `APPVIEW_DID`), overridable
+in `AppViewClient`. Alternatives considered:
+
+| Option | Why not |
+|---|---|
+| A `viewer` parameter, or an unauthenticated field | Anyone could read anyone's review state |
+| Proxy through the author's PDS (`atproto-proxy`) | Needs the AppView's DID document resolvable by the PDS; the token is the same either way. Possible later (ADR-0012, *Revisit if*) |
+| Show the state on every view, to everyone | Leaks review state; viewers already see the labels that matter to them |
+| Query Ozone's subject status from the AppView | Needs a moderator credential in the AppView, and couples reads to Ozone's availability |
+| A separate results table | Two columns on `video_media` say the same thing without a new table to join or clean up; they go when the renditions go |
+
+Consequences: a signed-in author's own-profile load costs one cached token
+fetch (per 30 minutes) and three indexed queries per page. The AppView now
+resolves account keys from PLC for these two methods, as feedgen does.
+Tokens are bearer tokens for up to 30 minutes; a captured one reveals that
+author's own states and nothing more.
+
+### Audio screening, off by default
+
+**Decision.** `CLASSIFIER_AUDIO=on` adds a speech screen. Off (the
+default), the classifier behaves exactly as before: nothing is downloaded,
+loaded, or decoded, and the speech libraries are never imported.
+
+- **Input:** the audio track of the same smallest rendition the frames come
+  from (every rendition carries the same AAC track), the first
+  `CLASSIFIER_AUDIO_MAX_S` (180) seconds, decoded once by single-threaded
+  ffmpeg to 16 kHz mono with the same network-only protocol whitelist. A
+  video without audio is empty, not an error.
+- **Speech to text:** faster-whisper (MIT) on CTranslate2 (MIT), Whisper
+  `tiny` (MIT; `base` selectable with `CLASSIFIER_AUDIO_MODEL`) as converted
+  by Systran (MIT), int8 on one CPU thread, greedy decoding, its bundled
+  Silero VAD (MIT) skipping non-speech, and the language fixed
+  (`CLASSIFIER_AUDIO_LANGUAGE`, default `en`) to skip detection.
+- **Text check:** a word list, matched as whole words and phrases. The
+  default is the English "List of Dirty, Naughty, Obscene, and Otherwise Bad
+  Words" (LDNOOBW, CC-BY-4.0, 402 terms), pinned to a commit. Operators can
+  point `CLASSIFIER_AUDIO_LEXICON` at their own list, where a term may name a
+  candidate label (`term<TAB>label`).
+- **Outcome:** a match turns what would have been `safe` into review:
+  `modEventReport` with `reasonRude`, the matched terms, a transcript excerpt
+  (300 characters around the first match), and the candidate label if the
+  list names one. On a video the frames already sent to review, the audio
+  finding is added to that report. Audio never blocks, and never approves
+  anything the frames would not: a clean transcript leaves the frames'
+  verdict as it was. A decoding or transcription error is a failure like any
+  other (retried, then reported as unclassifiable), never `safe`.
+- **Weights and list** are downloaded on first start with audio on, from
+  pinned revisions, each file checked against its SHA-256, into
+  `CLASSIFIER_AUDIO_DIR` (mount a volume to keep them). If they cannot be
+  fetched, the worker exits rather than run without the screen it was asked
+  for. `python -m classifier.audio_assets DIR` fetches them ahead of time.
+  None are in the image or the repository.
+
+**Why not auto-approve or auto-block on audio.** The two stages compound
+errors. Whisper `tiny` mishears and, on music or noise, can invent words; a
+word list cannot tell a slur from a quotation, a reclaimed word, a lyric, or
+a news report, and misses everything not on it. A match is a reason for a
+person to listen, which is how the plan frames layer 3 ("proposes labels for
+human review"). Blocking on it would take speech down on a guess; approving
+because no listed word was heard would claim more than a list knows.
+
+**Why a word list rather than a text classifier.** The small open toxicity
+classifiers we looked at (Detoxify, `unitary/toxic-bert`: Apache-2.0, BERT
+base, about 440 MB) are larger than Whisper `tiny` and would add a second
+inference path for a signal a human checks anyway. A list costs no CPU, is
+auditable line by line, and explains itself in the report. Its coverage of
+hate speech specifically is weak (LDNOOBW is mostly sexual and profane
+vocabulary, with some slurs). A curated list is the operator's job, and a
+real classifier is a follow-up once there is review data to judge one by.
+
+**Measured** on an AMD Ryzen 5 4600H laptop, the process pinned to one core,
+faster-whisper 1.2.1, CTranslate2 4.9.3, int8, beam 1. Input: a 60 s
+synthetic clip (15 s of a 440 Hz tone, 15 s of silence, 15 s of pink noise,
+15 s of a 220 Hz tone; AAC 128 kb/s stereo, as the renditions carry). No
+speech recordings or synthesis were used, so decoder cost on real speech is
+not measured.
+
+| Model | Disk | Load | Transcribe 60 s, VAD off | Transcribe 60 s, VAD on | Peak RSS |
+|---|---|---|---|---|---|
+| **tiny** (default) | 75 MB | 0.19 s | 2.84 s wall, 1.83 s CPU | 0.52 s | 279 MB (253 MB with VAD) |
+| base | 142 MB | 0.39 s | 4.69 s wall, 4.63 s CPU | 0.33 s | 355 MB |
+
+Decoding the audio from the rendition took 0.21 s. Importing the libraries
+alone peaks at 71 MB, so `tiny` adds roughly 180–210 MB resident on top of
+the ~200 MB the frame classifier uses. The VAD column is a floor (the VAD
+discards tones and noise as non-speech). The VAD-off column is the encoder
+cost of audio that is speech throughout, about 0.05× real time for `tiny`,
+plus decoding the words, which we estimate at no more than that again.
+
+**Latency and CPU impact.** Against about 2.5 s of frame work per video, a
+30 s clip full of speech adds roughly 1.5–3 s, a 60 s clip 3–6 s, and the
+180 s cap at most about 9–18 s, all on one thread. Silent and music-only
+clips add well under a second. Classification stays off the upload path:
+playback is never delayed, only the `safe` label. On the shared 2-vCPU host
+this is the cost the *Deferred* paragraph worried about, which is why it
+stays off by default; turning it on wants the host's transcoding load
+checked first. The image grows by about 210 MB of libraries (PyAV 105 MB,
+CTranslate2 83 MB, tokenizers 12 MB) whether audio is on or not, so that
+turning it on takes one variable rather than a rebuild.
+
+**False positives.** Casual speech is full of profanity and LDNOOBW lists a
+lot of it, so with the default list the review queue will fill with videos
+that only swear. Operators should replace the default with a narrower list
+before turning audio on for real traffic; the default exists so the
+pipeline works end to end. Forcing English also means other languages are
+transcribed poorly and rarely match.
+
+Revisit audio if the review queue fills with audio-only reports (narrow the
+list, or evaluate a text classifier on the reviewed reports), the host gains
+CPU headroom (`base`, or language detection), or a small, openly licensed
+hate-speech model appears.

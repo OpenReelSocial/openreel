@@ -27,6 +27,10 @@ public struct VideoPostView: Decodable, Sendable, Equatable, Identifiable {
     /// labelers the request asked for (`atproto-accept-labelers`). Empty from
     /// an AppView that does not serve labels.
     public let labels: [ATLabel]
+    /// Where the post stands in screening. Only on the signed-in author's
+    /// own posts, from `getAuthorFeed` with service auth; `nil` otherwise and
+    /// from an AppView that does not screen.
+    public let moderationState: ModerationState?
 
     public var id: String { uri }
 
@@ -47,7 +51,8 @@ public struct VideoPostView: Decodable, Sendable, Equatable, Identifiable {
         likeCount: Int? = nil,
         commentCount: Int? = nil,
         indexedAt: String,
-        labels: [ATLabel] = []
+        labels: [ATLabel] = [],
+        moderationState: ModerationState? = nil
     ) {
         self.uri = uri
         self.cid = cid
@@ -61,10 +66,12 @@ public struct VideoPostView: Decodable, Sendable, Equatable, Identifiable {
         self.commentCount = commentCount
         self.indexedAt = indexedAt
         self.labels = labels
+        self.moderationState = moderationState
     }
 
     private enum CodingKeys: String, CodingKey {
         case uri, cid, author, record, playlist, thumbnail, aspectRatio, durationMs, likeCount, commentCount, indexedAt, labels
+        case moderationState
     }
 
     public init(from decoder: Decoder) throws {
@@ -83,6 +90,7 @@ public struct VideoPostView: Decodable, Sendable, Equatable, Identifiable {
         // One malformed label drops that label, not the post.
         labels = (try? container.decodeIfPresent([Lenient<ATLabel>].self, forKey: .labels))?
             .compactMap(\.value) ?? []
+        moderationState = try? container.decodeIfPresent(ModerationState.self, forKey: .moderationState)
     }
 }
 
@@ -289,10 +297,16 @@ public struct AppViewClient: Sendable {
     private let xrpc: XRPCClient
     /// Labelers whose labels to ask for on every read.
     public let labelers: [LabelerSubscription]
+    /// The AppView's service DID: the audience of service-auth tokens that
+    /// tell it who is asking (only authors' screening states need one). By
+    /// default the `did:web` of its host; see ``didWeb(for:)``.
+    public let serviceDID: String?
 
-    public init(serviceURL: URL, labelers: [LabelerSubscription] = [], transport: any HTTPTransport = URLSessionTransport()) {
+    public init(serviceURL: URL, labelers: [LabelerSubscription] = [], serviceDID: String? = nil,
+                transport: any HTTPTransport = URLSessionTransport()) {
         self.xrpc = XRPCClient(serviceURL: serviceURL, transport: transport)
         self.labelers = labelers
+        self.serviceDID = serviceDID ?? Self.didWeb(for: serviceURL)
     }
 
     /// A read that carries `atproto-accept-labelers`, so the AppView attaches
@@ -303,8 +317,10 @@ public struct AppViewClient: Sendable {
     }
 
     /// A read whose parameters repeat a name, such as an array parameter.
-    func query<Output: Decodable>(_ nsid: String, queryItems: [URLQueryItem], as type: Output.Type) async throws -> Output {
-        try await xrpc.query(nsid, queryItems: queryItems, headers: headers, as: type)
+    func query<Output: Decodable>(_ nsid: String, queryItems: [URLQueryItem], extraHeaders: [String: String] = [:],
+                                  as type: Output.Type) async throws -> Output {
+        try await xrpc.query(nsid, queryItems: queryItems, headers: headers.merging(extraHeaders) { _, extra in extra },
+                             as: type)
     }
 
     private var headers: [String: String] {

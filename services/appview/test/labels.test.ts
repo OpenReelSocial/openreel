@@ -2,7 +2,7 @@ import { P256Keypair, Secp256k1Keypair } from '@atproto/crypto'
 import { encode } from '@atproto/lex-cbor'
 import { describe, expect, it } from 'vitest'
 
-import { parseLabelers } from '../src/config.ts'
+import { parseLabelers, readConfig } from '../src/config.ts'
 import { BadFrame, parseFrame } from '../src/labels/frames.ts'
 import { DidLabelerResolver, parseLabelerDocument } from '../src/labels/identity.ts'
 import { subscribeLabelsUrl } from '../src/labels/subscription.ts'
@@ -214,6 +214,23 @@ describe('LABELERS', () => {
     expect(() => parseLabelers('did:key:zabc')).toThrow(/did:plc or did:web/)
     expect(() => parseLabelers(`${LABELER}=ftp://x`)).toThrow(/endpoint/)
     expect(() => parseLabelers(`${LABELER},${LABELER}`)).toThrow(/twice/)
+  })
+
+  it('takes the first labeler as the baseline one unless BASELINE_LABELER says otherwise', () => {
+    const base = { DATABASE_URL: 'postgres://x' }
+    expect(readConfig(base).baselineLabeler).toBeUndefined()
+    expect(readConfig({ ...base, LABELERS: `${LABELER},${OTHER}` }).baselineLabeler).toBe(LABELER)
+    expect(
+      readConfig({ ...base, LABELERS: `${LABELER},${OTHER}`, BASELINE_LABELER: OTHER })
+        .baselineLabeler,
+    ).toBe(OTHER)
+    expect(
+      readConfig({ ...base, LABELERS: LABELER, BASELINE_LABELER: 'off' }).baselineLabeler,
+    ).toBeUndefined()
+    // Its labels are only stored if the AppView subscribes to it.
+    expect(() => readConfig({ ...base, LABELERS: LABELER, BASELINE_LABELER: OTHER })).toThrow(
+      /BASELINE_LABELER/,
+    )
   })
 
   it('builds the subscribeLabels URL from an http(s) or ws(s) base', () => {

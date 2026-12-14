@@ -45,8 +45,18 @@
           "type": "array",
           "description": "Moderation labels on the post or its author from the labelers the request asked for (atproto-accept-labelers), plus the author's self-labels. For a Bluesky video post, also those of Bluesky's moderation service, which the AppView always applies to them. Retracted (neg) and expired labels may be included; clients resolve them.",
           "items": { "type": "ref", "ref": "com.atproto.label.defs#label" }
+        },
+        "moderationState": {
+          "type": "ref",
+          "ref": "#moderationState",
+          "description": "Where the post stands in the AppView's screening before feed discovery. Only set when the request is authenticated as the post's author (service auth from the author's PDS); never sent to anyone else, because it can reveal that a post is awaiting human review. Absent when the requester is not the author, when the AppView does not screen posts, and on Bluesky video posts."
         }
       }
+    },
+    "moderationState": {
+      "type": "string",
+      "description": "A post's screening state, as shown to its author. 'pending': still processing, or not yet screened. 'approved': screened and labelled safe by the baseline labeler, so it can appear in discovery feeds. 'review': flagged by automated screening and waiting for a moderator. 'labeled': a moderator or the baseline labeler put a label on it (such as nsfw) instead of approving it; it is shown with that label but not in safe-only discovery. 'blocked': taken down, or hidden by the baseline labeler; it is not shown in feeds. 'failed': the video could not be processed or screened, and a moderator has been asked to look at it. Clients should treat a value they do not recognize as 'pending'.",
+      "knownValues": ["pending", "approved", "review", "labeled", "blocked", "failed"]
     },
     "commentView": {
       "type": "object",

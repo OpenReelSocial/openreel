@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Automated video classification for OpenReel moderation (ADR-0013)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    # Speech screening (CLASSIFIER_AUDIO, off by default); imported only when on.
+    "faster-whisper>=1.2.1,<2",
     "httpx>=0.28,<0.29",
     "numpy>=2.2,<3",
     "onnxruntime>=1.22,<2",

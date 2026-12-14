@@ -3,7 +3,8 @@
 `services/classifier/` scans every published video and records the outcome
 in Ozone: moderation layers 1 (hash matching) and 3 (automated
 classification) from the plan's §5.8.1. The decisions and alternatives are
-in [ADR-0013](../adr/0013-automated-classification-pipeline.md). How the
+in [ADR-0013](../adr/0013-automated-classification-pipeline.md) and its
+2026-12-13 amendment (screening states, audio). How the
 layers fit together is in [moderation.md](moderation.md).
 
 It is the repository's only Python service (ADR-0002): Python 3.12, managed
@@ -16,11 +17,13 @@ media worker ── video_media.status = 'ready' ──▶ classifier (polls, cu
 media CDN ◀────────────────────────────────────────┘ ffmpeg: 8 frames
                                                    │ PDQ vs hash list → match? block
                                                    │ NSFW model → max score ≥ threshold? review
+                                                   │ (CLASSIFIER_AUDIO=on) speech → word list hit? review
                                                    ▼ else safe
 Ozone ◀── tools.ozone.moderation.emitEvent (takedown | report | label 'safe')
   │ subscribeLabels
   ▼
 AppView label table ──▶ feedgen (FEEDGEN_SAFE_ONLY admits only 'safe')
+     + video_media.screening (the classifier's outcome) ──▶ the author's moderationState
 ```
 
 ## Layout
@@ -28,10 +31,12 @@ AppView label table ──▶ feedgen (FEEDGEN_SAFE_ONLY admits only 'safe')
 | Path | What |
 |---|---|
 | `src/classifier/worker.py` | The loop: cursor, retries, acting on verdicts |
-| `src/classifier/db.py` | Reads `video_media` and `video_post`; writes only `sync_cursor` (`classifier`) |
+| `src/classifier/db.py` | Reads `video_media` and `video_post`; writes `sync_cursor` (`classifier`) and `video_media.screening` |
 | `src/classifier/frames.py` | Picks the smallest HLS variant and samples frames with ffmpeg |
 | `src/classifier/hashing.py` | PDQ hashes and the known-bad list |
 | `src/classifier/nsfw.py` | The ONNX NSFW model |
+| `src/classifier/audio.py` | Speech screening: audio from the rendition, Whisper, the word list |
+| `src/classifier/audio_assets.py` | Pinned, digest-checked downloads of the speech model and list |
 | `src/classifier/decide.py` | The §5.8.2 decision as a pure function |
 | `src/classifier/ozone.py` | Ozone `emitEvent` and the AppView takedown |
 | `src/classifier/app.py` | `GET /health`, `GET /status` |
@@ -78,6 +83,12 @@ cursor), and the last error.
 | `CLASSIFIER_BATCH_SIZE` | `20` | Videos per poll |
 | `CLASSIFIER_FFMPEG_TIMEOUT_S` | `120` | Per-video frame sampling limit |
 | `CLASSIFIER_MODEL_DIR` | `/models` | Where `nsfw.onnx` and `nsfw.json` are; the image bakes them in |
+| `CLASSIFIER_AUDIO` | `off` | `on` adds speech screening (below). Off changes nothing |
+| `CLASSIFIER_AUDIO_MODEL` | `tiny` | `tiny` or `base` (faster-whisper) |
+| `CLASSIFIER_AUDIO_DIR` | `/models/audio` | Where the model and default list are downloaded on first start; mount a volume to keep them |
+| `CLASSIFIER_AUDIO_LEXICON` | — | Your own word list instead of the default |
+| `CLASSIFIER_AUDIO_LANGUAGE` | `en` | Spoken language given to Whisper |
+| `CLASSIFIER_AUDIO_MAX_S` | `180` | Seconds of audio transcribed, from the start |
 | `PORT` | `3007` | HTTP port |
 
 ## Supplying a known-bad hash list
@@ -102,6 +113,46 @@ A matching frame takes the post down in Ozone at once and never reaches
 review. Treat the list itself as sensitive: do not log it, copy it into
 images, or keep it in Parameter Store values readable by other services.
 
+## What the author sees
+
+After acting on a video, the classifier stores its outcome on the video's
+row: `video_media.screening` is `safe`, `review`, `block`, or `failed`
+(unclassifiable), with `screened_at`. A dry run stores nothing. The AppView
+combines it with the baseline labeler's labels and takedowns into the
+author-only `moderationState` (pending, approved, review, labeled, blocked,
+failed); see [moderation.md](moderation.md#screening-states-author-only).
+
+## Audio screening (off by default)
+
+With `CLASSIFIER_AUDIO=on`, each video not already blocked by a hash match
+also has its speech screened: the first `CLASSIFIER_AUDIO_MAX_S` seconds of
+the smallest rendition's audio, decoded to 16 kHz mono by single-threaded
+ffmpeg, are transcribed by faster-whisper (`tiny`, int8, one thread, VAD on)
+and matched against a word list as whole words and phrases. Any match sends
+the video to review (`reasonRude`, with the terms and a transcript excerpt)
+instead of `safe`; it never blocks, and a clean transcript changes nothing.
+A transcription error is retried, then reported as unclassifiable. Costs and
+the reasoning are in the ADR-0013 amendment.
+
+On the first start with audio on, the worker downloads the model (75 MB for
+`tiny`) and the default list from pinned revisions, checks each file's
+SHA-256, and keeps them in `CLASSIFIER_AUDIO_DIR`. If it cannot, it exits
+instead of running without the screen. To fetch ahead of time, or for the
+real-model test:
+
+```sh
+cd services/classifier && uv run python -m classifier.audio_assets .models/audio tiny
+```
+
+**The word list.** The default is the English list from
+[List of Dirty, Naughty, Obscene, and Otherwise Bad Words](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words)
+(Shutterstock and contributors, CC-BY-4.0), downloaded, not copied into the
+repository. It is mostly profanity, so expect videos that merely swear in
+the review queue; for real traffic, supply a narrower list with
+`CLASSIFIER_AUDIO_LEXICON`: one term per line, `#` for comments, and
+optionally a tab and the label a moderator should consider
+(`<term>	<label>`). Like the hash list, keep it out of the repository.
+
 ## Re-running
 
 The cursor is the `sync_cursor` row named `classifier`. Deleting it makes
@@ -122,4 +173,5 @@ delete from sync_cursor where name = 'classifier';
   become `ready` again.
 - `did:web` authors' videos never transcode (ADR-0006), so they are never
   classified either.
-- Audio and graphic violence are not classified yet (ADR-0013, *Deferred*).
+- Graphic violence is not classified yet (ADR-0013, *Deferred*). Audio is
+  screened only with `CLASSIFIER_AUDIO=on`, by a word list, in one language.

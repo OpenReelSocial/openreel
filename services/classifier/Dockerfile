@@ -44,6 +44,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 1000 --create-home classifier
 COPY --from=export /models /models
+# Audio screening (CLASSIFIER_AUDIO=on, off by default) downloads its model
+# and word list here on first start; nothing for it is baked in.
+RUN mkdir -p /models/audio && chown classifier /models/audio
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 CLASSIFIER_MODEL_DIR=/models
 USER classifier

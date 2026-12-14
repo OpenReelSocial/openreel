@@ -15,6 +15,14 @@ Order and failure rules (ADR-0013):
   human looks at it, and passed. It never gets `safe`.
 - In a dry run the cursor lives in memory only, so turning Ozone on later
   classifies everything for real.
+- Once every post using a video has been acted on, the outcome is stored on
+  the video (`video_media.screening`) for the AppView to show the author. A
+  database error there stops the batch before the cursor moves, so the video
+  is acted on again (Ozone refuses the repeats) and recorded next time. Dry
+  runs record nothing.
+- With audio screening on, speech is screened only when no hash matched, and
+  a decoding or transcription failure is a failure like any other: retried,
+  then reported, never `safe`.
 """
 
 from __future__ import annotations
@@ -28,6 +36,7 @@ from typing import Any
 
 import httpx
 
+from .audio import AudioScreen
 from .config import Config
 from .db import Post, ReadyMedia, Store
 from .decide import Outcome, Verdict, decide
@@ -64,6 +73,7 @@ class Worker:
         scorer: FrameScorer,
         hashes: HashList,
         http: httpx.Client,
+        audio: AudioScreen | None = None,
     ) -> None:
         self._config = config
         self._store = store
@@ -71,6 +81,7 @@ class Worker:
         self._scorer = scorer
         self._hashes = hashes
         self._http = http
+        self._audio = audio
         self._persist = not config.dry_run
         self._cursor: int | None = None
         self._attempts: dict[tuple[str, str], int] = {}
@@ -148,7 +159,7 @@ class Worker:
                 "dependency unavailable; will retry", extra={**context, "error": str(error)}
             )
             raise RetryLater from error
-        except Exception as error:  # FrameError, Rejected, model or decoding errors
+        except Exception as error:  # FrameError, AudioError, Rejected, model or decoding errors
             attempts = self._attempts.get(key, 0) + 1
             self._attempts[key] = attempts
             message = f"{type(error).__name__}: {error}"
@@ -167,6 +178,7 @@ class Worker:
             return
 
         self._attempts.pop(key, None)
+        self._record(media, verdict.outcome.value)
         self.stats.outcomes[verdict.outcome.value] += 1
         self.stats.last_classified_at = datetime.now(UTC).isoformat()
         log.info(
@@ -177,6 +189,14 @@ class Worker:
                 "nsfwScore": verdict.nsfw_score,
                 "frames": verdict.frames,
                 "posts": len(posts),
+                **(
+                    {}
+                    if verdict.audio is None
+                    else {
+                        "audioMatches": len(verdict.audio.matches),
+                        "audioS": verdict.audio.seconds,
+                    }
+                ),
                 "ms": round((time.monotonic() - started) * 1000),
             },
         )
@@ -193,6 +213,12 @@ class Worker:
             except Unavailable as error:
                 self._record_error(str(error))
                 raise RetryLater from error
+        self._record(media, "failed")
+
+    def _record(self, media: ReadyMedia, outcome: str) -> None:
+        """Stores the outcome for the AppView; not in a dry run, where nothing was sent."""
+        if self._persist:
+            self._store.record_screening(media, outcome)
 
     def _act(self, post: Post, video_cid: str, verdict: Verdict) -> None:
         if verdict.outcome is Outcome.BLOCK:
@@ -218,12 +244,15 @@ class Worker:
         )
         match = self._hash_match(frames)
         scores = [] if match is not None else self._scorer.score(frames)
+        # Speech is screened only when it can still matter: a match is blocked anyway.
+        audio = self._audio.screen(variant) if self._audio is not None and match is None else None
         return decide(
             hash_match=match,
             nsfw_scores=scores,
             threshold=self._config.nsfw_threshold,
             frames=len(frames),
             model=self._scorer.name,
+            audio=audio,
         )
 
     def _hash_match(self, frames: list) -> HashMatch | None:
@@ -246,6 +275,7 @@ class Worker:
             "model": self._scorer.name,
             "nsfwThreshold": self._config.nsfw_threshold,
             "hashListSize": len(self._hashes),
+            "audio": None if self._audio is None else self._audio.name,
             "cursor": self._cursor,
             "outcomes": dict(self.stats.outcomes),
             "skipped": self.stats.skipped,

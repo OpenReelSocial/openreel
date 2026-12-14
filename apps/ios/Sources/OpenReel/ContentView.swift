@@ -88,7 +88,9 @@ struct ContentView: View {
                     target: ProfileTarget(did: session.did.rawValue,
                                           displayHandle: session.handle.map { "@\($0.rawValue)" } ?? session.did.rawValue),
                     appView: Backend.current.appViewClient(),
-                    moderation: moderation
+                    moderation: moderation,
+                    // Your own videos show where they stand in screening.
+                    authorTokens: AuthorTokens(manager: auth.manager, appView: Backend.current.appViewClient())
                 )
             }
             openProfile = nil

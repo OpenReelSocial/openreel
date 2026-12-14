@@ -1281,7 +1281,7 @@ export const schemaDict = {
       main: {
         type: 'query',
         description:
-          "Get one account's video posts from an AppView, newest first, hydrated like getFeed. Posts the AppView cannot play (not indexed yet, media not ready, deleted, or taken down) are omitted; an account with none returns an empty feed.",
+          "Get one account's video posts from an AppView, newest first, hydrated like getFeed. Posts the AppView cannot play (not indexed yet, media not ready, deleted, or taken down) are omitted; an account with none returns an empty feed. When the request carries service auth from the account itself (addressed to the AppView's DID and scoped to this method), each post view also carries its moderationState.",
         parameters: {
           type: 'params',
           required: ['actor'],
@@ -1710,7 +1710,26 @@ export const schemaDict = {
               ref: 'lex:com.atproto.label.defs#label',
             },
           },
+          moderationState: {
+            type: 'ref',
+            ref: 'lex:social.openreel.video.defs#moderationState',
+            description:
+              "Where the post stands in the AppView's screening before feed discovery. Only set when the request is authenticated as the post's author (service auth from the author's PDS); never sent to anyone else, because it can reveal that a post is awaiting human review. Absent when the requester is not the author, when the AppView does not screen posts, and on Bluesky video posts.",
+          },
         },
+      },
+      moderationState: {
+        type: 'string',
+        description:
+          "A post's screening state, as shown to its author. 'pending': still processing, or not yet screened. 'approved': screened and labelled safe by the baseline labeler, so it can appear in discovery feeds. 'review': flagged by automated screening and waiting for a moderator. 'labeled': a moderator or the baseline labeler put a label on it (such as nsfw) instead of approving it; it is shown with that label but not in safe-only discovery. 'blocked': taken down, or hidden by the baseline labeler; it is not shown in feeds. 'failed': the video could not be processed or screened, and a moderator has been asked to look at it. Clients should treat a value they do not recognize as 'pending'.",
+        knownValues: [
+          'pending',
+          'approved',
+          'review',
+          'labeled',
+          'blocked',
+          'failed',
+        ],
       },
       commentView: {
         type: 'object',
@@ -1831,6 +1850,70 @@ export const schemaDict = {
             description: 'The video is not indexed or was removed.',
           },
         ],
+      },
+    },
+  },
+  SocialOpenreelVideoGetModerationStates: {
+    lexicon: 1,
+    id: 'social.openreel.video.getModerationStates',
+    defs: {
+      main: {
+        type: 'query',
+        description:
+          "Get the screening state of some of the requester's own video posts, including ones the AppView cannot play yet (still processing, failed, or taken down). Requires service auth from the requester's PDS, addressed to the AppView's DID and scoped to this method. URIs of other accounts' posts, and posts the AppView has never seen, are left out of the output rather than reported as errors, so the method reveals nothing about posts that are not the requester's.",
+        parameters: {
+          type: 'params',
+          required: ['uris'],
+          properties: {
+            uris: {
+              type: 'array',
+              description: "AT-URIs of the requester's video posts.",
+              minLength: 1,
+              maxLength: 25,
+              items: {
+                type: 'string',
+                format: 'at-uri',
+              },
+            },
+          },
+        },
+        output: {
+          encoding: 'application/json',
+          schema: {
+            type: 'object',
+            required: ['states'],
+            properties: {
+              states: {
+                type: 'array',
+                items: {
+                  type: 'ref',
+                  ref: 'lex:social.openreel.video.getModerationStates#postState',
+                },
+              },
+            },
+          },
+        },
+        errors: [
+          {
+            name: 'AuthenticationRequired',
+            description:
+              "No valid service-auth token from the requester's PDS.",
+          },
+        ],
+      },
+      postState: {
+        type: 'object',
+        required: ['uri', 'state'],
+        properties: {
+          uri: {
+            type: 'string',
+            format: 'at-uri',
+          },
+          state: {
+            type: 'ref',
+            ref: 'lex:social.openreel.video.defs#moderationState',
+          },
+        },
       },
     },
   },
@@ -2006,5 +2089,7 @@ export const ids = {
   SocialOpenreelVideoComment: 'social.openreel.video.comment',
   SocialOpenreelVideoDefs: 'social.openreel.video.defs',
   SocialOpenreelVideoGetComments: 'social.openreel.video.getComments',
+  SocialOpenreelVideoGetModerationStates:
+    'social.openreel.video.getModerationStates',
   SocialOpenreelVideoPost: 'social.openreel.video.post',
 } as const

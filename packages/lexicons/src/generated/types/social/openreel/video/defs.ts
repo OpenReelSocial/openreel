@@ -38,6 +38,7 @@ export interface PostView {
   indexedAt: string
   /** Moderation labels on the post or its author from the labelers the request asked for (atproto-accept-labelers), plus the author's self-labels. For a Bluesky video post, also those of Bluesky's moderation service, which the AppView always applies to them. Retracted (neg) and expired labels may be included; clients resolve them. */
   labels?: ComAtprotoLabelDefs.Label[]
+  moderationState?: ModerationState
 }
 
 const hashPostView = 'postView'
@@ -49,6 +50,16 @@ export function isPostView<V>(v: V) {
 export function validatePostView<V>(v: V) {
   return validate<PostView & V>(v, id, hashPostView)
 }
+
+/** A post's screening state, as shown to its author. 'pending': still processing, or not yet screened. 'approved': screened and labelled safe by the baseline labeler, so it can appear in discovery feeds. 'review': flagged by automated screening and waiting for a moderator. 'labeled': a moderator or the baseline labeler put a label on it (such as nsfw) instead of approving it; it is shown with that label but not in safe-only discovery. 'blocked': taken down, or hidden by the baseline labeler; it is not shown in feeds. 'failed': the video could not be processed or screened, and a moderator has been asked to look at it. Clients should treat a value they do not recognize as 'pending'. */
+export type ModerationState =
+  | 'pending'
+  | 'approved'
+  | 'review'
+  | 'labeled'
+  | 'blocked'
+  | 'failed'
+  | (string & {})
 
 /** A comment hydrated by an AppView. */
 export interface CommentView {

@@ -6,7 +6,9 @@ labeler (ADR-0009), authenticated with Ozone's admin password:
 - safe   → `modEventLabel` creating `safe`, which Ozone signs and publishes
            on `subscribeLabels` like any moderator label.
 - review → `modEventReport`, which opens the subject in Ozone's review queue
-           with the candidate label and score in the comment.
+           with the candidate label and score in the comment (`reasonSexual`),
+           or, when only the speech screen flagged it, the matched terms and
+           a transcript excerpt (`reasonRude`).
 - block  → `modEventTakedown` with the video blob (Ozone also applies
            `!takedown` and pushes the blob takedown to the PDS), and, when
            configured, `com.atproto.admin.updateSubjectStatus` on the AppView
@@ -131,20 +133,42 @@ class OzoneModerator:
         )
 
     def flag_for_review(self, post: Post, video_cid: str, verdict: Verdict) -> None:
+        audio = verdict.audio
+        if audio is not None and audio.flagged and not verdict.frames_flagged:
+            proposal = (
+                f"proposes label '{verdict.candidate_label}'"
+                if verdict.candidate_label
+                else "proposes no label"
+            )
+            comment = (
+                f"Automated speech screen {proposal}: {audio.summary()}. Transcripts and "
+                "word lists are error-prone; listen before acting. Apply a label, or clear "
+                f"it with the 'safe' label. Frames: {verdict.frames_summary()}."
+            )
+            if audio.excerpt:
+                comment += f' Transcript excerpt: "{audio.excerpt}"'
+            report_type = "com.atproto.moderation.defs#reasonRude"
+        else:
+            comment = (
+                f"Automated scan proposes label '{verdict.candidate_label}': "
+                f"{verdict.summary()}. Confirm by applying the label, or clear "
+                "it with the 'safe' label."
+            )
+            report_type = "com.atproto.moderation.defs#reasonSexual"
+        meta = {**self._meta(verdict), "candidateLabel": verdict.candidate_label}
+        if audio is not None:
+            meta["audioModel"] = audio.model
+            meta["audioMatches"] = len(audio.matches)
         self._emit(
             post,
             video_cid,
             {
                 "$type": "tools.ozone.moderation.defs#modEventReport",
-                "reportType": "com.atproto.moderation.defs#reasonSexual",
-                "comment": (
-                    f"Automated scan proposes label '{verdict.candidate_label}': "
-                    f"{verdict.summary()}. Confirm by applying the label, or clear "
-                    "it with the 'safe' label."
-                ),
+                "reportType": report_type,
+                "comment": comment,
             },
             f"{TOOL_NAME}:review:{verdict.model}:{video_cid}",
-            {**self._meta(verdict), "candidateLabel": verdict.candidate_label},
+            meta,
             with_blob=True,
         )
 

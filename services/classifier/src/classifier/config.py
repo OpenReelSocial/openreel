@@ -44,6 +44,18 @@ class Config:
     #: Attempts on one video before it is reported for human review instead.
     max_attempts: int = 3
     ffmpeg_timeout_s: float = 120.0
+    #: Screen speech too (ADR-0013 amendment). Off by default; off changes nothing.
+    audio: bool = False
+    #: faster-whisper model size: "tiny" or "base" (see audio_assets.MODELS).
+    audio_model: str = "tiny"
+    #: Where the speech model and lexicon are downloaded on first start.
+    audio_dir: Path = Path("/models/audio")
+    #: A lexicon file to use instead of the downloaded default.
+    audio_lexicon: Path | None = None
+    #: Spoken language passed to Whisper; skips language detection.
+    audio_language: str = "en"
+    #: Only this much audio from the start of a video is transcribed.
+    audio_max_s: float = 180.0
 
     @property
     def dry_run(self) -> bool:
@@ -78,6 +90,13 @@ def _optional(env: Mapping[str, str], name: str) -> str | None:
     return value or None
 
 
+def _switch(env: Mapping[str, str], name: str) -> bool:
+    raw = env.get(name, "").strip().lower() or "off"
+    if raw not in ("on", "off"):
+        raise ConfigError(f'{name} must be "on" or "off", got {raw!r}')
+    return raw == "on"
+
+
 def load_config(env: Mapping[str, str] = os.environ) -> Config:
     database_url = _optional(env, "DATABASE_URL")
     if database_url is None:
@@ -106,6 +125,13 @@ def load_config(env: Mapping[str, str] = os.environ) -> Config:
         raise ConfigError("CLASSIFIER_NSFW_THRESHOLD must be in (0, 1]")
 
     hash_list = _optional(env, "CLASSIFIER_HASH_LIST")
+    audio_model = env.get("CLASSIFIER_AUDIO_MODEL", "").strip() or "tiny"
+    if audio_model not in ("tiny", "base"):
+        raise ConfigError(f'CLASSIFIER_AUDIO_MODEL must be "tiny" or "base", got {audio_model!r}')
+    audio_lexicon = _optional(env, "CLASSIFIER_AUDIO_LEXICON")
+    audio_max_s = _float(env, "CLASSIFIER_AUDIO_MAX_S", 180.0)
+    if audio_max_s <= 0:
+        raise ConfigError("CLASSIFIER_AUDIO_MAX_S must be positive")
     return Config(
         database_url=database_url,
         media_url=media_url.rstrip("/"),
@@ -127,4 +153,10 @@ def load_config(env: Mapping[str, str] = os.environ) -> Config:
         batch_size=_int(env, "CLASSIFIER_BATCH_SIZE", 20, minimum=1),
         max_attempts=_int(env, "CLASSIFIER_MAX_ATTEMPTS", 3, minimum=1),
         ffmpeg_timeout_s=_float(env, "CLASSIFIER_FFMPEG_TIMEOUT_S", 120.0),
+        audio=_switch(env, "CLASSIFIER_AUDIO"),
+        audio_model=audio_model,
+        audio_dir=Path(env.get("CLASSIFIER_AUDIO_DIR", "").strip() or "/models/audio"),
+        audio_lexicon=Path(audio_lexicon) if audio_lexicon else None,
+        audio_language=env.get("CLASSIFIER_AUDIO_LANGUAGE", "").strip() or "en",
+        audio_max_s=audio_max_s,
     )

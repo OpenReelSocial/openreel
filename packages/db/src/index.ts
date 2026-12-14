@@ -16,6 +16,7 @@ export {
   type VideoPostStatsTable,
   type VideoPostSource,
   type VideoPostTable,
+  type VideoScreening,
   type WatchEventTable,
 } from './database.ts'
 export { createMigrator, getMigrationStatus, migrateToLatest, resetDatabase } from './migrate.ts'
