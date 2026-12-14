@@ -22,6 +22,21 @@ final class SignInInputTests: XCTestCase {
             XCTAssertThrowsError(try SignInInput.parse(bad, allowInsecureLocalhost: false), bad)
         }
     }
+
+    func testServerAddressesTreatBareNamesAsHosts() throws {
+        // On the sign-in screen this would be a handle; here it is a server.
+        XCTAssertEqual(try SignInInput.parseServer(" pds.example.com ", allowInsecureLocalhost: false),
+                       URL(string: "https://pds.example.com")!)
+        XCTAssertEqual(try SignInInput.parseServer("https://PDS.example.com/xrpc", allowInsecureLocalhost: false),
+                       URL(string: "https://pds.example.com")!)
+        XCTAssertEqual(try SignInInput.parseServer("localhost:3000", allowInsecureLocalhost: true),
+                       URL(string: "http://localhost:3000")!)
+        XCTAssertThrowsError(try SignInInput.parseServer("http://pds.example.com", allowInsecureLocalhost: true))
+        XCTAssertThrowsError(try SignInInput.parseServer("http://localhost:3000", allowInsecureLocalhost: false))
+        for bad in ["", "@alice.example.com", "did:plc:abc", "not a server", "intranet"] {
+            XCTAssertThrowsError(try SignInInput.parseServer(bad, allowInsecureLocalhost: false), bad)
+        }
+    }
 }
 
 final class SessionManagerTests: XCTestCase {
@@ -223,6 +238,95 @@ final class SessionManagerTests: XCTestCase {
         XCTAssertEqual(session.did, Fixtures.did)
         XCTAssertEqual(session.handle, Fixtures.handle)
         XCTAssertEqual(session.pdsURL, Fixtures.pds)
+    }
+
+    // MARK: - Create account
+
+    func testBeginAccountCreationAsksServerForSignUp() async throws {
+        Fixtures.stubIdentityAndDiscovery(transport)
+        stubPAR()
+
+        let pending = try await manager.beginAccountCreation(server: "pds.example.com")
+
+        let par = try XCTUnwrap(transport.requests(matching: parURL).last).formBody
+        XCTAssertEqual(par["prompt"], "create")
+        XCTAssertNil(par["login_hint"])
+        XCTAssertEqual(par["client_id"], Fixtures.client.clientID)
+        XCTAssertEqual(par["redirect_uri"], Fixtures.client.redirectURI)
+        XCTAssertEqual(par["scope"], "atproto transition:generic")
+        XCTAssertEqual(par["code_challenge"], pending.pkce.codeChallenge)
+        XCTAssertEqual(par["state"], pending.state)
+        XCTAssertNil(pending.expectedIdentity)
+        XCTAssertEqual(pending.authorizationURL.queryParameters["request_uri"], "urn:ietf:params:oauth:request_uri:req-1")
+        // Nothing about the account is known yet, so nothing is resolved.
+        XCTAssertTrue(transport.requests(matching: Fixtures.plc.absoluteString).isEmpty)
+    }
+
+    func testAccountCreationFinishesLikeServerFirstSignIn() async throws {
+        Fixtures.stubIdentityAndDiscovery(transport)
+        stubPAR()
+        transport.json("POST", tokenURL, Fixtures.tokenJSON())
+
+        let pending = try await manager.beginAccountCreation(server: "https://pds.example.com", redirectURI: "http://127.0.0.1:49152/oauth/callback")
+        XCTAssertEqual(transport.requests(matching: parURL).last?.formBody["redirect_uri"], "http://127.0.0.1:49152/oauth/callback")
+
+        let session = try await manager.completeSignIn(callbackURL: callback(state: pending.state), pending: pending)
+
+        XCTAssertEqual(session.did, Fixtures.did)
+        XCTAssertEqual(session.handle, Fixtures.handle)
+        XCTAssertEqual(session.pdsURL, Fixtures.pds)
+        XCTAssertEqual(try store.load(), session)
+    }
+
+    func testAccountCreationRejectsAccountHostedElsewhere() async throws {
+        Fixtures.stubIdentityAndDiscovery(transport)
+        stubPAR()
+        transport.json("POST", tokenURL, Fixtures.tokenJSON())
+        // The new DID's document names a PDS this authorization server does not serve.
+        var document = Fixtures.didDocumentJSON
+        document["service"] = [["id": "#atproto_pds", "type": "AtprotoPersonalDataServer", "serviceEndpoint": "https://other.example.net"]]
+        transport.json("GET", Fixtures.plc.appending(path: Fixtures.did.rawValue).absoluteString, document)
+        transport.json("GET", "https://other.example.net/.well-known/oauth-protected-resource",
+                       ["resource": "https://other.example.net", "authorization_servers": ["https://other.example.net"]])
+        var otherServer = Fixtures.authServerJSON
+        otherServer["issuer"] = "https://other.example.net"
+        transport.json("GET", "https://other.example.net/.well-known/oauth-authorization-server", otherServer)
+
+        let pending = try await manager.beginAccountCreation(server: "pds.example.com")
+        do {
+            _ = try await manager.completeSignIn(callbackURL: callback(state: pending.state), pending: pending)
+            XCTFail("expected issuerMismatch")
+        } catch ATProtoError.issuerMismatch {
+        } catch {
+            XCTFail("unexpected \(error)")
+        }
+        XCTAssertNil(try store.load())
+    }
+
+    func testAccountCreationFailsClearlyWhenServerCannotSignUp() async {
+        var json = Fixtures.authServerJSON
+        json["prompt_values_supported"] = ["none", "login", "consent", "select_account"]
+        Fixtures.stubIdentityAndDiscovery(transport)
+        transport.json("GET", Fixtures.pds.appending(path: ".well-known/oauth-authorization-server").absoluteString, json)
+        stubPAR()
+
+        do {
+            _ = try await manager.beginAccountCreation(server: "pds.example.com")
+            XCTFail("expected accountCreationUnsupported")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .accountCreationUnsupported(server: "pds.example.com"))
+        }
+        XCTAssertTrue(transport.requests(matching: parURL).isEmpty)
+    }
+
+    func testAccountCreationRejectsHandles() async {
+        do {
+            _ = try await manager.beginAccountCreation(server: "@alice.example.com")
+            XCTFail("expected invalidIdentifier")
+        } catch {
+            XCTAssertEqual(error as? ATProtoError, .invalidIdentifier("@alice.example.com"))
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
     }
 
     // MARK: - Restore

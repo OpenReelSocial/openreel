@@ -23,6 +23,10 @@ public enum ATProtoError: Error, Equatable, Sendable {
     /// Resource-server or authorization-server metadata failed validation.
     case invalidServerMetadata(String)
 
+    /// The server's authorization server does not offer account creation
+    /// (`prompt=create`), so a new account has to be made some other way.
+    case accountCreationUnsupported(server: String)
+
     /// The authorization server rejected the flow (`access_denied`, etc.) or
     /// the token/PAR endpoint returned an OAuth error.
     case oauth(error: String, description: String?)

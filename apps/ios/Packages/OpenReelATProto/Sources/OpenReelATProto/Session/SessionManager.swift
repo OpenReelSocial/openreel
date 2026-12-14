@@ -54,6 +54,26 @@ enum SignInInput: Equatable {
         }
         throw ATProtoError.invalidIdentifier(raw)
     }
+
+    /// A server address typed on the create-account screen. Unlike `parse`,
+    /// a bare name such as `pds.example.com` means the server at that host,
+    /// not a handle, and `https://` is assumed.
+    static func parseServer(_ raw: String, allowInsecureLocalhost: Bool) throws -> URL {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !text.hasPrefix("@"), !DID.isDIDString(text) else {
+            throw ATProtoError.invalidIdentifier(raw)
+        }
+        let lowered = text.lowercased()
+        let hasScheme = lowered.hasPrefix("https://") || lowered.hasPrefix("http://")
+        let insecureLocal = allowInsecureLocalhost && lowered.hasPrefix("localhost")
+        // Only the origin is kept, and hosts are case-insensitive.
+        let candidate = hasScheme ? lowered : (insecureLocal ? "http://\(lowered)" : "https://\(lowered)")
+        if case let .server(url) = try parse(candidate, allowInsecureLocalhost: allowInsecureLocalhost),
+           let host = url.hostName, host.contains(".") || url.isLoopbackHost {
+            return url
+        }
+        throw ATProtoError.invalidIdentifier(raw)
+    }
 }
 
 /// Owns the signed-in session: starting and finishing the OAuth flow,
@@ -145,6 +165,47 @@ public actor ATProtoSessionManager {
             server = try await discovery.authorizationServer(forHost: url)
         }
 
+        return try await pushAuthorization(
+            parameters, server: server, expectedIdentity: expectedIdentity,
+            redirectURI: redirectURI, scope: scope
+        )
+    }
+
+    /// Starts OAuth with `prompt=create` at `server` (a PDS or entryway
+    /// address), so the server's own pages register the account (handle,
+    /// email, password, and an invite code if it needs one) and then ask the
+    /// user to approve OpenReel. The app never sees the password. Finish with
+    /// `completeSignIn`, which reads the new DID from the token and checks
+    /// that its PDS is served by this authorization server.
+    ///
+    /// Throws `accountCreationUnsupported` when the server does not advertise
+    /// `create` in `prompt_values_supported`; such a server would show its
+    /// sign-in page instead.
+    public func beginAccountCreation(server rawServer: String, redirectURI: String? = nil) async throws -> PendingAuthorization {
+        let host = try SignInInput.parseServer(rawServer, allowInsecureLocalhost: client.allowInsecureLocalhost)
+        let server = try await discovery.authorizationServer(forHost: host)
+        guard server.supportsAccountCreation else {
+            throw ATProtoError.accountCreationUnsupported(server: host.hostName ?? host.absoluteString)
+        }
+        let redirectURI = redirectURI ?? client.redirectURI
+        let scope = client.scope
+        return try await pushAuthorization(
+            [
+                "response_type": "code",
+                "redirect_uri": redirectURI,
+                "scope": scope,
+                "code_challenge_method": PKCE.codeChallengeMethod,
+                "prompt": "create",
+            ],
+            server: server, expectedIdentity: nil, redirectURI: redirectURI, scope: scope
+        )
+    }
+
+    /// Adds PKCE and `state`, pushes the request, and builds the URL to open.
+    private func pushAuthorization(_ parameters: [String: String], server: AuthorizationServerMetadata,
+                                   expectedIdentity: ResolvedIdentity?, redirectURI: String,
+                                   scope: String) async throws -> PendingAuthorization {
+        var parameters = parameters
         let key = keyFactory.makeKey()
         let pkce = PKCE.generate()
         let state = Data.random(count: 32).base64URLEncodedString()

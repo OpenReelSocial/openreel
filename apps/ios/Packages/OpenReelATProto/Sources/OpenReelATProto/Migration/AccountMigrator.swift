@@ -512,10 +512,6 @@ extension AccountMigrator {
     public static let submitPlcOperationNSID = "com.atproto.identity.submitPlcOperation"
 }
 
-struct ServiceAuthOutput: Decodable {
-    let token: String
-}
-
 struct CreateAccountInput: Encodable {
     let did: String
     let handle: String

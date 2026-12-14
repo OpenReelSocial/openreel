@@ -28,6 +28,8 @@ enum UserFacingError {
             return "Could not look up this account's server."
         case .invalidServerMetadata:
             return "That server does not support signing in with OpenReel."
+        case let .accountCreationUnsupported(server):
+            return "\(server) does not offer sign-up here. Create an account on its website, then sign in."
         case let .oauth(code, description):
             switch code {
             case "access_denied", "login_required", "consent_required":

@@ -51,10 +51,10 @@ struct ContentView: View {
             switch auth.phase {
             case .restoring:
                 ProgressView("Signing in…")
-            case let .signedOut(message):
-                SignInView(auth: auth, message: message)
-            case .signingIn:
-                SignInView(auth: auth, message: nil)
+            // One case so the view keeps its state (typed text, a pushed
+            // screen) while the browser handoff runs and when it fails.
+            case .signedOut, .signingIn:
+                SignInView(auth: auth)
             case .signedIn, .unavailable:
                 tabs
             }

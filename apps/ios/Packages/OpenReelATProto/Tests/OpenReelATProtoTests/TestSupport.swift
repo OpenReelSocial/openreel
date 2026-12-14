@@ -101,6 +101,7 @@ enum Fixtures {
             "code_challenge_methods_supported": ["S256"],
             "client_id_metadata_document_supported": true,
             "authorization_response_iss_parameter_supported": true,
+            "prompt_values_supported": ["none", "login", "consent", "select_account", "create"],
         ]
     }
 
