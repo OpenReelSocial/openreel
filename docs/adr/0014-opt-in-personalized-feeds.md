@@ -126,8 +126,12 @@ All three are SQL over existing tables at request time, with constants in
   `collaborative`): for each candidate, the sum over interest posts of
   co-engagement normalized like cosine similarity:
   `Σ 1 / sqrt(engagers(interest post) × engagers(candidate))` over every
-  other account that liked or finished both. A candidate needs at least two
-  such accounts, so one person's history cannot surface a post on its own.
+  other account that liked or finished both. One such account is enough to
+  recommend a candidate; more co-engagers raise its score. (Amended
+  2026-12-13: this first required two, which left the feed with almost
+  nothing to rank at OpenReel's size and contradicted the testing plan's
+  scenario that one similar viewer's finished watch makes a clip
+  recommended.)
   Normalized to 0-1, then `0.8 × similarity + 0.2 × recency`.
 - **Hybrid** (`hybrid`, "For you", `hybrid`): `0.4 × content + 0.4 ×
   collaborative + 0.2 × recency`, with **every fifth slot (20%) for

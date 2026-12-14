@@ -122,8 +122,8 @@ describe.skipIf(!hasDb)('personalized feeds against Postgres', () => {
     newbie = await post(NEWBIE, 'newbie', 2, ['music'])
     cook2 = await post(DOG2, 'cook2', 40, ['cooking'])
 
-    // Two other accounts liked the viewer's cat video and cfpick; only one
-    // liked it and cfweak, which is too few to recommend on.
+    // Two other accounts liked the viewer's cat video and cfpick; one liked
+    // it and cfweak, which is enough to recommend on but scores lower.
     for (const u of [U1, U2, U3]) await like(u, liked1)
     await like(U1, cfpick)
     await watch(U2, cfpick, 0.9)
@@ -166,13 +166,15 @@ describe.skipIf(!hasDb)('personalized feeds against Postgres', () => {
     }
   })
 
-  it('collaborative: posts that at least two co-engaged accounts liked or finished', async () => {
+  it('collaborative: posts any co-engaged account liked or finished, more co-engagers first', async () => {
+    // cfpick has two co-engagers, cfweak one (enough under ADR-0014); then
+    // every unmatched post, newest first.
     expect(await all(personalized('collaborative'), 100)).toEqual([
       cfpick,
+      cfweak,
       plain1,
       newbie,
       cat2,
-      cfweak,
       cat3,
       cook2,
       catdog,
@@ -180,11 +182,12 @@ describe.skipIf(!hasDb)('personalized feeds against Postgres', () => {
   })
 
   it('hybrid: blends both and gives every fifth slot to little-seen new creators', async () => {
-    // Main: cfpick and catdog (one method each, cfpick newer), then cat2 and
-    // cat3, then unmatched posts that do not qualify for exploration (plain1
-    // and cfweak have 50 views). Exploration: newbie and cook2 (DOG2 only
-    // got a partial watch), newest first, at slots 5 and 10.
-    const expected = [cfpick, catdog, cat2, cat3, newbie, plain1, cfweak, cook2]
+    // Score = 0.8 × (0.5 content + 0.5 cf) + 0.2 × recency. Main: cfpick
+    // (0.565), catdog (0.524), cfweak (0.465: one co-engager, cf 0.71 of
+    // cfpick's), cat2 (0.391), cat3 (0.350), then plain1, which is unmatched
+    // and has 50 views so cannot explore. Exploration: newbie and cook2 (DOG2
+    // only got a partial watch), newest first, at slots 5 and 10.
+    const expected = [cfpick, catdog, cfweak, cat2, newbie, cat3, plain1, cook2]
     expect(await all(personalized('hybrid'), 100)).toEqual(expected)
     expect(await all(personalized('hybrid'), 3)).toEqual(expected)
   })

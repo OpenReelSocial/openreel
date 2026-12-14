@@ -287,12 +287,15 @@ describe.skipIf(!hasDb)('recommendation feeds with known accounts against Postgr
       expect(res.uris).not.toContain(clip2)
     })
 
-    it('does not rank clip 3 on one similar viewer alone, but still offers it', async () => {
-      // MIN_CO_ENGAGERS is 2 (ADR-0014): B's watch alone is not a match, so
-      // clip 3 falls among the unmatched posts, newest first, below `fresh`.
+    it('recommends clip 3 to A when one similar viewer finished it', async () => {
+      // The plan's scenario: B liked what A liked and finished clip 3. One
+      // co-engager is enough (ADR-0014), so clip 3 ranks above unmatched posts.
       const res = await feed('similar', A)
-      expect(res.uris).toContain(clip3)
-      expect(res.uris.indexOf(fresh)).toBeLessThan(res.uris.indexOf(clip3))
+      expect(res.status).toBe(200)
+      expect(res.uris[0]).toBe(clip3)
+      expect(res.uris.indexOf(clip3)).toBeLessThan(res.uris.indexOf(fresh))
+      expect(res.uris).not.toContain(clip1)
+      expect(res.uris).not.toContain(clip2)
     })
 
     it('gives a viewer with different interests different recommendations', async () => {

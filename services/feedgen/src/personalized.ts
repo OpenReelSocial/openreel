@@ -28,11 +28,12 @@ export const ENGAGEMENT_WINDOW_DAYS = 90
 /** The viewer's newest liked or finished posts that make up their interests. */
 export const INTEREST_LIMIT = 200
 /**
- * Collaborative filtering recommends a post only when at least this many
- * other accounts liked or finished both it and one of the viewer's
- * interests, so one person's history cannot surface a post on its own.
+ * Collaborative filtering recommends a post once at least this many other
+ * accounts liked or finished both it and one of the viewer's interests. One
+ * is enough (ADR-0014): with few viewers, a higher bar left the feed with
+ * nothing to rank. Posts with more co-engagers still score higher.
  */
-export const MIN_CO_ENGAGERS = 2
+export const MIN_CO_ENGAGERS = 1
 /** Share of a personalized score from the feed's method; recency is the rest. */
 export const RELEVANCE_WEIGHT = 0.8
 /** Hours for a personalized post's recency to halve. */
@@ -224,18 +225,18 @@ export function personalized(
               and c.views < ${EXPLORATION_MAX_VIEWS}`
           : sql<boolean>`false`
 
-      const scored = db
-        .selectFrom(candidates.as('c'))
-        .select([
-          'c.uri',
-          'c.sort_at',
-          'c.spam',
-          matched.as('matched'),
-          explore.as('explore'),
-          sql<number>`${RELEVANCE_WEIGHT} * ${relevance} + ${1 - RELEVANCE_WEIGHT} * ${recency}`.as(
-            'score',
-          ),
-        ])
+      const scored = db.selectFrom(candidates.as('c')).select([
+        'c.uri',
+        'c.sort_at',
+        'c.spam',
+        matched.as('matched'),
+        explore.as('explore'),
+        // Parenthesized: the hybrid relevance is a sum, and sql`` does not
+        // add parentheses around an interpolated fragment.
+        sql<number>`${RELEVANCE_WEIGHT} * (${relevance}) + ${1 - RELEVANCE_WEIGHT} * (${recency})`.as(
+          'score',
+        ),
+      ])
 
       // Spam from the baseline labeler ranks below everything else; then
       // matches by score, then the rest (score is recency alone there).
