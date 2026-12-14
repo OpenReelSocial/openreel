@@ -80,8 +80,12 @@ openreel/
 │   ├── adr/                   # architecture decision records
 │   ├── architecture/          # current intended design (this file)
 │   ├── agent/                 # contributor + agent workflow
+│   ├── guides/                # how-tos for outside developers (feed generators)
 │   ├── reference/             # imported, non-canonical context
 │   └── dev-environment-tasks.yaml
+├── examples/
+│   └── feed-generator/        # third-party feed generator example; not a workspace
+│                              #   package, not deployed; tested from services/appview
 ├── scripts/
 │   ├── github/                # backlog seeding
 │   ├── lib/                   # shared helpers for the deployment scripts

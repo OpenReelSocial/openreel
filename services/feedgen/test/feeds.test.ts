@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
 import request from 'supertest'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 
 import { createDb } from '@openreel/db'
 import { ids, lexicons, type SocialOpenreelFeedDescribeFeedGenerator } from '@openreel/lexicons'
@@ -110,6 +114,236 @@ describe('feeds file', () => {
   it('rejects duplicate feed IDs', () => {
     const feed = feedsFile({ type: 'chronological' }).feeds[0]
     expect(() => parseFeeds({ feeds: [feed, feed] })).toThrow('duplicate')
+  })
+
+  it('accepts a newest-first feed', () => {
+    const [feed] = parseFeeds(feedsFile({ type: 'chronological' }))
+    expect(feed).toEqual({
+      id: 'trending',
+      displayName: 'Trending',
+      rankingCriteria: 'heuristic',
+      ranking: { type: 'chronological' },
+    })
+  })
+
+  it('accepts a weighted feed ranked by views alone', () => {
+    const weights = [{ signal: 'views', weight: 1 }]
+    expect(parseFeeds(feedsFile({ type: 'weighted', weights }))[0]?.ranking).toEqual({
+      type: 'weighted',
+      weights,
+    })
+  })
+
+  it('accepts a weighted feed ranked by age alone, with its half-life', () => {
+    const weights = [{ signal: 'recency', weight: 1, halfLifeHours: 6 }]
+    expect(parseFeeds(feedsFile({ type: 'weighted', weights }))[0]?.ranking).toEqual({
+      type: 'weighted',
+      weights,
+    })
+  })
+
+  it.each([
+    ['zero', 0],
+    ['negative', -1],
+    ['not a whole number', 1.5],
+    ['missing', undefined],
+  ])('rejects a recency half-life that is %s', (_name, halfLifeHours) => {
+    const ranking = { type: 'weighted', weights: [{ signal: 'recency', weight: 1, halfLifeHours }] }
+    expect(() => parseFeeds(feedsFile(ranking))).toThrow('halfLifeHours')
+  })
+
+  it('rejects a weighted feed with no weights', () => {
+    expect(() => parseFeeds(feedsFile({ type: 'weighted', weights: [] }))).toThrow(
+      'weights: must be a non-empty array',
+    )
+  })
+
+  it('rejects a signal listed twice', () => {
+    const weights = [
+      { signal: 'likes', weight: 0.5 },
+      { signal: 'likes', weight: 0.5 },
+    ]
+    expect(() => parseFeeds(feedsFile({ type: 'weighted', weights }))).toThrow('repeated')
+  })
+})
+
+/** A one-feed file with `overrides` applied to an otherwise valid feed. */
+function feedWith(overrides: Record<string, unknown>) {
+  return {
+    feeds: [
+      {
+        id: 'latest',
+        displayName: 'Latest',
+        rankingCriteria: 'chronological',
+        ranking: { type: 'chronological' },
+        ...overrides,
+      },
+    ],
+  }
+}
+
+describe('feeds file boundaries', () => {
+  it.each([
+    ['no file contents', null],
+    ['no feeds key', {}],
+    ['an empty feed list', { feeds: [] }],
+    ['feeds that are not a list', { feeds: { latest: {} } }],
+  ])('rejects %s', (_name, json) => {
+    expect(() => parseFeeds(json)).toThrow('"feeds" must be a non-empty array')
+  })
+
+  it.each([
+    ['a space', 'my feed'],
+    ['uppercase letters', 'Latest'],
+    ['a leading hyphen', '-latest'],
+    ['an underscore', 'my_feed'],
+    ['nothing', ''],
+    ['65 characters', 'a'.repeat(65)],
+    ['a number', 7],
+  ])('rejects an ID with %s', (_name, id) => {
+    expect(() => parseFeeds(feedWith({ id }))).toThrow('.id: must be lowercase letters')
+  })
+
+  it.each(['latest', 'for-you', '2026', 'a', 'a'.repeat(64)])('accepts the ID %s', (id) => {
+    expect(parseFeeds(feedWith({ id }))[0]?.id).toBe(id)
+  })
+
+  it('accepts a 24-character name and rejects 25 or none', () => {
+    const name = 'x'.repeat(24)
+    expect(parseFeeds(feedWith({ displayName: name }))[0]?.displayName).toBe(name)
+    expect(() => parseFeeds(feedWith({ displayName: `${name}x` }))).toThrow(
+      'displayName: must be 1-24 characters',
+    )
+    expect(() => parseFeeds(feedWith({ displayName: '' }))).toThrow('displayName')
+    expect(() => parseFeeds(feedWith({ displayName: undefined }))).toThrow('displayName')
+  })
+
+  it('accepts a 300-character description and rejects 301', () => {
+    expect(parseFeeds(feedWith({ description: 'd'.repeat(300) }))[0]?.description).toHaveLength(300)
+    expect(() => parseFeeds(feedWith({ description: 'd'.repeat(301) }))).toThrow('description')
+  })
+
+  it('requires a ranking criteria disclosure', () => {
+    expect(() => parseFeeds(feedWith({ rankingCriteria: '' }))).toThrow('rankingCriteria')
+    expect(() => parseFeeds(feedWith({ rankingCriteria: undefined }))).toThrow('rankingCriteria')
+  })
+
+  it.each([
+    ['0', [0, 1]],
+    ['above 1', [1.5, -0.5]],
+    ['negative', [-0.25, 1.25]],
+    ['not a number', ['0.5', 0.5]],
+  ])('rejects a weight of %s, even when the weights sum to 1', (_name, [a, b]) => {
+    const ranking = {
+      type: 'weighted',
+      weights: [
+        { signal: 'likes', weight: a },
+        { signal: 'views', weight: b },
+      ],
+    }
+    expect(() => parseFeeds(feedWith({ ranking }))).toThrow('weight: must be a number in (0, 1]')
+  })
+
+  it('accepts positive weights totaling 1, within rounding', () => {
+    const weights = [
+      { signal: 'views', weight: 0.1 },
+      { signal: 'likes', weight: 0.2 },
+      { signal: 'completion', weight: 0.7 },
+    ]
+    expect(parseFeeds(feedWith({ ranking: { type: 'weighted', weights } }))[0]?.ranking).toEqual({
+      type: 'weighted',
+      weights,
+    })
+  })
+
+  it.each(['views', 'likes', 'completion', 'likeRatio'])(
+    'rejects an age half-life on %s',
+    (signal) => {
+      const ranking = { type: 'weighted', weights: [{ signal, weight: 1, halfLifeHours: 24 }] }
+      expect(() => parseFeeds(feedWith({ ranking }))).toThrow('only applies to recency')
+    },
+  )
+
+  it('reports every problem at once', () => {
+    let message = ''
+    try {
+      parseFeeds({ feeds: [{ id: 'Bad ID', displayName: '', ranking: { type: 'magic' } }] })
+    } catch (error) {
+      message = (error as Error).message
+    }
+    expect(message).toContain('.id:')
+    expect(message).toContain('.displayName:')
+    expect(message).toContain('.rankingCriteria:')
+    expect(message).toContain('.ranking.type:')
+  })
+})
+
+describe('reading a feeds file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'feedgen-feeds-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  function file(name: string, contents: string): string {
+    const path = join(dir, name)
+    writeFileSync(path, contents)
+    return path
+  }
+
+  it('returns the feed definitions in a valid file', () => {
+    const path = file(
+      'valid.json',
+      JSON.stringify({
+        feeds: [
+          {
+            id: 'newest',
+            displayName: 'Newest',
+            rankingCriteria: 'chronological',
+            ranking: { type: 'chronological' },
+          },
+          {
+            id: 'liked',
+            displayName: 'Liked',
+            description: 'Most liked first.',
+            rankingCriteria: 'heuristic',
+            ranking: { type: 'weighted', weights: [{ signal: 'likes', weight: 1 }] },
+          },
+        ],
+      }),
+    )
+    expect(loadFeeds(path)).toEqual([
+      {
+        id: 'newest',
+        displayName: 'Newest',
+        rankingCriteria: 'chronological',
+        ranking: { type: 'chronological' },
+      },
+      {
+        id: 'liked',
+        displayName: 'Liked',
+        description: 'Most liked first.',
+        rankingCriteria: 'heuristic',
+        ranking: { type: 'weighted', weights: [{ signal: 'likes', weight: 1 }] },
+      },
+    ])
+  })
+
+  it('accepts a file URL', () => {
+    const path = file('url.json', JSON.stringify(feedWith({})))
+    expect(loadFeeds(new URL(`file://${path}`)).map((feed) => feed.id)).toEqual(['latest'])
+  })
+
+  it('fails on a missing file instead of using another', () => {
+    const missing = join(dir, 'missing.json')
+    expect(() => loadFeeds(missing)).toThrow(`cannot read feeds file ${missing}`)
+  })
+
+  it('fails on a file that is not JSON', () => {
+    const path = file('broken.json', '{ "feeds": [ { "id": "latest", ')
+    expect(() => loadFeeds(path)).toThrow(`cannot read feeds file ${path}`)
+  })
+
+  it('fails on JSON that is not a valid feeds file', () => {
+    const path = file('empty.json', '{ "feeds": [] }')
+    expect(() => loadFeeds(path)).toThrow('"feeds" must be a non-empty array')
   })
 })
 
