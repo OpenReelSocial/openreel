@@ -14,6 +14,9 @@ struct FeedSwitcherView: View {
     let selection: String?
     var onSelect: (FeedGeneratorView) -> Void
     var onChooseFeeds: () -> Void = {}
+    /// Bumped when a feed the wheel came to rest on was not selected (the
+    /// viewer declined its confirmation sheet), to turn back to `selection`.
+    var recenter = 0
 
     /// URI of the feed scrolled to the center. Follows `selection`, and
     /// selects once the wheel rests.
@@ -58,6 +61,9 @@ struct FeedSwitcherView: View {
             if uri != centeredURI {
                 withAnimation(.snappy) { centeredURI = uri }
             }
+        }
+        .onChange(of: recenter) { _, _ in
+            withAnimation(.snappy) { centeredURI = selection }
         }
         .task(id: centeredURI) {
             guard let centeredURI, centeredURI != selection,

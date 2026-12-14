@@ -1,7 +1,7 @@
 import { purpose, type Database } from '@openreel/db'
 import { sql, type Kysely } from 'kysely'
 
-import type { FeedDefinition, SignalWeight } from './config.ts'
+import type { SignalWeight } from './config.ts'
 
 export interface SkeletonPage {
   feed: { post: string }[]
@@ -56,7 +56,7 @@ function baselineLabel(labeler: string, val: string, author: boolean) {
 }
 
 /** `spam` from the baseline labeler on the post or its author; always false without one. */
-function spamExpression(policy: LabelPolicy) {
+export function spamExpression(policy: LabelPolicy) {
   return policy.baselineLabeler === undefined
     ? sql<boolean>`false`
     : baselineLabel(policy.baselineLabeler, 'spam', true)
@@ -91,7 +91,7 @@ function playablePosts(db: Kysely<Database>) {
  * that withholds a post from discovery but not from Following belongs here,
  * so every discovery feed applies it.
  */
-function discoverablePosts(db: Kysely<Database>, policy: LabelPolicy) {
+export function discoverablePosts(db: Kysely<Database>, policy: LabelPolicy) {
   return playablePosts(db).$if(
     policy.safeOnly === true && policy.baselineLabeler !== undefined,
     (qb) => qb.where(baselineLabel(policy.baselineLabeler ?? '', 'safe', false)),
@@ -218,9 +218,9 @@ export const following: Feed = {
 }
 
 /** Deepest offset a weighted feed pages to; past this a cursor is rejected. */
-const MAX_OFFSET = 10_000
+export const MAX_OFFSET = 10_000
 
-function decodeOffset(cursor: string): number {
+export function decodeOffset(cursor: string): number {
   const offset = /^\d{1,5}$/.test(cursor) ? Number(cursor) : NaN
   if (!(offset >= 0 && offset <= MAX_OFFSET)) throw new InvalidCursorError('malformed cursor')
   return offset
@@ -420,29 +420,4 @@ export function socialDiscovery(policy: LabelPolicy = NO_LABEL_POLICY): Feed {
       }
     },
   }
-}
-
-/**
- * Builds each configured feed, keyed by ID (the generator record's rkey).
- * `policy` applies to the discovery feeds (chronological, social discovery,
- * and weighted), not Following: there the viewer chose whose videos to see.
- */
-export function buildFeeds(
-  definitions: FeedDefinition[],
-  policy: LabelPolicy = NO_LABEL_POLICY,
-): Record<string, Feed> {
-  return Object.fromEntries(
-    definitions.map((def) => {
-      switch (def.ranking.type) {
-        case 'chronological':
-          return [def.id, chronological(policy)]
-        case 'following':
-          return [def.id, following]
-        case 'socialDiscovery':
-          return [def.id, socialDiscovery(policy)]
-        case 'weighted':
-          return [def.id, weighted(def.ranking.weights, policy)]
-      }
-    }),
-  )
 }

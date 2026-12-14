@@ -1,3 +1,4 @@
+        isChoosingFeed || reportingReel != nil || consentFeed != nil
 import OpenReelATProto
 import SwiftUI
 
@@ -18,6 +19,10 @@ struct FeedView: View {
     @State private var isChoosingFeed = false
     @State private var reportingReel: Reel?
     @State private var commentingReel: Reel?
+    /// A personalized feed waiting on its confirmation sheet (ADR-0014).
+    @State private var consentFeed: FeedGeneratorView?
+    /// Turns the feed wheel back to the playing feed after the sheet.
+    @State private var switcherRecenter = 0
     /// The 2× badge is briefly confirming a lock; see `isShowingSpeedBadge`.
     @State private var isConfirmingSpeedLock = false
     /// 2× was locked during the current hold, as opposed to a hold that began
@@ -39,7 +44,8 @@ struct FeedView: View {
                         feeds: store.tabFeeds,
                         selection: store.selectedFeedURI,
                         onSelect: select,
-                        onChooseFeeds: { isChoosingFeed = true }
+                        onChooseFeeds: { isChoosingFeed = true },
+                        recenter: switcherRecenter
                     )
                 }
                 if isShowingSpeedBadge {
@@ -58,6 +64,19 @@ struct FeedView: View {
         .sheet(isPresented: $isChoosingFeed) {
             MyFeedsView(store: store, onSelect: select)
                 .preferredColorScheme(.dark)
+        }
+        // Shown before a personalized feed is first used; see `select`.
+        .sheet(item: $consentFeed, onDismiss: { switcherRecenter += 1 }) { feed in
+            FeedConsentView(feed: feed) {
+                store.grantConsent(feed)
+                consentFeed = nil
+                select(feed)
+            } onDecline: {
+                consentFeed = nil
+            }
+            .presentationDetents([.large])
+            .presentationBackground(MonoTheme.background)
+            .preferredColorScheme(.dark)
         }
         .sheet(item: $reportingReel) { reel in
             ReportView(reel: reel, moderation: store.moderation)
@@ -222,9 +241,15 @@ struct FeedView: View {
     }
 
     /// The scroll view leaves the hierarchy while the new feed loads, so the
-    /// outgoing reel is stopped here rather than by `focusVisibleReel`.
+    /// outgoing reel is stopped here rather than by `focusVisibleReel`. A
+    /// personalized feed the viewer has not agreed to asks first.
     private func select(_ feed: FeedGeneratorView) {
         guard feed.uri != store.selectedFeedURI else { return }
+        if store.needsConsent(feed) {
+            // My feeds is a sheet too; only the wheel asks.
+            if !isChoosingFeed { consentFeed = feed }
+            return
+        }
         playback.releaseAll()
         visibleReelID = nil
         Task { await store.select(feed) }

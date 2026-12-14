@@ -58,8 +58,13 @@ startup and refuses to start if it is invalid.
 - `ranking` is `{ "type": "chronological" }` (newest first),
   `{ "type": "following" }` (newest first from accounts the viewer follows;
   see [Following](#following)), `{ "type": "socialDiscovery" }` (creators the
-  viewer's follows follow; see [Friends of friends](#friends-of-friends)), or
-  `weighted`. A weighted feed's weights must sum to 1.
+  viewer's follows follow; see [Friends of friends](#friends-of-friends)),
+  `{ "type": "contentBased" }`, `{ "type": "collaborative" }` or
+  `{ "type": "hybrid" }` (opt-in personalized feeds; see
+  [Personalized feeds](#personalized-feeds)), or `weighted`. A weighted feed's
+  weights must sum to 1.
+- Each feed's `viewerRecords` (which of the viewer's own record collections
+  it reads) follows from its ranking type and is not configured.
 
 Adding a feed is a config edit and a feedgen restart. It needs no code change
 and no app release.
@@ -115,6 +120,9 @@ likes-to-views aggregate. Nothing serves it yet, and it is not this signal.
 | Friends of friends | Social discovery, creators the viewer's follows follow (needs sign-in)        |
 | Popular            | Weighted, 100% likes                                                          |
 | Trending           | Weighted, 40% completion, 30% like ratio, 30% recency (halves every 24 h)     |
+| For you            | Personalized hybrid with 20% exploration (opt-in, needs sign-in)              |
+| Your interests     | Personalized, content-based: tags and creators (opt-in, needs sign-in)        |
+| Similar viewers    | Personalized, item-item collaborative filtering (opt-in, needs sign-in)       |
 
 Trending is the plan's heuristic feed (project plan 5.5.3). It uses only public
 aggregates, so its `rankingCriteria` is `heuristic`.
@@ -156,8 +164,8 @@ iOS app ──getFeed(feed) + Authorization: Bearer <jwt>──▶ AppView ─�
    issuer is the viewer.
 
 A request without a token gets `AuthenticationRequired` (HTTP 401) from
-Following and Friends of friends, and the app shows "Sign in to see this
-feed". The other feeds ignore the viewer, so they work with or without a
+Following, Friends of friends and the [personalized feeds](#personalized-feeds),
+and the app shows "Sign in to see this feed". The other feeds ignore the viewer, so they work with or without a
 token, but a token that is present must be valid.
 
 ### Friends of friends
@@ -189,6 +197,58 @@ live on other PDSs mostly sees the fallback.
 Discovery feeds share one candidate query (`discoverablePosts` in
 `feeds.ts`): playable posts, narrowed by safe-only. A rule that keeps a post
 out of discovery but not out of Following belongs there.
+
+### Personalized feeds
+
+For you, Your interests and Similar viewers are the plan's tier-2 opt-in
+feeds, decided in
+[ADR-0014](../adr/0014-opt-in-personalized-feeds.md). They rank by the
+viewer's likes and shared watch history, so the app asks before using one.
+
+**What opt-in means.** Likes and published watch events are public records,
+so anyone can read them; opting in cannot hide them. What it controls is
+whether a feed is told who the viewer is:
+
+1. Sharing watch history at all is the existing global switch (Profile >
+   Engagement > Share Watch History, off by default). With it off there are no
+   watch events, and personalized feeds use likes alone.
+2. The first time the viewer picks a personalized feed, the app shows a
+   confirmation sheet (`FeedConsentView`) naming what the feed reads, from the
+   feed's `viewerRecords`. Only after they agree does the app send that feed
+   a service-auth token. Without one the feed answers `AuthenticationRequired`
+   rather than serving something unpersonal under a personal name.
+3. The answer is kept per feed on the device (`FeedConsents` in
+   `OpenReelATProto`) and covers what the feed declared then; if it later
+   declares more, the app asks again. **Stop** in My feeds withdraws it.
+4. The app asks for any of its AppView's feeds whose `viewerRecords` lists
+   anything but `app.bsky.graph.follow`, or whose `rankingCriteria` is
+   `personalized`, `collaborative` or `hybrid`. Following and Friends of
+   friends read only follows and do not ask. Feeds from other generators are
+   never told who the viewer is, so they never ask.
+
+**What a personalized feed reads.** Per request, from the AppView's index:
+
+- the viewer's **interests**: posts they liked, or watched at least 80% of, in
+  the last 90 days (newest 200);
+- other accounts' likes and finished watches **only as counts** (how many
+  accounts engaged with both of two posts).
+
+Feedgen stores nothing: no table, no per-viewer cache, no log of who asked.
+Posts the viewer liked, has any watch event for, or posted are left out.
+
+**How each ranks.** Constants are in `services/feedgen/src/personalized.ts`.
+
+| Feed | Score (then `0.8 × score + 0.2 × recency`, recency halving every 72 h) |
+| --- | --- |
+| Your interests (`contentBased`, `personalized`) | For each of the post's distinct tags, how many interests carry it, plus how many interests are by its creator |
+| Similar viewers (`collaborative`, `collaborative`) | Sum over interests of `1 / sqrt(engagers(interest) × engagers(post))` per other account that liked or finished both; at least 2 such accounts |
+| For you (`hybrid`, `hybrid`) | Half each of the two above (each normalized to 0-1). Every fifth slot is exploration: posts neither matched, with fewer than 10 views, by creators the viewer has not liked or finished anything from, newest first |
+
+Each score is normalized to 0-1 across candidates. Posts the method matched
+come first, then every other post, newest first, so the feed does not end.
+A viewer with no interests yet (cold start) gets Trending; each feed's
+description says so. They are discovery feeds: the label policy applies, and
+they page by offset like weighted feeds.
 
 ## Unlisted posts
 
@@ -223,10 +283,9 @@ keeps OpenReel from recommending the post.
   unlisted post in a feed. `getAuthorFeed` does not filter.
 - Weighted feeds normalize `views` and `likes`, and take the site means for
   `completion` and `likeRatio`, over listed posts only.
-- The app's own profile grid still shows the viewer's posts from the feeds it
-  has loaded, so an unlisted post does not appear there until the profile
-  reads `getAuthorFeed`. After posting an unlisted video, the composer waits
-  for it on the author feed instead of Latest.
+- Profiles read `getAuthorFeed`, so an unlisted post appears on its creator's
+  profile grid. After posting an unlisted video, the composer waits for it on
+  the author feed instead of Latest.
 
 ## Moderation labels
 
@@ -237,7 +296,7 @@ subscribe to the same labeler (`LABELERS`), or there are no labels to read.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| `FEEDGEN_BASELINE_LABELER` | unset | The baseline labeler's DID. Its `spam` labels, on a post or its author, sink the post below every other post in Latest, Friends of friends, Popular and Trending (in each feed's own order among themselves). Unset: labels are ignored. |
+| `FEEDGEN_BASELINE_LABELER` | unset | The baseline labeler's DID. Its `spam` labels, on a post or its author, sink the post below every other post in Latest, Friends of friends, Popular, Trending and the personalized feeds (in each feed's own order among themselves). Unset: labels are ignored. |
 | `FEEDGEN_SAFE_ONLY` | `off` | `on`: discovery feeds admit only posts the baseline labeler labeled `safe` (project plan 5.8.1, safe-by-default). Needs `FEEDGEN_BASELINE_LABELER`. |
 
 - Only effective labels count: not retracted (`neg`) and not expired. A label
@@ -280,6 +339,9 @@ Repositories are public, so writing a watch event publishes it (see
 watch events only for a signed-in viewer who has turned on **Profile >
 Engagement > Share Watch History**. It is off by default. A signed-out viewer,
 or one who has not opted in, adds no views.
+
+Letting a personalized feed rank by those watches (and likes) is a second,
+per-feed choice; see [Personalized feeds](#personalized-feeds).
 
 ## Where likes come from
 
@@ -399,14 +461,20 @@ use that domain, or `did:web:` plus the domain, as the authority:
   point of using Bluesky's record).
 - Publishing `social.openreel.feed.generator` records. Until they exist, feedgen
   describes its own feeds and does not verify a feed URI's authority.
-- Personalized or opt-in feeds (plan tier 2, "For You"). Tier 2 changes what
-  data a generator sees, so it needs an ADR first.
+- Personalized feeds from third-party generators. They are never told who
+  the viewer is (ADR-0010, ADR-0012); doing so would need the sheet to name
+  the operator.
+- An index on `watch_event.actor_did`. Personalized feeds read one viewer's
+  watches by scanning the table, fine at today's size.
 - Resolving third-party feeds through generator records, rate limits or
   caching for external generators, and syncing My feeds across devices.
 - Stable paging for weighted feeds. They page by offset over live scores, so a
   page can repeat or skip a post.
-- Precomputed scores. Every request scores every playable post. At larger
-  scale, feeds would score on a schedule and page over stored scores.
+- Precomputed scores. Every request scores every playable post, and
+  personalized feeds recompute co-engagement over 90 days of likes and
+  watches. At larger scale, feeds would score on a schedule (item-item
+  similarities included, still nothing per viewer) and page over stored
+  scores.
 
 ## Trying it locally
 

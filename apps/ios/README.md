@@ -170,7 +170,10 @@ pause. It comes from the AWS backend in Release builds and by default in
 Debug builds. The feed is public data; for a feed that depends on the viewer
 (Following), the app sends a service-auth token from the viewer's PDS that
 only the feed generator can use (ADR-0012, `docs/architecture/feeds.md`).
-The follow button on a reel writes or deletes an `app.bsky.graph.follow`
+Personalized feeds (For you, Your interests, Similar viewers) get that token
+only after the viewer agrees on a confirmation sheet listing what the feed
+reads; the answer is kept per feed on the device and can be withdrawn in My
+feeds (ADR-0014). The follow button on a reel writes or deletes an `app.bsky.graph.follow`
 record in the viewer's repository, and the profile shows follow counts from
 the AppView.
 

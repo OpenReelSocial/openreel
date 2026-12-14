@@ -370,6 +370,15 @@ describe(ids.SocialOpenreelFeedDefs, () => {
     expect(SocialOpenreelFeedDefs.validateGeneratorView(view).success).toBe(true)
   })
 
+  it('accepts the collections of viewer records a personalized feed reads', () => {
+    const view = {
+      ...generatorView(),
+      rankingCriteria: 'personalized',
+      viewerRecords: ['social.openreel.engagement.like', 'social.openreel.engagement.watchEvent'],
+    }
+    expect(SocialOpenreelFeedDefs.validateGeneratorView(view).success).toBe(true)
+  })
+
   it.each<Mutation>([
     ['missing uri', (r) => delete r['uri']],
     ['did that is not a DID', (r) => (r['did'] = 'openreel.social')],
@@ -377,6 +386,12 @@ describe(ids.SocialOpenreelFeedDefs, () => {
     ['missing displayName', (r) => delete r['displayName']],
     ['displayName over maxGraphemes', (r) => (r['displayName'] = 'x'.repeat(25))],
     ['missing rankingCriteria', (r) => delete r['rankingCriteria']],
+    ['viewerRecords entry that is not an NSID', (r) => (r['viewerRecords'] = ['likes'])],
+    ['viewerRecords that is not an array', (r) => (r['viewerRecords'] = 'app.bsky.graph.follow')],
+    [
+      'more than 16 viewerRecords',
+      (r) => (r['viewerRecords'] = Array.from({ length: 17 }, (_, i) => `social.openreel.c${i}.x`)),
+    ],
     ['weight without signal', (r) => (r['weights'] = [{ weightBps: 10_000 }])],
     ['weightBps above 10000', (r) => (r['weights'] = [{ signal: 'views', weightBps: 10_001 }])],
     ['fractional weightBps', (r) => (r['weights'] = [{ signal: 'views', weightBps: 0.5 }])],
