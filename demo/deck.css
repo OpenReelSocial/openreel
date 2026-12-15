@@ -388,6 +388,102 @@ body.clean .touch {
   color: var(--white);
 }
 
+/*
+  The infrastructure slide's phone: the video annotated like a diagram of
+  HLS playback. The bar is split into 4-second segments (docs/architecture/media.md).
+*/
+.stream .segments {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 89px;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
+  z-index: 4;
+}
+
+.stream .segments i {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--track);
+}
+
+.stream .segments .played {
+  background: var(--white);
+}
+
+.stream .segments .current {
+  background: linear-gradient(to right, var(--white) 45%, rgb(255 255 255 / 0.55) 45%);
+}
+
+.stream .segments .ahead {
+  background: rgb(255 255 255 / 0.55);
+}
+
+/* Plain labels under the bar, in the black strip above the tab icons. */
+.stream .note {
+  position: absolute;
+  z-index: 4;
+  margin: 0;
+  bottom: 70px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--inactive);
+  white-space: nowrap;
+}
+
+.stream .note::after {
+  content: '';
+  position: absolute;
+}
+
+/* Ends at the playhead, with a tick up to the bar. */
+.stream .note.segment {
+  right: calc(100% - 192px);
+  padding-right: 6px;
+}
+
+.stream .note.segment::after {
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 19px;
+  background: var(--inactive);
+}
+
+/* Under the two buffered segments, with a bracket up to them. */
+.stream .note.buffered {
+  left: 224px;
+  width: 109px;
+  text-align: center;
+}
+
+.stream .note.buffered::after {
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 1px);
+  height: 5px;
+  border: 1px solid var(--inactive);
+  border-top: 0;
+}
+
+/* A frame from a screen recording, filling the phone. */
+.pscreen .frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A full-screen state stacked over the others. */
+.pscreen .layer {
+  position: absolute;
+  inset: 0;
+  background: var(--black);
+}
+
 /* Phone states that change with the slide's steps. */
 .pscreen [data-only] {
   transition: opacity 400ms ease;
@@ -399,8 +495,7 @@ body.clean .touch {
 }
 
 /* Recordings fill the screen. */
-.rec video,
-.browser video {
+.rec video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -821,6 +916,27 @@ body.clean .touch {
   line-height: 1.45;
 }
 
+/* The problem slide: each problem beside what OpenReel does instead. */
+.versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 48px;
+  margin: 60px 0 40px;
+  max-width: 1060px;
+}
+
+.versus p {
+  padding: 22px 0;
+  border-top: 1px solid var(--track);
+  font-size: 26px;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+
+.versus p:nth-child(odd) {
+  color: var(--secondary);
+}
+
 .pillars {
   display: grid;
   gap: 34px;
@@ -983,6 +1099,17 @@ body.clean .touch {
 
 /* ---------- Demo chapters ---------- */
 
+/* A short explanation under a demo's steps. */
+.aside {
+  margin-top: 44px;
+  max-width: 980px;
+  padding-left: 24px;
+  border-left: 2px solid var(--white);
+  font-size: 23px;
+  line-height: 1.5;
+  color: var(--secondary);
+}
+
 .demo .headline {
   font-size: 62px;
 }
@@ -1019,213 +1146,17 @@ body.clean .touch {
   transform: translateY(-2px);
 }
 
-/* Chapter 9: the desktop recording sits beside the phone. */
-.browser {
-  margin-top: 36px;
-  width: 1060px;
-  height: 540px;
-  border-radius: 20px;
-  background: var(--row);
-  padding: 0 10px 10px;
-  display: flex;
-  flex-direction: column;
-}
+/* ---------- Controls ---------- */
 
-.browser .bar {
-  height: 50px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0 12px;
-}
-
-.browser .bar i {
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--chip);
-}
-
-.browser .bar .url {
-  margin-left: 16px;
-  flex: 1;
-  height: 32px;
-  border-radius: 9px;
-  background: var(--black);
-  color: var(--secondary);
-  font-size: 15px;
-  display: flex;
-  align-items: center;
-  padding: 0 14px;
-}
-
-.browser .screen {
-  position: relative;
-  flex: 1;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--black);
-}
-
-.browser .placeholder {
-  inset: 20px;
-}
-
-.demo.wide-demo .beats {
-  margin-top: 28px;
-  gap: 10px;
-}
-
-.demo.wide-demo .beats li {
-  font-size: 21px;
-}
-
-.demo.wide-demo .beats li::before {
-  width: 34px;
-  height: 34px;
-  font-size: 16px;
-}
-
-/* ---------- Feed ranking (interactive) ---------- */
-
-.feed-tabs {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-top: 56px;
-}
-
-.feed-tabs button,
 .chrome button {
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
 
-/* The app's chips: white 12% when off, white with black text when on. */
-.feed-tabs button {
-  font-size: 22px;
-  font-weight: 500;
-  padding: 12px 24px;
-  border-radius: 999px;
-  border: 0;
-  background: var(--chip);
-  color: var(--inactive);
-  transition:
-    background 250ms ease,
-    color 250ms ease;
-}
-
-.feed-tabs button[aria-pressed='true'] {
-  background: var(--white);
-  color: var(--black);
-}
-
-.feed-tabs button:focus-visible,
 .chrome button:focus-visible {
   outline: 3px solid var(--white);
   outline-offset: 3px;
-}
-
-.feed-info {
-  margin: 40px 0 0;
-  display: grid;
-  grid-template-columns: 150px 1fr;
-  gap: 12px 24px;
-  max-width: 940px;
-  min-height: 120px;
-  align-content: start;
-  font-size: 24px;
-  line-height: 1.45;
-}
-
-.feed-info dt {
-  color: var(--secondary);
-}
-
-.feed-info dd {
-  margin: 0;
-}
-
-/* The whole contract a feed generator implements. */
-.contract {
-  margin: 36px 0 0;
-  max-width: 940px;
-  padding: 24px 28px;
-  border-radius: 16px;
-  background: var(--row);
-  font-family: var(--type);
-  font-size: 18px;
-  line-height: 1.6;
-  white-space: pre;
-  overflow: hidden;
-}
-
-.contract .dim {
-  color: var(--secondary);
-}
-
-.feed-note {
-  margin-top: 28px;
-  max-width: 940px;
-  font-size: 24px;
-  line-height: 1.5;
-  color: var(--secondary);
-}
-
-/* The ranked feed, on the phone. */
-.ranked {
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  top: 124px;
-}
-
-.ranked .row {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 112px;
-  display: grid;
-  grid-template-columns: 22px 54px 1fr;
-  align-items: center;
-  gap: 14px;
-  transition:
-    top 700ms var(--settle),
-    opacity 400ms ease;
-}
-
-.ranked .row.gone {
-  opacity: 0;
-}
-
-.ranked .rank {
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--secondary);
-  text-align: right;
-}
-
-.ranked .thumb {
-  width: 54px;
-  height: 96px;
-  border-radius: 8px;
-  background: var(--c);
-}
-
-.ranked .what b {
-  display: block;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.ranked .what span {
-  display: block;
-  font-size: 12px;
-  color: var(--secondary);
-  margin-top: 4px;
-  line-height: 1.35;
 }
 
 /* ---------- Account migration ---------- */
@@ -1459,26 +1390,12 @@ body.clean .touch {
 
 .stack .clip {
   position: absolute;
-  left: 220px;
-  top: -100px;
-  width: 80px;
-  height: 140px;
-  border-radius: 12px;
-  background: var(--white);
-  display: grid;
-  place-items: center;
+  left: 182px;
+  top: -110px;
   opacity: 0;
   transition:
     transform 1600ms var(--settle),
     opacity 400ms ease;
-}
-
-.stack .clip::after {
-  content: '';
-  border-style: solid;
-  border-width: 14px 0 14px 22px;
-  border-color: transparent transparent transparent var(--black);
-  margin-left: 6px;
 }
 
 .stack[data-step='1'] .clip {

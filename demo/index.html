@@ -85,26 +85,21 @@
         <p class="team-foot" data-at="1">Mentored by <strong>Dr. Alicia Esquivel Morel</strong></p>
       </section>
 
-      <!-- 3. Problem -->
+      <!-- 3. Problem, and what OpenReel does about it -->
       <section class="slide center-y" data-title="The problem">
         <h2 class="headline">Three apps decide what billions of people watch.</h2>
-        <ul class="claims">
-          <li>
-            Your followers belong to the app.
-            <small>Leave, and your audience and videos stay behind.</small>
-          </li>
-          <li>
-            You can't see why you're shown anything.
-            <small>One ranking algorithm, closed to you, for everyone.</small>
-          </li>
-          <li>
-            The app can disappear overnight.
-            <small
-              >When TikTok went dark in the US in January 2025, creators had nowhere to take their
-              audience.</small
-            >
-          </li>
-        </ul>
+        <div class="versus">
+          <p>Your followers belong to the app.</p>
+          <p>On OpenReel, your account and followers move with you.</p>
+          <p>One closed algorithm decides what you see.</p>
+          <p>You pick the feed, and each feed says how it ranks.</p>
+          <p>If the app shuts down, your account goes with it.</p>
+          <p>Your account doesn't depend on one company staying up.</p>
+        </div>
+        <p class="lede" style="font-size: 22px">
+          When TikTok went dark in the US in January 2025, creators had nowhere to take their
+          audience.
+        </p>
         <div class="pscreen">
           <div
             class="ps-video"
@@ -133,39 +128,7 @@
         </div>
       </section>
 
-      <!-- 4. Idea -->
-      <section class="slide center-y" data-title="What OpenReel is">
-        <h2 class="headline">OpenReel is a video app built so no one company is in charge.</h2>
-        <div class="pillars">
-          <div class="pillar">
-            <h3>Own your account</h3>
-            <p>
-              Your identity, videos and followers live on a server you choose, and move with you.
-            </p>
-          </div>
-          <div class="pillar">
-            <h3>Pick your algorithm</h3>
-            <p>Switch between feeds any time. Each one says exactly how it ranks videos.</p>
-          </div>
-          <div class="pillar">
-            <h3>Safe by default</h3>
-            <p>Every video is screened before it reaches discovery, and you choose what to blur.</p>
-          </div>
-        </div>
-        <div class="pscreen">
-          <div class="ps-video" style="background-image: url(assets/feed-rainier.jpg)"></div>
-          <span class="ps-status">9:41</span>
-          <div class="ps-tabs">
-            <b>Latest</b><span>Following</span><span>Popular</span><span>Trending</span>
-          </div>
-          <div class="ps-rail" data-likes="128"></div>
-          <div class="ps-caption"><b>@andrew.dev.openreel.social</b><span>Mt. Rainier</span></div>
-          <div class="ps-progress"><i></i></div>
-          <div class="ps-tabbar" data-on="home"></div>
-        </div>
-      </section>
-
-      <!-- 5. AT Protocol -->
+      <!-- 4. AT Protocol -->
       <section class="slide" data-title="The AT Protocol">
         <h2 class="headline small">Built on the AT Protocol, the open network behind Bluesky.</h2>
         <div class="arch proto" data-stepped>
@@ -216,7 +179,9 @@
           </div>
         </div>
         <div class="diagram-caption">
-          <p data-only="0,1">Your account is a <b>DID</b>, a permanent ID that no company owns.</p>
+          <p data-only="0,1">
+            Your account is a <b>DID</b>, an ID that stays the same when you change servers.
+          </p>
           <p data-only="2">
             Everything you post lives in your repository on a <b>PDS</b>. Pick the server, or run
             your own.
@@ -295,7 +260,7 @@
         </div>
       </section>
 
-      <!-- 6. Demo divider -->
+      <!-- 5. Demo divider -->
       <section class="slide divider center-y" data-title="Demo">
         <h2>Demo</h2>
         <p>Recorded on an iPhone, running against our live server.</p>
@@ -309,22 +274,25 @@
         </div>
       </section>
 
-      <!-- 7. Chapter 1 -->
+      <!-- 6. Chapter 1 -->
       <section class="slide demo center-y" data-title="Demo: create an account">
-        <p class="chapter">Chapter 1 of 9</p>
+        <p class="chapter">Demo 1 of 8</p>
         <h2 class="headline">Create an account on a server you choose</h2>
         <ol class="beats">
           <li>Open the app and tap Create account.</li>
-          <li>Choose a server: OpenReel's, Bluesky's, or your own.</li>
-          <li>Sign in through AT Protocol OAuth. Your password never touches the app.</li>
-          <li>Land in the feed, signed in.</li>
+          <li>Pick a username on dev.openreel.social, our server.</li>
+          <li>
+            Enter an invite code, email, and password. The password goes to the server, never the
+            app.
+          </li>
+          <li>Authorize OpenReel, and the app opens your feed.</li>
         </ol>
         <div class="pscreen rec">
-          <video data-src="media/01-create-account.mp4" muted playsinline loop></video>
+          <video data-src="media/01-create-account.mp4" muted playsinline></video>
           <div class="placeholder">
             <strong>Screen recording goes here</strong>
             <span
-              >Start with a fresh install. Tap Create account, choose OpenReel and show the OAuth
+              >Start with a fresh install. Tap Create account, choose OpenReel, and show the OAuth
               window through to the first feed.</span
             >
             <code>media/01-create-account.mp4</code>
@@ -332,9 +300,9 @@
         </div>
       </section>
 
-      <!-- 8. Chapter 2 -->
+      <!-- 7. Chapter 2 -->
       <section class="slide demo center-y" data-title="Demo: watch">
-        <p class="chapter">Chapter 2 of 9</p>
+        <p class="chapter">Demo 2 of 8</p>
         <h2 class="headline">Swipe through the feed</h2>
         <ol class="beats">
           <li>Swipe up. The next few videos are already loaded, so they start instantly.</li>
@@ -343,7 +311,7 @@
           <li>Video streams over HLS from our CDN, at the quality your connection can handle.</li>
         </ol>
         <div class="pscreen rec">
-          <video data-src="media/02-watch.mp4" muted playsinline loop></video>
+          <video data-src="media/02-watch.mp4" muted playsinline></video>
           <div class="placeholder">
             <strong>Screen recording goes here</strong>
             <span
@@ -354,9 +322,9 @@
         </div>
       </section>
 
-      <!-- 9. Chapter 3 -->
+      <!-- 8. Chapter 3 -->
       <section class="slide demo center-y" data-title="Demo: choose your algorithm">
-        <p class="chapter">Chapter 3 of 9</p>
+        <p class="chapter">Demo 3 of 8</p>
         <h2 class="headline">Choose how your feed is ranked</h2>
         <ol class="beats">
           <li>Switch feeds: Latest, Following, Popular, Trending.</li>
@@ -364,66 +332,36 @@
           <li>Reorder or hide feeds, or add one someone else built by its web address.</li>
           <li>Personal feeds ask before they read your watch history.</li>
         </ol>
+        <p class="aside">
+          A feed is any service that returns a list of videos. Ours rank by time, likes, completion,
+          or your history. Anyone can run their own, in any language, with any algorithm, and you
+          add it by its domain.
+        </p>
         <div class="pscreen rec">
-          <video data-src="media/03-choose-feed.mp4" muted playsinline loop></video>
+          <video data-src="media/03-choose-feed.mp4" muted playsinline></video>
           <div class="placeholder">
             <strong>Screen recording goes here</strong>
             <span
-              >Show the tabs and weights in My feeds. Reorder a feed, add one by domain and open the
-              For you prompt.</span
+              >Show the tabs and weights in My feeds. Reorder a feed, add one by domain, and open
+              the For you prompt.</span
             >
             <code>media/03-choose-feed.mp4</code>
           </div>
         </div>
       </section>
 
-      <!-- 10. Feeds explainer (interactive) -->
-      <section class="slide" data-title="Feeds are services">
-        <h2 class="headline small">A feed is any service that returns a list of videos.</h2>
-        <div id="ranker">
-          <div class="feed-tabs" role="group" aria-label="Feed">
-            <button type="button" data-feed="latest">Latest</button>
-            <button type="button" data-feed="trending">Trending</button>
-            <button type="button" data-feed="foryou">For you</button>
-            <button type="button" data-feed="short">Short clips</button>
-          </div>
-          <dl class="feed-info">
-            <dt>Run by</dt>
-            <dd id="feed-owner"></dd>
-            <dt>Ranks by</dt>
-            <dd id="feed-how"></dd>
-          </dl>
-          <pre class="contract"><span class="dim">GET https://feeds.example.com/xrpc/</span>
-<span class="dim">    </span>social.openreel.feed.getFeedSkeleton
-
-<span class="dim">{ "feed": [</span>
-<span class="dim">    { "post": </span>"at://did:plc:…/social.openreel.video.post/…"<span class="dim"> },</span>
-<span class="dim">    …</span>
-<span class="dim">] }</span></pre>
-          <p class="feed-note">
-            Anyone can run a feed generator, in any language, with any algorithm. Viewers add it by
-            its domain.
-          </p>
-        </div>
-        <div class="pscreen">
-          <span class="ps-status">9:41</span>
-          <div class="ps-tabs" id="ranked-tabs"></div>
-          <div class="ranked" id="ranked" aria-label="Example videos, in feed order"></div>
-        </div>
-      </section>
-
-      <!-- 11. Chapter 4 -->
+      <!-- 9. Chapter 4 -->
       <section class="slide demo center-y" data-title="Demo: post a video">
-        <p class="chapter">Chapter 4 of 9</p>
+        <p class="chapter">Demo 4 of 8</p>
         <h2 class="headline">Record and post a video</h2>
         <ol class="beats">
           <li>Record in the Create tab, or pick a clip from your library.</li>
-          <li>Preview it, add a caption and tags, choose public or unlisted.</li>
+          <li>Preview it, add a caption and tags, and choose public or unlisted.</li>
           <li>Post. The video is saved to your own PDS.</li>
           <li>While it's screened, you see "being checked". Then it shows up in Latest.</li>
         </ol>
         <div class="pscreen rec">
-          <video data-src="media/04-post.mp4" muted playsinline loop></video>
+          <video data-src="media/04-post.mp4" muted playsinline></video>
           <div class="placeholder">
             <strong>Screen recording goes here</strong>
             <span
@@ -435,10 +373,10 @@
         </div>
       </section>
 
-      <!-- 12. Chapter 5 -->
+      <!-- 10. Chapter 5 -->
       <section class="slide demo center-y" data-title="Demo: like, comment, follow">
-        <p class="chapter">Chapter 5 of 9</p>
-        <h2 class="headline">Like, comment and follow</h2>
+        <p class="chapter">Demo 5 of 8</p>
+        <h2 class="headline">Like, comment, and follow</h2>
         <ol class="beats">
           <li>Like a video. The like is saved in your account, not in our database.</li>
           <li>Open the comments and reply.</li>
@@ -446,11 +384,11 @@
           <li>The Following feed fills in with their videos.</li>
         </ol>
         <div class="pscreen rec">
-          <video data-src="media/05-social.mp4" muted playsinline loop></video>
+          <video data-src="media/05-social.mp4" muted playsinline></video>
           <div class="placeholder">
             <strong>Screen recording goes here</strong>
             <span
-              >Double-tap a video, reply in the thread and follow the creator from their profile.
+              >Double-tap a video, reply in the thread, and follow the creator from their profile.
               Show Following.</span
             >
             <code>media/05-social.mp4</code>
@@ -458,22 +396,22 @@
         </div>
       </section>
 
-      <!-- 13. Chapter 6 -->
+      <!-- 11. Chapter 6 -->
       <section class="slide demo center-y" data-title="Demo: moderation">
-        <p class="chapter">Chapter 6 of 9</p>
-        <h2 class="headline">Stay safe without a central authority</h2>
+        <p class="chapter">Demo 6 of 8</p>
+        <h2 class="headline">Filter, label, and report videos</h2>
         <ol class="beats">
-          <li>In Moderation settings, choose to blur, label or show each kind of content.</li>
+          <li>In Moderation settings, choose to blur, label, or show each kind of content.</li>
           <li>A labeled video arrives blurred. Tap Show video to see it anyway.</li>
           <li>Report a video. The report goes to our Ozone moderation service.</li>
           <li>A moderator takes it down, and it's gone from every feed.</li>
         </ol>
         <div class="pscreen rec">
-          <video data-src="media/06-moderation.mp4" muted playsinline loop></video>
+          <video data-src="media/06-moderation.mp4" muted playsinline></video>
           <div class="placeholder">
             <strong>Screen recording goes here</strong>
             <span
-              >Open Moderation in Account. Show the blur, file a report and revisit the feed after
+              >Open Moderation in Account. Show the blur, file a report, and revisit the feed after
               the takedown.</span
             >
             <code>media/06-moderation.mp4</code>
@@ -481,15 +419,20 @@
         </div>
       </section>
 
-      <!-- 14. Moderation layers explainer -->
+      <!-- 12. Moderation layers explainer -->
       <section class="slide" data-title="Three layers of moderation">
-        <h2 class="headline small">Moderation in layers, not one gatekeeper.</h2>
+        <h2 class="headline small">Moderation comes from more than one place.</h2>
         <div class="layers">
           <div class="stack" data-stepped>
             <div class="plane" style="--z: 0; --d: 900ms">Baseline</div>
             <div class="plane" style="--z: 120; --d: 650ms">Your labelers</div>
             <div class="plane" style="--z: 240; --d: 400ms">Classifier</div>
-            <div class="clip" data-lit="1" aria-hidden="true"></div>
+            <div class="clip" data-lit="1" aria-hidden="true">
+              <div class="logo" style="--u: 0.3px">
+                <i class="card back-left"></i><i class="card back-right"></i
+                ><i class="card front"></i>
+              </div>
+            </div>
           </div>
           <ol class="layer-list">
             <li>
@@ -508,7 +451,7 @@
               </p>
             </li>
             <li>
-              <h3>Hidden, not deleted</h3>
+              <h3>Takedowns hide posts from feeds</h3>
               <p>Moderation decides what feeds show. The post still belongs to its author.</p>
             </li>
           </ol>
@@ -559,22 +502,22 @@
         </div>
       </section>
 
-      <!-- 15. Chapter 7 -->
+      <!-- 13. Chapter 7 -->
       <section class="slide demo center-y" data-title="Demo: move your account">
-        <p class="chapter">Chapter 7 of 9</p>
+        <p class="chapter">Demo 7 of 8</p>
         <h2 class="headline">Move your account to another server</h2>
         <ol class="beats">
           <li>Account, then Move to Another Server.</li>
-          <li>Enter the new server. Videos, follows, likes and comments copy over.</li>
+          <li>Enter the new server. Videos, follows, likes, and comments copy over.</li>
           <li>Confirm with the code we email you. Your identity now points to the new server.</li>
-          <li>Sign back in: same account, same followers, same links.</li>
+          <li>Sign back in. Your followers and video links still work.</li>
         </ol>
         <div class="pscreen rec">
-          <video data-src="media/07-move-account.mp4" muted playsinline loop></video>
+          <video data-src="media/07-move-account.mp4" muted playsinline></video>
           <div class="placeholder">
             <strong>Screen recording goes here</strong>
             <span
-              >Tap Move to Another Server. Use pds2.dev.openreel.social. Show the copy, email check
+              >Tap Move to Another Server. Use pds2.dev.openreel.social. Show the copy, email check,
               and profile after sign-in.</span
             >
             <code>media/07-move-account.mp4</code>
@@ -582,9 +525,9 @@
         </div>
       </section>
 
-      <!-- 16. Migration explainer -->
+      <!-- 14. Migration explainer -->
       <section class="slide" data-title="What moving means">
-        <h2 class="headline small">You moved. Nobody lost you.</h2>
+        <h2 class="headline small">Moving servers keeps your identity.</h2>
         <div class="move" data-stepped>
           <svg aria-hidden="true"><path class="pointer" /></svg>
           <div class="identity">
@@ -616,7 +559,7 @@
             <i style="background: #555"></i><i style="background: #777"></i
             ><i style="background: #444"></i><i style="background: #888"></i
             ><i style="background: #666"></i>
-            <span>Your followers follow the DID, not the server</span>
+            <span>Your followers follow your account, not the server</span>
           </div>
         </div>
         <div class="diagram-caption">
@@ -628,8 +571,8 @@
             You confirm by email, and the directory entry now <b>points to the new server</b>.
           </p>
           <p data-only="3">
-            The old account is switched off.
-            <b>Same DID, same followers, every link still works.</b>
+            The old server deactivates its copy.
+            <b>Your DID doesn't change, so follows and links keep working.</b>
           </p>
         </div>
         <div class="pscreen">
@@ -637,7 +580,7 @@
           <div class="ps-page" data-only="0">
             <h4>Move to Another Server</h4>
             <p>
-              Your account moves to a server you choose. Your DID stays the same, so followers,
+              Your account moves to a server you choose. Your identity stays the same, so followers,
               likes, comments, and links to your videos keep working.
             </p>
             <span class="ps-button">Continue</span>
@@ -719,9 +662,9 @@
         </div>
       </section>
 
-      <!-- 17. Chapter 8 -->
+      <!-- 15. Chapter 8 -->
       <section class="slide demo center-y" data-title="Demo: works with Bluesky">
-        <p class="chapter">Chapter 8 of 9</p>
+        <p class="chapter">Demo 8 of 8</p>
         <h2 class="headline">Bring your Bluesky account</h2>
         <ol class="beats">
           <li>Sign in with an existing Bluesky account. No new sign-up.</li>
@@ -729,7 +672,7 @@
           <li>Video posts from Bluesky accounts you follow play in Following.</li>
         </ol>
         <div class="pscreen rec">
-          <video data-src="media/08-bluesky.mp4" muted playsinline loop></video>
+          <video data-src="media/08-bluesky.mp4" muted playsinline></video>
           <div class="placeholder">
             <strong>Screen recording goes here</strong>
             <span
@@ -741,42 +684,10 @@
         </div>
       </section>
 
-      <!-- 18. Chapter 9: desktop beside the phone -->
-      <section class="slide demo wide-demo" data-title="Demo: the system map">
-        <p class="chapter">Chapter 9 of 9</p>
-        <h2 class="headline" style="font-size: 52px">Watch the system work</h2>
-        <ol class="beats">
-          <li>Open the live system map at dev.openreel.social/debug.</li>
-          <li>Like a video on the phone and follow the request across the services.</li>
-          <li>Post a video and watch the media worker and classifier pick it up.</li>
-        </ol>
-        <figure class="browser">
-          <div class="bar">
-            <i></i><i></i><i></i><span class="url">dev.openreel.social/debug</span>
-          </div>
-          <div class="screen">
-            <video data-src="media/09-system-map.mp4" muted playsinline loop></video>
-            <div class="placeholder">
-              <strong>Screen recording goes here</strong>
-              <span>Record /debug as the person on the phone likes a video and posts one.</span>
-              <code>media/09-system-map.mp4</code>
-            </div>
-          </div>
-        </figure>
-        <div class="pscreen rec">
-          <video data-src="media/09-phone.mp4" muted playsinline loop></video>
-          <div class="placeholder">
-            <strong>Screen recording goes here</strong>
-            <span>Record the phone in sync with the map. Like a video, then post one.</span>
-            <code>media/09-phone.mp4</code>
-          </div>
-        </div>
-      </section>
-
-      <!-- 19. Architecture: the phone is the app node -->
+      <!-- 16. Architecture: the phone is the app node -->
       <section class="slide" data-title="Under the hood">
-        <h2 class="headline small">From your phone to everyone's feed.</h2>
-        <div class="arch flow" data-stepped>
+        <h2 class="headline small">How a video gets from upload to playback</h2>
+        <div class="arch flow" data-stepped style="margin-top: 40px; height: 560px">
           <svg aria-hidden="true">
             <path class="wire" data-a="phone-a" data-b="pds" data-lit="1" />
             <path class="wire" data-a="pds" data-b="relay" data-lit="2" />
@@ -792,8 +703,8 @@
             <path class="wire" data-a="cdn" data-b="phone-c" data-lit="5" />
           </svg>
           <div class="node anchor" data-node="phone-a" style="--x: 1183px; --y: 55px"></div>
-          <div class="node anchor" data-node="phone-b" style="--x: 1183px; --y: 218px"></div>
-          <div class="node anchor" data-node="phone-c" style="--x: 1183px; --y: 544px"></div>
+          <div class="node anchor" data-node="phone-b" style="--x: 1183px; --y: 205px"></div>
+          <div class="node anchor" data-node="phone-c" style="--x: 1183px; --y: 505px"></div>
           <div class="node" data-node="relay" data-lit="2" style="--x: 370px; --y: 0px; --w: 300px">
             <b>Relay</b><span>Network firehose</span>
           </div>
@@ -804,7 +715,7 @@
             class="node"
             data-node="classifier"
             data-lit="4"
-            style="--x: 0px; --y: 163px; --w: 300px"
+            style="--x: 0px; --y: 150px; --w: 300px"
           >
             <b>Classifier</b><span>Python, frame sampling</span>
           </div>
@@ -812,7 +723,7 @@
             class="node"
             data-node="feedgen"
             data-lit="5"
-            style="--x: 740px; --y: 326px; --w: 300px"
+            style="--x: 740px; --y: 300px; --w: 300px"
           >
             <b>Feed generator</b><span>Ranks posts</span>
           </div>
@@ -820,7 +731,7 @@
             class="node"
             data-node="appview"
             data-lit="2,3,4,5"
-            style="--x: 740px; --y: 163px; --w: 300px"
+            style="--x: 740px; --y: 150px; --w: 300px"
           >
             <b>AppView</b><span>Index and API, Postgres</span>
           </div>
@@ -828,7 +739,7 @@
             class="node"
             data-node="media"
             data-lit="3,4"
-            style="--x: 370px; --y: 326px; --w: 300px"
+            style="--x: 370px; --y: 300px; --w: 300px"
           >
             <b>Media worker</b><span>ffmpeg, 720p and 360p</span>
           </div>
@@ -836,18 +747,18 @@
             class="node"
             data-node="ozone"
             data-lit="4"
-            style="--x: 370px; --y: 163px; --w: 300px"
+            style="--x: 370px; --y: 150px; --w: 300px"
           >
             <b>Ozone</b><span>Labels and reports</span>
           </div>
-          <div class="node" data-node="s3" data-lit="3" style="--x: 370px; --y: 489px; --w: 300px">
+          <div class="node" data-node="s3" data-lit="3" style="--x: 370px; --y: 450px; --w: 300px">
             <b>S3</b><span>HLS segments</span>
           </div>
           <div
             class="node"
             data-node="cdn"
             data-lit="3,5"
-            style="--x: 740px; --y: 489px; --w: 300px"
+            style="--x: 740px; --y: 450px; --w: 300px"
           >
             <b>CloudFront</b><span>CDN</span>
           </div>
@@ -874,31 +785,76 @@
           </p>
         </div>
         <div class="pscreen">
-          <span class="ps-status">9:41</span>
-          <div class="ps-page" data-only="0,1,2,3,4">
-            <h4>Posting your video</h4>
-            <p>"Our first post"</p>
-            <ul class="ps-list">
-              <li data-done="1">Uploaded to your PDS <span>Done</span></li>
-              <li data-done="2">Indexed <span>Done</span></li>
-              <li data-done="3">Encoded, 720p and 360p <span>Done</span></li>
-              <li data-done="4">Checked <span>Live</span></li>
-            </ul>
-          </div>
-          <div data-only="5">
-            <div class="ps-video" style="background-image: url(assets/feed-sunset.jpg)"></div>
-            <div class="ps-tabs">
-              <b>Latest</b><span>Following</span><span>Popular</span><span>Trending</span>
+          <img class="frame" data-only="0,3,4,5" src="assets/frame-feed-switzerland.jpg" alt="" />
+          <div class="layer" data-only="1,2">
+            <span class="ps-status">9:41</span>
+            <div class="ps-page" style="align-items: center; text-align: center">
+              <span
+                style="
+                  width: 104px;
+                  height: 104px;
+                  margin-top: 10px;
+                  border-radius: 50%;
+                  background: var(--chip);
+                  display: grid;
+                  place-items: center;
+                "
+                ><svg
+                  width="52"
+                  height="52"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="1.5"
+                >
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 20c0-4.5 4-6 8-6s8 1.5 8 6" /></svg
+              ></span>
+              <h4 style="margin-top: 18px">@you.openreel.social</h4>
+              <p style="margin-top: 6px">did:plc:7xk3q2tb5nwd</p>
+              <p style="margin-top: 2px">Hosted on dev.openreel.social</p>
+              <div style="display: flex; gap: 28px; margin-top: 22px; font-size: 15px">
+                <span><b>12</b> videos</span><span><b>48</b> followers</span
+                ><span><b>31</b> following</span>
+              </div>
+              <div
+                style="
+                  display: grid;
+                  grid-template-columns: repeat(3, 1fr);
+                  gap: 3px;
+                  width: 100%;
+                  margin-top: 26px;
+                "
+              >
+                <i
+                  style="aspect-ratio: 9/16; background: url(assets/feed-swiss.jpg) center / cover"
+                ></i>
+                <i
+                  style="aspect-ratio: 9/16; background: url(assets/feed-alps.jpg) center / cover"
+                ></i>
+                <i
+                  style="aspect-ratio: 9/16; background: url(assets/feed-estes.jpg) center / cover"
+                ></i>
+                <i
+                  style="aspect-ratio: 9/16; background: url(assets/feed-sunset.jpg) center / cover"
+                ></i>
+                <i
+                  style="
+                    aspect-ratio: 9/16;
+                    background: url(assets/feed-waterfall.jpg) center / cover;
+                  "
+                ></i>
+                <i
+                  style="aspect-ratio: 9/16; background: url(assets/feed-unreal.jpg) center / cover"
+                ></i>
+              </div>
             </div>
-            <div class="ps-rail" data-likes="1"></div>
-            <div class="ps-caption"><b>@you.openreel.social</b><span>Our first post</span></div>
-            <div class="ps-progress"><i></i></div>
-            <div class="ps-tabbar" data-on="home"></div>
+            <div class="ps-tabbar" data-on="profile"></div>
           </div>
         </div>
       </section>
 
-      <!-- 20. Infrastructure -->
+      <!-- 17. Infrastructure -->
       <section class="slide" data-title="Infrastructure">
         <h2 class="headline small">All of it runs on one server, for about $65 a month.</h2>
         <div class="facts">
@@ -910,13 +866,6 @@
             </p>
           </div>
           <div>
-            <h3>One EC2 host</h3>
-            <p>
-              Both PDSs, the relay, AppView, feed generator, media worker, classifier and Postgres
-              run as containers.
-            </p>
-          </div>
-          <div>
             <h3>Video on a CDN</h3>
             <p>
               Streams live in S3 and play through CloudFront, so playback scales with the CDN, not
@@ -924,174 +873,38 @@
             </p>
           </div>
           <div>
-            <h3>Room to grow</h3>
+            <h3>Capacity</h3>
             <p>
               About 500 to 3,000 people watching at once. The PDS disk holds roughly 3,000 to 4,000
               uploads.
             </p>
           </div>
-        </div>
-        <div class="pscreen">
-          <span class="ps-status">9:41</span>
-          <div class="ps-page">
-            <h4>dev.openreel.social</h4>
-            <p>One EC2 host, us-east-1</p>
-            <ul class="ps-list">
-              <li class="done">PDS <span>Up</span></li>
-              <li class="done">Second PDS <span>Up</span></li>
-              <li class="done">Relay <span>Up</span></li>
-              <li class="done">AppView <span>Up</span></li>
-              <li class="done">Feed generator <span>Up</span></li>
-              <li class="done">Media worker <span>Up</span></li>
-              <li class="done">Classifier <span>Up</span></li>
-              <li class="done">Postgres <span>Up</span></li>
-              <li class="done">CloudFront <span>Up</span></li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- 21. Testing -->
-      <section class="slide" data-title="Testing">
-        <h2 class="headline small">Tested at every boundary.</h2>
-        <div class="facts">
           <div>
-            <h3>Unit and contract tests</h3>
+            <h3>Testing</h3>
             <p>
-              Vitest for the services and protocol schemas, XCTest for the app, pytest for the
-              classifier.
-            </p>
-          </div>
-          <div>
-            <h3>Real dependencies in CI</h3>
-            <p>
-              Every pull request runs the database and video tests against a real Postgres and
-              ffmpeg.
-            </p>
-          </div>
-          <div>
-            <h3>End to end on the live server</h3>
-            <p>Smoke tests and a scripted upload check each deploy from the outside.</p>
-          </div>
-          <div>
-            <h3>By hand, on a phone</h3>
-            <p>We walked the full testing plan on a device and fixed what it turned up.</p>
-          </div>
-        </div>
-        <div class="pscreen">
-          <span class="ps-status">9:41</span>
-          <div class="ps-page">
-            <h4>make check</h4>
-            <p>The one command we run before every pull request.</p>
-            <ul class="ps-list">
-              <li class="done">format-check <span>Passed</span></li>
-              <li class="done">lint <span>Passed</span></li>
-              <li class="done">typecheck <span>Passed</span></li>
-              <li class="done">test <span>Passed</span></li>
-              <li class="done">lex-check <span>Passed</span></li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <!-- 22. Timeline -->
-      <section class="slide" data-title="How we built it">
-        <h2 class="headline small">Sixteen weeks, start to demo.</h2>
-        <ol class="timeline">
-          <li style="--i: 0">
-            <b>Aug 26</b><span>Kickoff: the repo and the social.openreel namespace</span>
-          </li>
-          <li style="--i: 1">
-            <b>Sep 15</b><span>CI, protocol schemas, the database, a first iOS player</span>
-          </li>
-          <li style="--i: 2">
-            <b>Oct 5</b><span>Sign-in with OAuth, and the first video that actually played</span>
-          </li>
-          <li style="--i: 3">
-            <b>Oct 22</b
-            ><span>Moved to AWS. Likes, uploads from the phone, configurable feeds</span>
-          </li>
-          <li style="--i: 4">
-            <b>Nov 16</b><span>Comments, moderation, takedowns, a relay and a second PDS</span>
-          </li>
-          <li style="--i: 5">
-            <b>Dec 13</b
-            ><span>Following, recording, migration, the classifier, personal feeds</span>
-          </li>
-        </ol>
-        <div class="pscreen">
-          <div class="ps-video" style="background-image: url(assets/feed-waterfall.jpg)"></div>
-          <span class="ps-status">9:41</span>
-          <div class="ps-tabs">
-            <span>Latest</span><b>Following</b><span>Popular</span><span>Trending</span>
-          </div>
-          <div class="ps-rail" data-likes="6"></div>
-          <div class="ps-caption">
-            <b>@teammorpheus</b><span>Fall 2026. We built a social network.</span>
-          </div>
-          <div class="ps-progress"><i></i></div>
-          <div class="ps-tabbar" data-on="home"></div>
-        </div>
-      </section>
-
-      <!-- 23. Next -->
-      <section class="slide" data-title="What's next">
-        <h2 class="headline small">What's next</h2>
-        <div class="facts">
-          <div>
-            <h3>Android</h3>
-            <p>A second client proves the network isn't tied to our app.</p>
-          </div>
-          <div>
-            <h3>Guides for everyone</h3>
-            <p>Plain-language docs for running your own server or publishing your own feed.</p>
-          </div>
-          <div>
-            <h3>Faster moderation</h3>
-            <p>Smoother review tools, so reports and screening results get handled sooner.</p>
-          </div>
-          <div>
-            <h3>Feeds at scale</h3>
-            <p>
-              Today every feed scores every video. More content will need candidate selection first.
+              Vitest, XCTest, and pytest, with CI running against a real Postgres and ffmpeg on
+              every pull request.
             </p>
           </div>
         </div>
-        <div class="pscreen">
-          <span class="ps-status">9:41</span>
-          <div class="ps-page">
-            <h4>Add a feed</h4>
-            <p>Anyone can publish a feed. Enter the domain it's served from.</p>
-            <div
-              style="
-                margin-top: 24px;
-                padding: 16px 18px;
-                border-radius: 14px;
-                background: var(--row);
-                font-size: 16px;
-              "
-            >
-              feeds.yourname.dev<span
-                style="
-                  display: inline-block;
-                  width: 2px;
-                  height: 18px;
-                  background: white;
-                  vertical-align: -3px;
-                  margin-left: 2px;
-                "
-              ></span>
-            </div>
-            <span class="ps-button">Add Feed</span>
+        <div class="pscreen stream">
+          <img class="frame" src="assets/frame-feed-estes.jpg" alt="" />
+          <p class="note segment">seg_003.m4s (720p)</p>
+          <p class="note buffered">buffered</p>
+          <div class="segments">
+            <i class="played"></i><i class="played"></i><i class="played"></i><i class="current"></i
+            ><i class="ahead"></i><i class="ahead"></i><i class=""></i><i class=""></i>
           </div>
         </div>
       </section>
 
-      <!-- 24. Closing -->
+      <!-- 18. Closing -->
       <section class="slide center-y" data-title="Closing">
-        <h2 class="headline" style="font-size: 92px">Your account. Your videos. Your algorithm.</h2>
+        <h2 class="headline" style="font-size: 92px">
+          You own your account, your videos, and your feed.
+        </h2>
         <p class="lede" style="font-size: 32px; margin-top: 44px">
-          The future of social media shouldn't be owned by one company.
+          Social media doesn't have to belong to a few companies.
         </p>
         <div class="pscreen">
           <div class="ps-center">
@@ -1103,7 +916,7 @@
         </div>
       </section>
 
-      <!-- 25. Thanks -->
+      <!-- 19. Thanks -->
       <section class="slide wide thanks" data-phone="off" data-title="Thank you">
         <div class="logo" style="--u: 0.8px" aria-hidden="true">
           <i class="card back-left"></i><i class="card back-right"></i><i class="card front"></i>
@@ -1430,150 +1243,6 @@
             .querySelectorAll('button')
             .forEach((b, i) => b.setAttribute('aria-current', String(i === index)))
         }
-
-        /* ---------- Feeds demo: four kinds of feed over the same videos ---------- */
-        const videos = [
-          {
-            title: 'Disc golf',
-            by: '@gabe',
-            hours: 30,
-            secs: 12,
-            likes: 96,
-            views: 420,
-            completion: 0.82,
-            affinity: 0.9,
-            img: 'discgolf',
-          },
-          {
-            title: 'Mt. Rainier',
-            by: '@andrew',
-            hours: 4,
-            secs: 34,
-            likes: 9,
-            views: 80,
-            completion: 0.55,
-            affinity: 0.7,
-            img: 'rainier',
-          },
-          {
-            title: 'Beautiful sunset',
-            by: '@demo-reel',
-            hours: 200,
-            secs: 9,
-            likes: 210,
-            views: 1300,
-            completion: 0.64,
-            affinity: 0.2,
-            img: 'sunset',
-          },
-          {
-            title: 'Switzerland',
-            by: '@demo-reel',
-            hours: 16,
-            secs: 21,
-            likes: 260,
-            views: 900,
-            completion: 0.91,
-            affinity: 0.5,
-            img: 'swiss',
-          },
-          {
-            title: 'Driving into Estes Park',
-            by: '@demo-reel',
-            hours: 1,
-            secs: 14,
-            likes: 6,
-            views: 35,
-            completion: 0.71,
-            affinity: 0.95,
-            img: 'estes',
-          },
-          {
-            title: 'Yosemite Falls',
-            by: '@demo-reel',
-            hours: 60,
-            secs: 48,
-            likes: 310,
-            views: 2400,
-            completion: 0.48,
-            affinity: 0.3,
-            img: 'waterfall',
-          },
-        ]
-        // Each feed is a function from videos to an ordered list. The first three
-        // mirror our feed generator's configs; the last is a third-party example.
-        const feeds = {
-          latest: {
-            name: 'Latest',
-            owner: 'OpenReel',
-            how: 'Newest first. Nothing is ranked by engagement.',
-            order: (vs) => [...vs].sort((a, b) => a.hours - b.hours),
-          },
-          trending: {
-            name: 'Trending',
-            owner: 'OpenReel',
-            how: 'Videos people finish and like, favoring new ones: 40% completion, 30% like ratio, 30% recency.',
-            order: (vs) => [...vs].sort((a, b) => trending(b) - trending(a)),
-          },
-          foryou: {
-            name: 'For you',
-            owner: 'OpenReel, only if you opt in',
-            how: 'Videos like the ones you liked or finished, and what similar viewers liked.',
-            order: (vs) => [...vs].sort((a, b) => b.affinity - a.affinity),
-          },
-          short: {
-            name: 'Short clips',
-            owner: 'feeds.example.com, a third party',
-            how: 'Its own rules: recent videos up to 15 seconds, newest first.',
-            order: (vs) => vs.filter((v) => v.secs <= 15).sort((a, b) => a.hours - b.hours),
-          },
-        }
-        function trending(v) {
-          const likeRatio = Math.min(1, v.likes / v.views / 0.3)
-          return 0.4 * v.completion + 0.3 * likeRatio + 0.3 * Math.pow(0.5, v.hours / 24)
-        }
-
-        const ranker = document.getElementById('ranker')
-        const ranked = document.getElementById('ranked')
-        const ago = (h) => (h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`)
-        let feed = 'latest'
-
-        ranked.innerHTML = videos
-          .map(
-            (
-              v,
-            ) => `<div class="row"><span class="rank"></span><span class="thumb" style="--c: url(assets/feed-${v.img}.jpg) center / cover"></span>
-              <span class="what"><b>${v.title}</b><span>${v.by}, ${ago(v.hours)}, ${v.secs} s</span></span></div>`,
-          )
-          .join('')
-        const rows = [...ranked.children]
-
-        function renderRanking() {
-          const order = feeds[feed].order(videos)
-          rows.forEach((row, i) => {
-            const rank = order.indexOf(videos[i])
-            row.classList.toggle('gone', rank < 0)
-            if (rank >= 0) {
-              row.style.top = `${rank * 128}px`
-              row.querySelector('.rank').textContent = rank + 1
-            }
-          })
-          ranker
-            .querySelectorAll('[data-feed]')
-            .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.feed === feed)))
-          document.getElementById('ranked-tabs').innerHTML = Object.entries(feeds)
-            .map(([id, f]) => (id === feed ? `<b>${f.name}</b>` : `<span>${f.name}</span>`))
-            .join('')
-          document.getElementById('feed-owner').textContent = feeds[feed].owner
-          document.getElementById('feed-how').textContent = feeds[feed].how
-        }
-        ranker.querySelectorAll('[data-feed]').forEach((b) =>
-          b.addEventListener('click', () => {
-            feed = b.dataset.feed
-            renderRanking()
-          }),
-        )
-        renderRanking()
 
         /* ---------- Panels ---------- */
         const panels = {

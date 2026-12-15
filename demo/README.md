@@ -9,7 +9,7 @@ Mono theme. Type is [Paper Mono](https://github.com/paper-design/paper-mono)
 ## Run it
 
 ```sh
-cd presentation
+cd demo
 python3 -m http.server 8137
 ```
 
@@ -28,27 +28,24 @@ step 3.
 | M                           | Unmute the demo recordings                     |
 | R                           | Replay the current slide                       |
 
-The mouse wheel and touch swipes also move between slides. Slide 10 (how a
-feed ranks) is interactive: click the feeds and drag the sliders.
+The mouse wheel and touch swipes also move between slides.
 
 ## Screen recordings
 
-Demo chapters show a placeholder on the phone until a recording exists. Drop
-these files into `media/` (portrait for the phone, 16:9 for the browser) and
-they play automatically, muted and looping:
+Demo slides show a placeholder on the phone until a recording exists. Drop
+these files into `media/` (portrait, as recorded on the phone) and
+they play automatically, muted, once through, and hold on the last frame (R replays):
 
 | File                       | Slide | What to record                                                  |
 | -------------------------- | ----- | --------------------------------------------------------------- |
-| `01-create-account.mp4`    | 7     | Fresh install, Create account, pick a server, OAuth, first feed |
-| `02-watch.mp4`             | 8     | Fast swipes, hold for 2×, scrubbing                             |
-| `03-choose-feed.mp4`       | 9     | Feed tabs, My feeds, add a feed by domain, For you consent      |
-| `04-post.mp4`              | 11    | Record, caption, post, "being checked", then in Latest          |
-| `05-social.mp4`            | 12    | Like, comment, open a profile, follow, Following feed           |
-| `06-moderation.mp4`        | 13    | Moderation filters, a blurred video, report, takedown           |
-| `07-move-account.mp4`      | 15    | Move to Another Server, email code, sign back in                |
-| `08-bluesky.mp4`           | 17    | Sign in with Bluesky; Bluesky videos in Following               |
-| `09-phone.mp4`             | 18    | The phone while liking and posting                              |
-| `09-system-map.mp4`        | 18    | dev.openreel.social/debug at the same moment (16:9)             |
+| `01-create-account.mp4`    | 6     | Fresh install, Create account, pick a server, OAuth, first feed |
+| `02-watch.mp4`             | 7     | Fast swipes, hold for 2×, scrubbing                             |
+| `03-choose-feed.mp4`       | 8     | Feed tabs, My feeds, add a feed by domain, For you consent      |
+| `04-post.mp4`              | 9     | Record, caption, post, "being checked", then in Latest          |
+| `05-social.mp4`            | 10    | Like, comment, open a profile, follow, Following feed           |
+| `06-moderation.mp4`        | 11    | Moderation filters, a blurred video, report, takedown           |
+| `07-move-account.mp4`      | 13    | Move to Another Server, email code, sign back in                |
+| `08-bluesky.mp4`           | 15    | Sign in with Bluesky; Bluesky videos in Following               |
 
 iPhone screen recordings work as they are. Placeholder text on each slide
 says what to capture.
