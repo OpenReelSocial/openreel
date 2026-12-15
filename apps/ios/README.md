@@ -24,7 +24,7 @@ environment variable.
 
 | Path | Contents |
 | --- | --- |
-| `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos and recording them in the app (`Create/`, `Create/Capture/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), onboarding (create an account or sign in) and the account UI under `Auth/` (including Your Data, ADR-0016), and the bundled policies and public-data notices (`Legal/`) |
+| `Sources/OpenReel/` | App target: feed (`Feed/`), pooled HLS playback (`Player/`), posting videos and recording them in the app (`Create/`, `Create/Capture/`), comments (`Comments/`, see `docs/architecture/comments.md`), content filters, blur covers and reporting (`Moderation/`, see `docs/architecture/moderation.md`), onboarding (create an account or sign in) and the account UI under `Auth/` (including Your data, ADR-0016), and the bundled policies and public-data notices (`Legal/`) |
 | `Packages/OpenReelATProto/` | Local Swift package: identity resolution, AT Protocol OAuth (PAR, PKCE, DPoP), session persistence and refresh, service-auth tokens, record writes and blob uploads, the AppView `getFeed` client, moderation labels and reports (`Moderation/`), comments (`Comments/`), follows (`Graph/`), moving an account to another PDS (`Migration/`, ADR-0011), deleting the account's OpenReel records and requesting account deletion (`Account/`, ADR-0016), the policy-document parser (`Legal/`), and the app's feed-paging and playback decisions (`Feed/FeedPaging.swift`; `Playback/`: preload window, watch timing, when a watch is shared), kept here so they are unit-tested. No UI. See ADR-0004 |
 | `OAuth/ios-client-metadata.json` | The OAuth client-metadata document; must be hosted at `https://openreel.social/oauth/ios-client-metadata.json` for release builds. Declares `identity:*` for account migration (ADR-0011) |
 | `Supporting/Info.plist` | URL schemes for the OAuth redirects (release, AWS, Hetzner dev server) and the local-networking ATS exception |
@@ -75,7 +75,7 @@ For the local stack:
 make up                      # PDS on localhost:3000, private PLC on 127.0.0.1:2582
 ```
 
-Tap **Create Account** to make one on the local PDS (no invite needed there,
+Tap **Create account** to make one on the local PDS (no invite needed there,
 handles end in `.pds.example.com`), or create one with a password you know
 (the demo script generates a random one it does not print):
 
@@ -100,13 +100,20 @@ that URL. Keep the hosted copy identical to the committed file.
 
 ## Creating an account
 
-The first screen (project plan §5.6.2) has two sections:
+The first screen (project plan §5.6.2) is the wordmark and three choices:
 
-- **New to OpenReel.** **Create Account** registers on this build's
-  deployment PDS (`Backend.swift`) in one tap. **Use Another Server** asks
-  for any PDS address (`pds.example.com`; `https://` is assumed) and does
-  the same there.
-- **Have an Account.** The handle / DID / server field and **Sign In**.
+- **Create account** registers on this build's deployment PDS
+  (`Backend.swift`) in one tap.
+- **Sign in** opens a screen with one field for a handle, DID, or server
+  address, and **Continue**.
+- **Sign up on another server** asks for any PDS address
+  (`pds.example.com`; `https://` is assumed) and does the same there.
+
+Below them are the public-data notice and links to the policies. The
+onboarding screens share the building blocks in
+`Sources/OpenReel/Auth/OnboardingStyle.swift` (pill buttons, the drawn
+mark, the large field); settings-style screens use `monoList()` and
+`MonoRowLabel` from `Theme/MonoTheme.swift`.
 
 Creating an account is AT Protocol OAuth with `prompt=create` on the pushed
 authorization request: the server's own page collects the handle, email,
@@ -127,7 +134,7 @@ dev deployments' accounts.
 
 ## Moving your account to another server
 
-Account → **Move to Another Server** moves the signed-in account to another
+Account → **Move to another server** moves the signed-in account to another
 PDS and keeps its DID, so posts, follows, likes, and links keep working
 (`docs/architecture/account-migration.md`, ADR-0011). In order:
 
@@ -163,19 +170,19 @@ asks you to sign in again.
 
 ## Privacy and your data
 
-The draft privacy notice and moderation policy (`docs/policies/`, for team
-and legal review) are bundled into the app by `project.yml` and shown from
-the sign-in screen and Account > Privacy, offline. The sign-in screen says
-that posts, comments, likes, and follows are public AT Protocol records,
-and the composer says it again, once per device, before the first post.
+The short privacy notice and the draft moderation policy (`docs/policies/`)
+are bundled into the app by `project.yml` and shown from the first screen
+and Account > Privacy, offline. The first screen says that posts, comments,
+likes, and follows are public AT Protocol records, and the composer says it
+again, once per device, before the first post.
 
-Account > Your Data (ADR-0016):
+Account > Your data (ADR-0016):
 
-- **Delete Watch History** and **Delete All OpenReel Data** delete the
+- **Delete watch history** and **Delete all OpenReel data** delete the
   account's `social.openreel.*` records (videos, comments, likes, watch
   events) with `applyWrites`, through the ordinary OAuth session, on any
   PDS. Follows are kept: they are Bluesky records other apps share.
-- **Request Account Deletion**, for accounts on this build's PDS (or a
+- **Request account deletion**, for accounts on this build's PDS (or a
   subdomain of it, like the second PDS), files a report on the account
   itself that starts `[account-deletion-request]`. OAuth cannot delete an
   account and our PDSs send no email, so an operator deletes it with

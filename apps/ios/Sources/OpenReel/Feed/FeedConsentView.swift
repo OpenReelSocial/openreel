@@ -121,8 +121,8 @@ struct FeedConsentView: View {
             return "Every video you've liked."
         case ViewerRecordCollection.watchEvent:
             return sharesWatchHistory
-                ? "Watches you've shared. Share Watch History is on."
-                : "Share Watch History is off, so you have none and this feed uses your likes alone. Turn it on in Profile > Engagement."
+                ? "Watches you've shared. Share watch history is on."
+                : "Share watch history is off, so you have none and this feed uses your likes alone. Turn it on in Profile > Account."
         default:
             return nil
         }

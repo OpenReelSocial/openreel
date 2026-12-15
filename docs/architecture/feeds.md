@@ -214,7 +214,7 @@ so anyone can read them; opting in cannot hide them. What it controls is
 whether a feed is told who the viewer is:
 
 1. Sharing watch history at all is the existing global switch (Profile >
-   Engagement > Share Watch History, off by default). With it off there are no
+   Account > Share watch history, off by default). With it off there are no
    watch events, and personalized feeds use likes alone.
 2. The first time the viewer picks a personalized feed, the app shows a
    confirmation sheet (`FeedConsentView`) naming what the feed reads, from the
@@ -342,7 +342,7 @@ time, so buffering and pauses do not count as watching.
 Repositories are public, so writing a watch event publishes it (see
 "Private engagement data" in `packages/lexicons/AGENTS.md`). The app writes
 watch events only for a signed-in viewer who has turned on **Profile >
-Engagement > Share Watch History**. It is off by default. A signed-out viewer,
+Account > Share watch history**. It is off by default. A signed-out viewer,
 or one who has not opted in, adds no views.
 
 Letting a personalized feed rank by those watches (and likes) is a second,

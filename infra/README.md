@@ -337,7 +337,7 @@ the AppView re-reads it, which nothing does automatically yet.
 
 Our PDSs send no email, and the app's OAuth session cannot delete an
 account, so a user who wants their account deleted asks from the app
-(Account > Your Data > Request Account Deletion) and an operator deletes it
+(Account > Your data > Request account deletion) and an operator deletes it
 (ADR-0016). The request is a report on the user's own account whose text
 starts with `[account-deletion-request]`; it was filed by that account's
 own session, so it is the account holder asking:
@@ -379,7 +379,7 @@ The app tells the requester that an operator acts by hand; nothing tells
 them when it is done.
 
 A user can also delete their OpenReel records themselves without deleting
-the account (Delete All OpenReel Data in the same screen); that needs no
+the account (Delete all OpenReel data in the same screen); that needs no
 operator.
 
 ## Backups

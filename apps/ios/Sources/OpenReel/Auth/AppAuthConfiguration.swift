@@ -46,7 +46,7 @@ enum AppAuthConfiguration {
 
     static let signInPlaceholder: String = {
         switch Backend.current {
-        case .localStack: return "alice.pds.example.com or localhost:3000"
+        case .localStack: return "alice.pds.example.com"
         case .devServer: return "you.openreel.zackmurry.com"
         case .aws: return "you.dev.openreel.social"
         }
@@ -71,8 +71,8 @@ enum AppAuthConfiguration {
     static let signInPlaceholder = "handle, DID, or server"
     #endif
 
-    /// The server "Create Account" registers on in one tap (project plan
-    /// §5.6.2): this deployment's PDS. "Use Another Server" takes any other.
+    /// The server "Create account" registers on in one tap (project plan
+    /// §5.6.2): this deployment's PDS. "Create an account on another server" takes any other.
     static var defaultServer: URL { Backend.current.pdsURL }
 
     /// `defaultServer` as the user sees it: host, plus the port if it has one.

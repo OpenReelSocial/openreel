@@ -73,7 +73,7 @@ Create two test accounts per run, **A** and **B**, with passwords you know:
 
 - Local: the `curl ... com.atproto.server.createAccount` command in
   `apps/ios/README.md` § Debug builds, once with `alice` and once with `bob`.
-- AWS: tap **Create Account** in the app with an invite code from an
+- AWS: tap **Create account** in the app with an invite code from an
   operator, or ask an operator to run the seed script, which prints the handle
   and password it creates.
 
@@ -167,13 +167,13 @@ built; importing external videos is not.
 
 **Steps and expected results**
 
-1. Sign in. On the first screen, under **Have an Account**, type the Bluesky
-   handle (for example `openreel-test.bsky.social`) and tap **Sign In**.
+1. Sign in. On the first screen tap **Sign in**, type the Bluesky handle (for
+   example `openreel-test.bsky.social`), and tap **Continue**.
    Approve OpenReel on the `bsky.social` page.
    - Expected: the app opens the Home tab. Profile tab shows `@<handle>` and
      "Identity hosted on" a `*.bsky.network` host.
-2. Check identity: compare the DID shown in Profile > Account settings (or the
-   handle) with `curl -s "https://bsky.social/xrpc/com.atproto.identity.resolveHandle?handle=<handle>"`.
+2. Check identity: compare the DID shown in Profile > Account settings >
+   **Technical details** (or the handle) with `curl -s "https://bsky.social/xrpc/com.atproto.identity.resolveHandle?handle=<handle>"`.
    - Expected: same DID.
 3. Import a supported external video and check author, description, playback.
    - **Blocked:** there is no import feature in the app (nothing under
@@ -191,12 +191,12 @@ built; importing external videos is not.
 **Status:** Manual only. Run on a device (AWS) and in the Simulator (local).
 
 **Preconditions:** account A exists; app freshly installed or signed out
-(Profile > Account settings > **Sign Out**).
+(Profile > Account settings > **Sign out**).
 
 **Scenario 1: approve sign-in opens the correct account**
 
-1. Under **Have an Account**, type A's handle and tap **Sign In**.
-2. The section shows "Waiting for your server…" with a **Cancel** button, and
+1. Tap **Sign in**, type A's handle, and tap **Continue**.
+2. The screen shows "Connecting to your server…" with a **Cancel** button, and
    the browser sheet opens. Sign in with A's password and approve.
    - Expected: the sheet closes, Home shows the feed, Profile shows `@<A>`.
 3. Force-quit and relaunch.
@@ -204,41 +204,42 @@ built; importing external videos is not.
 
 **Scenario 1b: account creation (`prompt=create`)**
 
-1. Sign out. Tap **Create Account** under **New to OpenReel** (footer names the
-   server, for example `dev.openreel.social`).
+1. Sign out. On the first screen tap **Create account** (VoiceOver's hint
+   names the server, for example `dev.openreel.social`).
 2. On the server's page, choose a new handle and password, enter an invite
    code (AWS only), and approve.
    - Expected: the app opens Home signed in as the new handle; no password
      field ever appears inside the app itself.
-3. Sign out; tap **Use Another Server**, enter `example.com`, tap **Continue**.
+3. Sign out; tap **Sign up on another server**, enter
+   `example.com`, tap **Continue**.
    - Expected: a red message, either "example.com does not offer sign-up here.
      Create an account on its website, then sign in." or "That server does not
      support signing in with OpenReel."; the screen stays usable.
 
 **Scenario 2: cancel returns signed out without an error**
 
-1. Tap **Sign In** with A's handle. When the browser sheet appears, tap
-   **Cancel** in the sheet.
-   - Expected: the first screen again with no message; the field keeps the
-     typed handle. Any red text here is a Fail; record it.
-2. Repeat, but tap the in-app **Cancel** next to "Waiting for your server…".
-   - Expected: first screen, no message.
+1. Tap **Continue** on the **Sign in** screen with A's handle. When the
+   browser sheet appears, close it with its ✕.
+   - Expected: the **Sign in** screen again with no message; the field keeps
+     the typed handle. Any red text here is a Fail; record it.
+2. Repeat, but tap the in-app **Cancel** next to "Connecting to your server…".
+   - Expected: the **Sign in** screen, no message.
 
 **Scenario 3: server outage shows an error and allows retry**
 
 1. Local: `docker compose -p openreel stop pds`. Device/AWS: airplane mode on.
-2. Tap **Sign In** with A's handle.
+2. Tap **Continue** on the **Sign in** screen with A's handle.
    - Expected: a red message such as "Could not reach localhost.", "You appear
      to be offline.", or "<host> is having trouble right now (HTTP 5xx)."; the
      field keeps the typed handle.
-3. Restore the server or network and tap **Sign In** again.
+3. Restore the server or network and tap **Continue** again.
    - Expected: sign-in proceeds normally.
 
 **Scenario 4: a second tap while pending does nothing**
 
-1. Tap **Sign In**, and while "Waiting for your server…" shows, tap where
-   **Sign In** and **Create Account** were (both sections are disabled) and
-   press Go on the keyboard if it is visible.
+1. Tap **Continue** on the **Sign in** screen, and while "Waiting for your
+   server…" shows, tap **Continue** again (it is disabled) and press Go on
+   the keyboard if it is visible.
    - Expected: one browser sheet only; no second sheet or error.
 
 | Date | Tester | Device | iOS | Build | Backend | Scenario | Result | Notes |
@@ -248,7 +249,7 @@ built; importing external videos is not.
 ## Row 5: Keep accounts separate after switching
 
 **Status:** Manual only. The app holds one session at a time: "switching"
-means **Sign Out** as A, then sign in as B. There is no multi-account switcher.
+means **Sign out** as A, then sign in as B. There is no multi-account switcher.
 
 **Preconditions:** accounts A and B; `make seed-videos`; A has liked nothing,
 B has liked nothing. Know which reel you will like (note its caption).
@@ -258,7 +259,7 @@ B has liked nothing. Know which reel you will like (note its caption).
 1. Sign in as A. On Home, tap the heart on reel X.
    - Expected: heart fills, count +1.
 2. Profile tab: note handle `@<A>`, follower counts, Liked tab shows X.
-3. Profile > Account settings > **Sign Out**. Sign in as B.
+3. Profile > Account settings > **Sign out**. Sign in as B.
    - Expected: Home shows reel X with an empty heart and the AppView count
      (which includes A's like). Profile shows `@<B>`, B's counts, and B's
      Liked tab is empty. Nothing of A's profile shows.
@@ -534,8 +535,8 @@ Latest, Popular, and Trending differ; signed in as A.
 4. Tap **My feeds** (the icon at the wheel's right). The feed's row reads "Uses
    your ... You agreed." with **Stop**. Tap **Stop**, **Done**, select the feed.
    - Expected: the sheet appears again.
-5. Signed in with Share Watch History off (Profile > Account settings), the
-   sheet's watch history line says "Share Watch History is off, so you have
+5. Signed in with Share watch history off (Profile > Account settings), the
+   sheet's watch history line says "Share watch history is off, so you have
    none and this feed uses your likes alone."
 
 | Date | Tester | Device | iOS | Build | Backend | Scenario | Result | Notes |
@@ -591,7 +592,7 @@ Latest, Popular, and Trending differ; signed in as A.
 
 **Preconditions:** a reel of 20 seconds or more (`VIDEO_FILE=long.mp4 make
 e2e-upload`, or a 30-second `ffmpeg` clip). For watch-timing checks, Share
-Watch History on (Profile > Account settings > Engagement).
+watch history on (Profile > Account settings).
 
 **Scenario 1: pause and resume**
 
@@ -724,9 +725,9 @@ reel X with a known count (read it from `getFeed`).
 versus 2,000 ms; test well under and well over the threshold here, and treat
 the exact boundary as a unit-test concern.
 
-**Preconditions:** signed in as A; Profile > Account settings > Engagement >
-**Share Watch History** on ("Publishes a watch event to your PDS for each
-video you watch for at least 2 seconds."). Clear expectations by noting A's
+**Preconditions:** signed in as A; Profile > Account settings >
+**Share watch history** on (subtitle "Your views become public. Feeds
+ranked by views count them."; a watch counts after 2 seconds). Clear expectations by noting A's
 newest watch event before starting.
 
 **Scenario 1: sharing on, signed in**
@@ -741,7 +742,7 @@ newest watch event before starting.
 
 **Scenario 2: sharing off, or signed out**
 
-1. Turn **Share Watch History** off; watch a reel for 5 seconds; swipe.
+1. Turn **Share watch history** off; watch a reel for 5 seconds; swipe.
    - Expected: no new record.
 2. Signed out, the feed is not shown (sign-in screen). Record "N/A".
 
@@ -904,8 +905,8 @@ only).
 With VoiceOver on (triple-click side button if set up), using swipe to move
 and double-tap to activate only:
 
-1. Sign in: reach the handle field, **Sign In**, **Create Account**, and the
-   browser sheet's fields.
+1. Sign in: reach **Create account**, **Sign in**, the handle field,
+   **Continue**, and the browser sheet's fields.
 2. Feed selection: the feed wheel items and **My feeds**; select another feed.
    In My feeds, reach **Hide**, **Show**, **Add**, **Stop**, **Done**.
 3. Playback: on a reel, use the rotor Actions: "Pause" / "Play" and "Play at
@@ -1022,8 +1023,8 @@ state. **AWS only:** the local stack has one PDS. Steps are in
 `docs/architecture/account-migration.md`.
 
 1. Signed in as a throwaway account on `dev.openreel.social` that has posted
-   and liked something, open Profile > Account settings > **Move to Another
-   Server**.
+   and liked something, open Profile > Account settings > **Move to another
+   server**.
 2. **Allow Identity Changes**, approve on the server page.
 3. New server `pds2.dev.openreel.social`, **Continue**; handle, email, new
    password, invite code (from an operator); **Create Account and Copy**.
