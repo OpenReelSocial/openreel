@@ -750,7 +750,8 @@ body.clean .touch {
   background: url('assets/team.jpg') no-repeat;
   background-size: 1920px 1440px;
   background-position: calc(var(--l0) * -1) -180px;
-  transition-property: left, top, width, height, border-radius, background-position, opacity;
+  transition-property:
+    left, top, width, height, border-radius, background-size, background-position, opacity;
   transition-duration: 1000ms;
   transition-timing-function: var(--settle);
   transition-delay: calc(var(--i) * 70ms);
@@ -762,7 +763,10 @@ body.clean .touch {
   width: 255px;
   height: 453px;
   border-radius: 22px;
-  background-position: calc(127px - var(--cx)) -261px;
+  /* --z zooms one card's crop (Jersey's, to keep Hamza's and Hao's heads out).
+     At the default of 1 this is the plain crop every other card uses. */
+  background-size: calc(1920px * var(--z, 1)) calc(1440px * var(--z, 1));
+  background-position: calc(127px - var(--cx) * var(--z, 1)) calc(176px - 437px * var(--z, 1));
 }
 
 .tcard.solo {
