@@ -250,10 +250,10 @@ final class CameraRecorder {
             center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: .main) { [weak self] note in
                 let error = note.userInfo?[AVCaptureSessionErrorKey] as? AVError
                 Task { @MainActor in
-                    guard let self, !isShutDown else { return }
+                    guard let self, !self.isShutDown else { return }
                     print("[capture] session error: \(String(describing: error))")
-                    if error?.code == .mediaServicesWereReset, phase == .live {
-                        engine.startRunning()
+                    if error?.code == .mediaServicesWereReset, self.phase == .live {
+                        self.engine.startRunning()
                     }
                 }
             },
