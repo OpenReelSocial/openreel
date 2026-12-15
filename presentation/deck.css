@@ -1,0 +1,1762 @@
+/*
+  OpenReel demo deck.
+
+  The look follows the iOS app's Mono theme (MonoTheme.swift): black chrome,
+  white text and controls, gray for low emphasis, and no accent color, so the
+  video carries all the color. Type is Paper Mono (SIL OFL, assets/fonts).
+
+  One iPhone stays on the right of every slide. Each slide has its own screen
+  on it; moving to the next slide is a finger swiping that phone's feed.
+
+  The stage is a fixed 1920×1080 canvas scaled to the window, so a screen
+  recording looks the same on any display.
+*/
+
+@font-face {
+  font-family: 'Paper Mono';
+  src: url('assets/fonts/PaperMono-Variable.woff2') format('woff2');
+  font-weight: 100 800;
+  font-display: block;
+}
+
+:root {
+  /* MonoTheme */
+  --black: #000;
+  --white: #fff;
+  --secondary: rgb(255 255 255 / 0.54);
+  --overlay-text: rgb(255 255 255 / 0.92);
+  --inactive: rgb(255 255 255 / 0.7);
+  --chip: rgb(255 255 255 / 0.12);
+  --row: #1a1a1a;
+  --track: rgb(255 255 255 / 0.2);
+
+  --type: 'Paper Mono', 'ABC Areal', Arial, sans-serif;
+  --settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* The phone's screen. */
+  --screen-w: 444px;
+  --screen-h: 934px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--black);
+  color: var(--white);
+  font-family: var(--type);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+body.hide-cursor {
+  cursor: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ol,
+ul,
+figure {
+  margin: 0;
+}
+
+/* ---------- Stage and slides ---------- */
+
+.stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: 0 0;
+  overflow: hidden;
+  background: var(--black);
+}
+
+/* Slide copy lives left of the phone. */
+.slide {
+  position: absolute;
+  inset: 0 700px 0 0;
+  padding: 120px 0 110px 140px;
+  visibility: hidden;
+  font-size: 30px;
+  line-height: 1.45;
+}
+
+.slide.wide {
+  right: 0;
+  padding-right: 140px;
+}
+
+.slide.is-active,
+.slide.is-moving {
+  visibility: visible;
+}
+
+/* ---------- The phone ---------- */
+
+.device {
+  position: absolute;
+  left: 1310px;
+  top: 60px;
+  width: 470px;
+  height: 960px;
+  border-radius: 72px;
+  padding: 13px;
+  background: var(--black);
+  box-shadow:
+    0 0 0 4px #3a3a3a,
+    0 0 0 5px #111;
+  z-index: 5;
+  transition: transform 800ms var(--settle);
+}
+
+.device.away {
+  transform: translateX(760px);
+}
+
+.device .glass {
+  position: relative;
+  width: var(--screen-w);
+  height: var(--screen-h);
+  border-radius: 59px;
+  overflow: hidden;
+  background: var(--black);
+  isolation: isolate;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+/* The Dynamic Island, over whatever is on screen. */
+.device .glass::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  width: 124px;
+  height: 36px;
+  border-radius: 20px;
+  background: var(--black);
+  transform: translateX(-50%);
+  z-index: 10;
+}
+
+.strip {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+}
+
+/* One screen per slide, stacked like the feed. */
+.pscreen {
+  position: relative;
+  width: var(--screen-w);
+  height: var(--screen-h);
+  overflow: hidden;
+  background: var(--black);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+/* iOS "show touches": the finger that swipes the feed. */
+.touch {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 78px;
+  height: 78px;
+  margin: -39px 0 0 -39px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.35);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.6);
+  opacity: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+body.clean .touch {
+  display: none;
+}
+
+/* ---------- Phone UI, after the app ---------- */
+
+.ps-status {
+  position: absolute;
+  top: 22px;
+  left: 44px;
+  font-size: 16px;
+  font-weight: 600;
+  z-index: 4;
+}
+
+.ps-tabs {
+  position: absolute;
+  top: 70px;
+  left: 22px;
+  right: 0;
+  display: flex;
+  gap: 20px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--inactive);
+  white-space: nowrap;
+  z-index: 4;
+}
+
+.ps-tabs b {
+  color: var(--white);
+  font-weight: 600;
+}
+
+.ps-video {
+  position: absolute;
+  inset: 0;
+  background: var(--row) center / cover;
+}
+
+.ps-video::after {
+  /* The scrim the app draws behind overlay text. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.45), transparent 20%),
+    linear-gradient(to top, rgb(0 0 0 / 0.75), transparent 40%);
+}
+
+.ps-rail {
+  position: absolute;
+  right: 18px;
+  bottom: 190px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  z-index: 4;
+}
+
+.ps-rail svg {
+  width: 38px;
+  height: 38px;
+}
+
+.ps-caption {
+  position: absolute;
+  left: 22px;
+  right: 80px;
+  bottom: 110px;
+  z-index: 4;
+  color: var(--overlay-text);
+}
+
+.ps-caption b {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ps-caption span {
+  display: block;
+  font-size: 15px;
+  margin-top: 4px;
+}
+
+.ps-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 84px;
+  height: 3px;
+  background: var(--track);
+  z-index: 4;
+}
+
+.ps-progress i {
+  display: block;
+  width: 38%;
+  height: 100%;
+  background: var(--white);
+}
+
+.ps-tabbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 84px;
+  padding: 10px 14px 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: var(--black);
+  z-index: 4;
+}
+
+.ps-tabbar span {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--secondary);
+}
+
+.ps-tabbar span.on {
+  color: var(--white);
+}
+
+.ps-tabbar svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* A plain page: title, text, a button. */
+.ps-page {
+  position: absolute;
+  inset: 0;
+  padding: 92px 28px 40px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ps-page h4 {
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.ps-page p {
+  margin-top: 14px;
+  font-size: 15px;
+  color: var(--secondary);
+}
+
+.ps-button {
+  margin-top: auto;
+  height: 54px;
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--black);
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.ps-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  text-align: center;
+  padding: 40px;
+}
+
+.ps-list {
+  list-style: none;
+  padding: 0;
+  margin: 22px 0 0;
+  display: grid;
+  gap: 2px;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.ps-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  background: var(--row);
+  font-size: 15px;
+}
+
+.ps-list li span {
+  color: var(--secondary);
+}
+
+.ps-list li.done span {
+  color: var(--white);
+}
+
+/* Phone states that change with the slide's steps. */
+.pscreen [data-only] {
+  transition: opacity 400ms ease;
+}
+
+.pscreen [data-only]:not(.on) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Recordings fill the screen. */
+.rec video,
+.browser video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+.has-video video {
+  opacity: 1;
+}
+
+.has-video .placeholder {
+  display: none;
+}
+
+.placeholder {
+  position: absolute;
+  inset: 70px 20px 20px;
+  border: 2px dashed var(--track);
+  border-radius: 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 30px;
+  gap: 16px;
+  color: var(--secondary);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.placeholder strong {
+  color: var(--white);
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.placeholder code {
+  font-family: var(--type);
+  color: var(--inactive);
+  font-size: 14px;
+  word-break: break-all;
+}
+
+/* ---------- Type ---------- */
+
+.headline {
+  font-size: 66px;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  max-width: 1060px;
+  text-wrap: balance;
+}
+
+.headline.small {
+  font-size: 54px;
+}
+
+.lede {
+  font-size: 28px;
+  line-height: 1.5;
+  color: var(--secondary);
+  max-width: 980px;
+  margin-top: 28px;
+  text-wrap: pretty;
+}
+
+.chapter {
+  font-size: 22px;
+  color: var(--secondary);
+  margin-bottom: 24px;
+}
+
+.center-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* Elements with data-at="n" appear when the slide reaches step n. */
+[data-at] {
+  transition:
+    opacity 500ms var(--settle),
+    transform 500ms var(--settle);
+}
+
+[data-at]:not(.shown) {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(36px);
+  }
+}
+
+/* ---------- Logo (the app icon, drawn in CSS so it stays sharp) ---------- */
+
+.logo {
+  --u: 1px;
+  position: relative;
+  width: calc(520 * var(--u));
+  height: calc(420 * var(--u));
+}
+
+.logo .card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: calc(34 * var(--u));
+}
+
+.logo .back-left {
+  width: calc(210 * var(--u));
+  height: calc(300 * var(--u));
+  background: #4a3eb5;
+  transform: translate(-50%, -50%) translateX(calc(-92 * var(--u))) rotate(-9deg);
+}
+
+.logo .back-right {
+  width: calc(210 * var(--u));
+  height: calc(300 * var(--u));
+  background: #8c86f0;
+  transform: translate(-50%, -50%) translateX(calc(92 * var(--u))) rotate(9deg);
+}
+
+.logo .front {
+  width: calc(196 * var(--u));
+  height: calc(320 * var(--u));
+  background: #5bd68a;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+}
+
+.logo .front::after {
+  content: '';
+  margin-left: calc(14 * var(--u));
+  border-style: solid;
+  border-width: calc(44 * var(--u)) 0 calc(44 * var(--u)) calc(70 * var(--u));
+  border-color: transparent transparent transparent #0f1020;
+}
+
+/* The app-launch moment on the title slide's phone. */
+.intro-logo .card {
+  animation: 900ms var(--settle) both;
+}
+
+.intro-logo .back-left {
+  animation-name: deal-side;
+  animation-delay: 300ms;
+}
+
+.intro-logo .back-right {
+  animation-name: deal-side;
+  animation-delay: 420ms;
+}
+
+.intro-logo .front {
+  animation-name: deal-front;
+  animation-delay: 600ms;
+}
+
+.intro-logo .front::after {
+  animation: pop 500ms var(--settle) 1300ms both;
+}
+
+@keyframes deal-side {
+  from {
+    transform: translate(-50%, 160%) rotate(0deg);
+  }
+}
+
+@keyframes deal-front {
+  from {
+    transform: translate(-50%, 170%) scale(0.9);
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0);
+  }
+}
+
+/* ---------- Title ---------- */
+
+.wordmark {
+  font-size: 160px;
+  font-weight: 700;
+  letter-spacing: -0.07em;
+  line-height: 0.95;
+}
+
+.title-slide .lede {
+  color: var(--overlay-text);
+  font-size: 34px;
+  max-width: 900px;
+  margin-top: 36px;
+}
+
+.title-slide .byline {
+  margin-top: 60px;
+  font-size: 22px;
+  color: var(--secondary);
+}
+
+.title-slide .byline strong {
+  color: var(--white);
+  font-weight: 600;
+}
+
+.slide.intro.title-slide > * {
+  animation: rise 900ms var(--settle) both;
+}
+
+.slide.intro.title-slide .wordmark {
+  animation-delay: 1200ms;
+}
+
+.slide.intro.title-slide .lede {
+  animation-delay: 1400ms;
+}
+
+.slide.intro.title-slide .byline {
+  animation-delay: 1600ms;
+}
+
+/* ---------- Team: the group photo breaks out into one reel per person ---------- */
+
+/*
+  Step 0: the group photo fills the slide, cut into one vertical slice per
+  person. Step 1: each slice flies to its card, keeping that person in frame,
+  then fades to their own portrait. Zack, not in the photo, joins from the right.
+*/
+.team-slide {
+  padding: 0;
+}
+
+.tcard {
+  position: absolute;
+  left: var(--l0);
+  top: 0;
+  width: var(--w0);
+  height: 1080px;
+  overflow: hidden;
+  background: url('assets/team.jpg') no-repeat;
+  background-size: 1920px 1440px;
+  background-position: calc(var(--l0) * -1) -180px;
+  transition-property: left, top, width, height, border-radius, background-position, opacity;
+  transition-duration: 1000ms;
+  transition-timing-function: var(--settle);
+  transition-delay: calc(var(--i) * 70ms);
+}
+
+.team-slide[data-step='1'] .tcard {
+  left: var(--l1);
+  top: 330px;
+  width: 255px;
+  height: 453px;
+  border-radius: 22px;
+  background-position: calc(127px - var(--cx)) -261px;
+}
+
+.tcard.solo {
+  --l0: 1960px;
+  --w0: 255px;
+  top: 330px;
+  height: 453px;
+  border-radius: 22px;
+  background: var(--row);
+  opacity: 0;
+}
+
+.team-slide[data-step='1'] .tcard.solo {
+  opacity: 1;
+}
+
+.tcard img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+
+/* Close-up photos sit whole in the card over a blurred fill, like a non-vertical video in a reel. */
+.tcard img.whole {
+  object-fit: contain;
+  object-position: center 40%;
+}
+
+.tcard .fill {
+  position: absolute;
+  inset: -20px;
+  background: center / cover;
+  filter: blur(22px) brightness(0.55);
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+
+.team-slide[data-step='1'] .tcard .fill {
+  opacity: 1;
+  transition-delay: calc(900ms + var(--i) * 70ms);
+}
+
+.tcard figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 90px 20px 20px;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.85), transparent);
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+
+.team-slide[data-step='1'] .tcard img,
+.team-slide[data-step='1'] .tcard figcaption {
+  opacity: 1;
+  transition-delay: calc(900ms + var(--i) * 70ms);
+}
+
+.tcard .name {
+  display: block;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  color: var(--overlay-text);
+}
+
+.tcard .role {
+  display: block;
+  font-size: 17px;
+  color: var(--inactive);
+  margin-top: 4px;
+}
+
+.team-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.85), transparent 45%);
+  transition: opacity 600ms ease;
+}
+
+.team-title {
+  position: absolute;
+  left: 140px;
+  right: 140px;
+  top: 120px;
+  transform: translateY(700px);
+  transition: transform 1000ms var(--settle);
+}
+
+.team-title .lede {
+  color: var(--overlay-text);
+  max-width: 1300px;
+  transition: opacity 400ms ease;
+}
+
+.team-slide[data-step='1'] .team-scrim {
+  opacity: 0;
+}
+
+.team-slide[data-step='1'] .team-title {
+  transform: none;
+}
+
+.team-slide[data-step='1'] .team-title .lede {
+  opacity: 0;
+}
+
+.team-foot {
+  position: absolute;
+  left: 140px;
+  top: 830px;
+  font-size: 24px;
+  color: var(--secondary);
+}
+
+.team-foot strong {
+  color: var(--white);
+  font-weight: 600;
+}
+
+/* ---------- Statement slides ---------- */
+
+.claims {
+  list-style: none;
+  padding: 0;
+  margin-top: 64px;
+  display: grid;
+  gap: 36px;
+  max-width: 1000px;
+}
+
+.claims li {
+  font-size: 34px;
+  line-height: 1.25;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.claims li small {
+  display: block;
+  font-size: 23px;
+  color: var(--secondary);
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-top: 10px;
+  line-height: 1.45;
+}
+
+.pillars {
+  display: grid;
+  gap: 34px;
+  margin-top: 64px;
+  max-width: 900px;
+}
+
+.pillar {
+  padding-left: 28px;
+  border-left: 2px solid var(--white);
+}
+
+.pillar h3 {
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+
+.pillar p {
+  margin-top: 8px;
+  font-size: 23px;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+
+/* ---------- Diagrams: nodes are placed in CSS, wires drawn between them in JS ---------- */
+
+.arch {
+  position: relative;
+  width: 1060px;
+  height: 600px;
+  margin-top: 60px;
+}
+
+.arch svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.node {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w, 260px);
+  height: 110px;
+  padding: 0 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 18px;
+  background: var(--row);
+  border: 2px solid transparent;
+  transition:
+    border-color 400ms ease,
+    opacity 400ms ease;
+}
+
+.node b {
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.node span {
+  font-size: 15px;
+  color: var(--secondary);
+  margin-top: 6px;
+  line-height: 1.3;
+}
+
+/* Where wires meet the phone. */
+.node.anchor {
+  width: 2px;
+  height: 2px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.node.lit {
+  border-color: var(--white);
+}
+
+.arch:not([data-step='0']) .node:not(.lit) > * {
+  opacity: 0.35;
+}
+
+.wire {
+  fill: none;
+  stroke: var(--track);
+  stroke-width: 3;
+  transition: stroke 400ms ease;
+}
+
+.wire.lit {
+  stroke: var(--white);
+  stroke-dasharray: 10 10;
+  animation: flow 800ms linear infinite;
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.diagram-caption {
+  position: absolute;
+  left: 140px;
+  right: 0;
+  bottom: 90px;
+  min-height: 100px;
+}
+
+.diagram-caption p {
+  position: absolute;
+  inset: 0 auto auto 0;
+  max-width: 1060px;
+  font-size: 25px;
+  line-height: 1.5;
+  color: var(--secondary);
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity 400ms ease,
+    transform 400ms var(--settle);
+}
+
+.diagram-caption p.on {
+  opacity: 1;
+  transform: none;
+}
+
+.diagram-caption p b {
+  color: var(--white);
+  font-weight: 600;
+}
+
+/* ---------- Section divider ---------- */
+
+.divider h2 {
+  font-size: 220px;
+  font-weight: 700;
+  letter-spacing: -0.08em;
+  line-height: 0.9;
+}
+
+.divider p {
+  margin-top: 40px;
+  font-size: 28px;
+  color: var(--secondary);
+  max-width: 800px;
+}
+
+/* ---------- Demo chapters ---------- */
+
+.demo .headline {
+  font-size: 62px;
+}
+
+.beats {
+  list-style: none;
+  counter-reset: beat;
+  padding: 0;
+  margin-top: 56px;
+  display: grid;
+  gap: 24px;
+  max-width: 1000px;
+}
+
+.beats li {
+  counter-increment: beat;
+  display: grid;
+  grid-template-columns: 62px 1fr;
+  font-size: 26px;
+  line-height: 1.45;
+  color: var(--overlay-text);
+}
+
+.beats li::before {
+  content: counter(beat);
+  font-size: 19px;
+  font-weight: 600;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--chip);
+  transform: translateY(-2px);
+}
+
+/* Chapter 9: the desktop recording sits beside the phone. */
+.browser {
+  margin-top: 36px;
+  width: 1060px;
+  height: 540px;
+  border-radius: 20px;
+  background: var(--row);
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.browser .bar {
+  height: 50px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+}
+
+.browser .bar i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--chip);
+}
+
+.browser .bar .url {
+  margin-left: 16px;
+  flex: 1;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--black);
+  color: var(--secondary);
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+}
+
+.browser .screen {
+  position: relative;
+  flex: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--black);
+}
+
+.browser .placeholder {
+  inset: 20px;
+}
+
+.demo.wide-demo .beats {
+  margin-top: 28px;
+  gap: 10px;
+}
+
+.demo.wide-demo .beats li {
+  font-size: 21px;
+}
+
+.demo.wide-demo .beats li::before {
+  width: 34px;
+  height: 34px;
+  font-size: 16px;
+}
+
+/* ---------- Feed ranking (interactive) ---------- */
+
+.feed-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 56px;
+}
+
+.feed-tabs button,
+.chrome button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The app's chips: white 12% when off, white with black text when on. */
+.feed-tabs button {
+  font-size: 22px;
+  font-weight: 500;
+  padding: 12px 24px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--chip);
+  color: var(--inactive);
+  transition:
+    background 250ms ease,
+    color 250ms ease;
+}
+
+.feed-tabs button[aria-pressed='true'] {
+  background: var(--white);
+  color: var(--black);
+}
+
+.feed-tabs button:focus-visible,
+.chrome button:focus-visible {
+  outline: 3px solid var(--white);
+  outline-offset: 3px;
+}
+
+.feed-info {
+  margin: 40px 0 0;
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 12px 24px;
+  max-width: 940px;
+  min-height: 120px;
+  align-content: start;
+  font-size: 24px;
+  line-height: 1.45;
+}
+
+.feed-info dt {
+  color: var(--secondary);
+}
+
+.feed-info dd {
+  margin: 0;
+}
+
+/* The whole contract a feed generator implements. */
+.contract {
+  margin: 36px 0 0;
+  max-width: 940px;
+  padding: 24px 28px;
+  border-radius: 16px;
+  background: var(--row);
+  font-family: var(--type);
+  font-size: 18px;
+  line-height: 1.6;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.contract .dim {
+  color: var(--secondary);
+}
+
+.feed-note {
+  margin-top: 28px;
+  max-width: 940px;
+  font-size: 24px;
+  line-height: 1.5;
+  color: var(--secondary);
+}
+
+/* The ranked feed, on the phone. */
+.ranked {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: 124px;
+}
+
+.ranked .row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 112px;
+  display: grid;
+  grid-template-columns: 22px 54px 1fr;
+  align-items: center;
+  gap: 14px;
+  transition:
+    top 700ms var(--settle),
+    opacity 400ms ease;
+}
+
+.ranked .row.gone {
+  opacity: 0;
+}
+
+.ranked .rank {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--secondary);
+  text-align: right;
+}
+
+.ranked .thumb {
+  width: 54px;
+  height: 96px;
+  border-radius: 8px;
+  background: var(--c);
+}
+
+.ranked .what b {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.ranked .what span {
+  display: block;
+  font-size: 12px;
+  color: var(--secondary);
+  margin-top: 4px;
+  line-height: 1.35;
+}
+
+/* ---------- Account migration ---------- */
+
+.move {
+  position: relative;
+  width: 1060px;
+  height: 580px;
+  margin-top: 50px;
+}
+
+.move .server {
+  position: absolute;
+  top: 210px;
+  width: 500px;
+  height: 290px;
+  border-radius: 24px;
+  border: 2px solid transparent;
+  background: var(--row);
+  padding: 26px 28px;
+  transition:
+    opacity 600ms ease,
+    border-color 600ms ease;
+}
+
+.move .server.a {
+  left: 0;
+  border-color: var(--white);
+}
+
+.move .server.b {
+  right: 0;
+}
+
+.move .host {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.move .state {
+  font-size: 17px;
+  color: var(--secondary);
+  margin-top: 6px;
+}
+
+.move .state [data-only]:not(.on) {
+  display: none;
+}
+
+.move .repo {
+  display: flex;
+  gap: 10px;
+  margin-top: 30px;
+  flex-wrap: wrap;
+}
+
+.move .repo span {
+  font-size: 17px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--chip);
+  transition:
+    opacity 500ms ease,
+    transform 700ms var(--settle);
+}
+
+.move .server.b .repo span {
+  opacity: 0;
+  transform: translateX(-200px);
+}
+
+.move .server.b .repo span:nth-child(2) {
+  transition-delay: 120ms;
+}
+
+.move .server.b .repo span:nth-child(3) {
+  transition-delay: 240ms;
+}
+
+.move .server.b .repo span:nth-child(4) {
+  transition-delay: 360ms;
+}
+
+.move .server.b .repo span:nth-child(5) {
+  transition-delay: 480ms;
+}
+
+.move:not([data-step='0']) .server.b .repo span {
+  opacity: 0.45;
+  transform: none;
+}
+
+.move[data-step='3'] .server.b .repo span {
+  opacity: 1;
+}
+
+.move[data-step='3'] .server.b {
+  border-color: var(--white);
+}
+
+.move[data-step='3'] .server.a {
+  opacity: 0.35;
+  border-color: transparent;
+}
+
+.move .identity {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 470px;
+  transform: translateX(-50%);
+  text-align: center;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--white);
+  color: var(--black);
+}
+
+.move .identity b {
+  display: block;
+  font-size: 23px;
+  font-weight: 600;
+}
+
+.move .identity span {
+  font-size: 16px;
+  color: rgb(0 0 0 / 0.6);
+}
+
+.move svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.move .pointer {
+  fill: none;
+  stroke: var(--white);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: d 900ms var(--settle);
+  d: path('M 530 100 C 530 160, 250 150, 250 208');
+}
+
+.move[data-step='2'] .pointer,
+.move[data-step='3'] .pointer {
+  d: path('M 530 100 C 530 160, 810 150, 810 208');
+}
+
+.move .followers {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  font-size: 17px;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+
+.move .followers i {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 3px solid var(--black);
+  margin-left: -10px;
+}
+
+.move .followers span {
+  margin-left: 16px;
+}
+
+/* ---------- Moderation layers ---------- */
+
+.layers {
+  display: grid;
+  grid-template-columns: 540px 1fr;
+  gap: 30px;
+  align-items: center;
+  width: 1060px;
+  margin-top: 10px;
+}
+
+.stack {
+  position: relative;
+  height: 720px;
+  perspective: 2000px;
+}
+
+/* Frosted planes, white at rising strength like the app's chips. */
+.stack .plane {
+  position: absolute;
+  left: 40px;
+  top: 250px;
+  width: 440px;
+  height: 270px;
+  border-radius: 26px;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  background: rgb(255 255 255 / 0.06);
+  backdrop-filter: blur(6px);
+  transform: rotateX(58deg) rotateZ(-38deg) translateZ(calc(var(--z) * 1px));
+  transition:
+    transform 900ms var(--settle),
+    background 400ms ease,
+    border-color 400ms ease;
+  display: flex;
+  align-items: flex-end;
+  padding: 22px 26px;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--inactive);
+}
+
+.stack[data-step='1'] .plane {
+  animation: pass 700ms ease var(--d) both;
+}
+
+/* Each layer lights as the video passes through it. */
+@keyframes pass {
+  30% {
+    background: rgb(255 255 255 / 0.28);
+    border-color: var(--white);
+    color: var(--white);
+  }
+}
+
+.stack .clip {
+  position: absolute;
+  left: 220px;
+  top: -100px;
+  width: 80px;
+  height: 140px;
+  border-radius: 12px;
+  background: var(--white);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition:
+    transform 1600ms var(--settle),
+    opacity 400ms ease;
+}
+
+.stack .clip::after {
+  content: '';
+  border-style: solid;
+  border-width: 14px 0 14px 22px;
+  border-color: transparent transparent transparent var(--black);
+  margin-left: 6px;
+}
+
+.stack[data-step='1'] .clip {
+  opacity: 1;
+  transform: translateY(700px);
+}
+
+.layer-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 30px;
+}
+
+.layer-list li {
+  padding-left: 24px;
+  border-left: 2px solid var(--white);
+}
+
+.layer-list h3 {
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+.layer-list p {
+  margin-top: 8px;
+  font-size: 19px;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+
+/* ---------- Plain fact slides ---------- */
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 50px 80px;
+  margin-top: 72px;
+  max-width: 1060px;
+}
+
+.facts h3 {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+}
+
+.facts p {
+  margin-top: 12px;
+  font-size: 22px;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+
+/* ---------- Timeline (a vertical feed of milestones) ---------- */
+
+.timeline {
+  position: relative;
+  list-style: none;
+  padding: 0 0 0 52px;
+  margin-top: 56px;
+  display: grid;
+  gap: 26px;
+  max-width: 1040px;
+}
+
+.timeline::before,
+.timeline::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  background: var(--track);
+}
+
+.timeline::after {
+  background: var(--white);
+  transform-origin: top;
+}
+
+.slide.intro .timeline::after {
+  animation: draw-down 3000ms cubic-bezier(0.45, 0, 0.2, 1) 300ms both;
+}
+
+@keyframes draw-down {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 20px;
+  font-size: 23px;
+  line-height: 1.45;
+  color: var(--secondary);
+}
+
+.timeline li::before {
+  content: '';
+  position: absolute;
+  left: -52px;
+  top: 9px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--white);
+}
+
+.timeline b {
+  color: var(--white);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.slide.intro .timeline li {
+  animation: rise 600ms var(--settle) both;
+  animation-delay: calc(300ms + var(--i) * 480ms);
+}
+
+/* ---------- Thanks ---------- */
+
+.thanks {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  padding: 0;
+}
+
+.thanks .headline {
+  font-size: 96px;
+}
+
+/* ---------- Window chrome (outside the stage) ---------- */
+
+.chrome {
+  position: fixed;
+  right: 22px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--row);
+  z-index: 50;
+  transition: opacity 300ms ease;
+}
+
+.chrome.idle,
+body.clean .chrome {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chrome button {
+  border: 0;
+  background: transparent;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--white);
+}
+
+.chrome button:hover {
+  background: var(--chip);
+}
+
+.chrome .count {
+  min-width: 64px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--secondary);
+}
+
+.panel {
+  position: fixed;
+  z-index: 60;
+  background: var(--row);
+  color: var(--white);
+  border-radius: 16px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.jump {
+  right: 22px;
+  bottom: 68px;
+  width: 400px;
+  max-height: 70vh;
+  overflow: auto;
+  padding: 8px;
+}
+
+.jump ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jump button {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  color: var(--secondary);
+  cursor: pointer;
+}
+
+.jump button:hover,
+.jump button:focus-visible {
+  background: var(--chip);
+  color: var(--white);
+  outline: none;
+}
+
+.jump button[aria-current='true'] {
+  color: var(--white);
+  font-weight: 600;
+}
+
+.help {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 22px 26px;
+  width: 520px;
+}
+
+.help dl {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 6px 14px;
+  margin: 0;
+}
+
+.help dt {
+  color: var(--secondary);
+}
+
+.help dd {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* ?still skips every animation: handy for screenshots and printing. */
+body.still *,
+body.still *::before,
+body.still *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  transition: none !important;
+}
