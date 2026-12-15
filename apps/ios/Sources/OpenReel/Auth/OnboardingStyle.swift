@@ -43,32 +43,19 @@ extension ButtonStyle where Self == PillButtonStyle {
     static var secondaryPill: PillButtonStyle { PillButtonStyle(kind: .secondary) }
 }
 
-/// OpenReel's mark: two tilted cards, the front one with a play triangle cut
-/// out, like a stack of videos in a feed. Drawn, so it needs no image asset.
+/// OpenReel's logo, shown as an app-icon tile. The image is the same file as
+/// the presentation's `presentation/assets/logo.png`; it has an opaque navy
+/// background, so it's clipped to the iOS icon shape rather than shown bare.
 struct OpenReelMark: View {
     var size: CGFloat = 64
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                .fill(MonoTheme.primary.opacity(0.28))
-                .frame(width: size * 0.82, height: size)
-                .rotationEffect(.degrees(12))
-                .offset(x: size * 0.16)
-            RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                .fill(MonoTheme.primary)
-                .frame(width: size * 0.82, height: size)
-                .overlay {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: size * 0.36, weight: .black))
-                        .foregroundStyle(MonoTheme.background)
-                        .offset(x: size * 0.03)
-                }
-                .rotationEffect(.degrees(-6))
-                .offset(x: -size * 0.06)
-        }
-        .frame(width: size * 1.2, height: size * 1.15)
-        .accessibilityHidden(true)
+        Image("Logo")
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 

@@ -51,7 +51,7 @@ struct SignInView: View {
         VStack(spacing: 0) {
             Spacer()
             VStack(spacing: 18) {
-                OpenReelMark(size: 76)
+                OpenReelMark(size: 96)
                 Text("OpenReel")
                     .font(.system(size: 42, weight: .heavy))
                     .tracking(-0.5)
