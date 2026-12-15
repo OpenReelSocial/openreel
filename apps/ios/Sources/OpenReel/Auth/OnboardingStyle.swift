@@ -44,7 +44,7 @@ extension ButtonStyle where Self == PillButtonStyle {
 }
 
 /// OpenReel's logo, shown as an app-icon tile. The image is the same file as
-/// the presentation's `presentation/assets/logo.png`; it has an opaque navy
+/// the demo deck's `demo/assets/logo.png`; it has an opaque navy
 /// background, so it's clipped to the iOS icon shape rather than shown bare.
 struct OpenReelMark: View {
     var size: CGFloat = 64

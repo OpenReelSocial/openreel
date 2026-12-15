@@ -15,3 +15,7 @@ packages/lexicons/lexicons/com/
 *.md
 docs/
 .github/
+
+# Xcode writes asset catalog JSON in its own style and rewrites it on every
+# catalog change; keep it as Xcode leaves it.
+**/*.xcassets/
