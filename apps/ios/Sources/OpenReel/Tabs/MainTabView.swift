@@ -78,9 +78,14 @@ struct MainTabView<Page: View>: View {
         .onChange(of: scrolledTab) { _, tab in
             if let tab, tab != selection { selection = tab }
         }
+        // A tab-bar tap jumps straight to its page. An animated slide across
+        // several pages could be stopped by a touch on the moving pages,
+        // which then snapped back to where they started while `selection`
+        // and `scrolledTab` already named the new tab, leaving the tab bar
+        // on one section and the screen on another.
         .onChange(of: selection) { _, tab in
             if tab != scrolledTab {
-                withAnimation(.snappy) { scrolledTab = tab }
+                scrolledTab = tab
             }
         }
     }

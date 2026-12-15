@@ -40,6 +40,9 @@ targets:
         INFOPLIST_FILE: Supporting/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: OpenReel
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # Dark-only (MonoTheme), so the launch screen and system sheets are
+        # black too instead of flashing white before the first screen.
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         # Shown when the Create tab's camera first asks for access.
         INFOPLIST_KEY_NSCameraUsageDescription: OpenReel uses the camera to record videos you post.

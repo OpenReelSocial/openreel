@@ -11,15 +11,15 @@ enum Policy: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .privacy: "Privacy Notice"
-        case .moderation: "Moderation Policy"
+        case .privacy: "Privacy notice"
+        case .moderation: "Moderation policy"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .privacy: "hand.raised.fill"
-        case .moderation: "shield"
+        case .privacy: "lock"
+        case .moderation: "checkmark.shield"
         }
     }
 
@@ -48,21 +48,21 @@ struct PolicyView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 if let document {
                     ForEach(Array(document.blocks.enumerated()), id: \.offset) { _, block in
                         view(for: block)
                     }
                 } else if isMissing {
-                    Text("This build doesn't include the \(policy.title.lowercased()). Ask the operator of this server for a copy.")
+                    Text("This version of OpenReel doesn't include the \(policy.title.lowercased()). Ask your server operator for a copy.")
                         .foregroundStyle(MonoTheme.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
         }
         .background(MonoTheme.background)
-        .navigationTitle(policy.title)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             document = policy.load()
@@ -75,22 +75,27 @@ struct PolicyView: View {
         switch block {
         case let .heading(level, text):
             Text(Self.inline(text))
-                .font(level == 1 ? .title2.bold() : level == 2 ? .headline : .subheadline.bold())
+                .font(level == 1 ? .system(size: 32, weight: .heavy) : level == 2 ? .system(size: 20, weight: .bold) : .system(size: 17, weight: .semibold))
                 .foregroundStyle(MonoTheme.primary)
-                .padding(.top, level == 1 ? 0 : 8)
+                .padding(.top, level == 1 ? 0 : 18)
                 .accessibilityAddTraits(.isHeader)
         case let .paragraph(text):
             Text(Self.inline(text))
-                .font(.subheadline)
-                .foregroundStyle(MonoTheme.primary)
+                .font(.system(size: 16))
+                .lineSpacing(3)
+                .foregroundStyle(Color.white.opacity(0.82))
         case let .bullet(text):
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("•")
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Circle()
+                    .fill(MonoTheme.secondary)
+                    .frame(width: 5, height: 5)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 5 }
                     .accessibilityHidden(true)
                 Text(Self.inline(text))
+                    .lineSpacing(3)
             }
-            .font(.subheadline)
-            .foregroundStyle(MonoTheme.primary)
+            .font(.system(size: 16))
+            .foregroundStyle(Color.white.opacity(0.82))
         }
     }
 

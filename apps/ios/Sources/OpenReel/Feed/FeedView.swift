@@ -1,4 +1,3 @@
-        isChoosingFeed || reportingReel != nil || consentFeed != nil
 import OpenReelATProto
 import SwiftUI
 
@@ -138,7 +137,7 @@ struct FeedView: View {
     }
 
     private var isShowingSheet: Bool {
-        isChoosingFeed || reportingReel != nil
+        isChoosingFeed || reportingReel != nil || consentFeed != nil
     }
 
     private var isFocusedReelCovered: Bool {

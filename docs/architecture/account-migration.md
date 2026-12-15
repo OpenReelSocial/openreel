@@ -19,7 +19,7 @@ are not copied, since OpenReel keeps none on the PDS.
 
 ## The flow (iOS)
 
-Account → **Move to Another Server** (`AccountMigrationView`), backed by
+Account → **Move to another server** (`AccountMigrationView`), backed by
 `AccountMigrator` in `apps/ios/Packages/OpenReelATProto/Sources/OpenReelATProto/Migration/`.
 
 | # | User sees | Calls | Saved phase |

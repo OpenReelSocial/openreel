@@ -66,7 +66,22 @@ final class PolicyDocumentTests: XCTestCase {
             }
             let blocks = PolicyDocument(markdown: markdown).blocks
             guard case .heading(1, _) = blocks.first else { return XCTFail("\(name) starts without a title") }
-            XCTAssertTrue(blocks.contains { if case .paragraph(let text) = $0 { text.contains("DRAFT") } else { false } })
+            // The moderation policy is still a draft for review and says so.
+            if name == "moderation-policy.md" {
+                XCTAssertTrue(blocks.contains { if case .paragraph(let text) = $0 { text.contains("DRAFT") } else { false } })
+            }
+            // Nothing the app shows is left as a [fill-in-the-blank]; links are fine.
+            if name == "privacy.md" {
+                for block in blocks {
+                    let text: String
+                    switch block {
+                    case let .heading(_, t), let .paragraph(t), let .bullet(t): text = t
+                    }
+                    let withoutLinks = text.replacingOccurrences(
+                        of: #"\[[^\]]*\]\([^)]*\)"#, with: "", options: .regularExpression)
+                    XCTAssertFalse(withoutLinks.contains("["), text)
+                }
+            }
             for block in blocks {
                 switch block {
                 case let .heading(_, text), let .paragraph(text), let .bullet(text):

@@ -78,11 +78,13 @@ If a documentation change represents a durable architectural decision rather tha
 
 ### Policies
 
-`docs/policies/` holds user-facing policy drafts: the privacy notice and the
+`docs/policies/` holds the user-facing policies: the privacy notice and the
 moderation policy. They describe what the system actually does, are bundled
 into the iOS app, and must be updated in the same pull request as any change
-to what is collected, shared, filtered, or flagged. They are drafts for team
-and legal review until a reviewer says otherwise.
+to what is collected, shared, filtered, or flagged. The privacy notice is a
+short, plain-language notice for the development service; its reviewer
+notes list what still needs legal review before a public launch. The
+moderation policy is a draft for team and legal review.
 
 ### Reference Documentation
 

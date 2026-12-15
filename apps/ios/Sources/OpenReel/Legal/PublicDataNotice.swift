@@ -2,14 +2,14 @@ import SwiftUI
 
 /// The plain-language notice that what you do on OpenReel is public (project
 /// plan §3.3.5), shown where it matters: before signing in, before the first
-/// post, and in Account > Your Data.
+/// post, and in Account > Your data.
 enum PublicDataNotice {
     /// Before signing in or creating an account.
-    static let signIn = "Your videos, comments, likes, and follows are public records on the AT Protocol network. Any app, relay, or service can read and copy them, not just OpenReel. Your account's identity (its DID) belongs to you, and OpenReel can't revoke it."
+    static let signIn = "Your videos, captions, comments, likes, follows, and handle are public records on your server. Any AT Protocol app can read and copy them. Your identity belongs to you. OpenReel can't revoke it."
 
-    static let firstPostTitle = "Posts Are Public"
+    static let firstPostTitle = "Your video will be public"
     /// Once, before the first post.
-    static let firstPost = "This video, its caption and tags, and the original file you upload will be public. Any AT Protocol app or service can show, download, and keep them, and \"Unlisted\" only keeps a post out of OpenReel's discovery feeds. Deleting a post later removes it from OpenReel, but not from copies others already made."
+    static let firstPost = "Your original video file, caption, and tags will be public. Any AT Protocol app or service can display them and keep downloaded copies. Unlisted only hides your video from OpenReel's discovery feeds. Deleting the post removes it from OpenReel. Others may still have copies."
 
     /// `UserDefaults` key: the first-post notice was acknowledged on this device.
     static let firstPostAcknowledgedKey = "legal.publicDataNotice.firstPostAcknowledged"
@@ -23,7 +23,7 @@ struct PolicyLinks: View {
             NavigationLink {
                 PolicyView(policy: policy)
             } label: {
-                Label(policy.title, systemImage: policy.systemImage)
+                MonoRowLabel(title: policy.title, systemImage: policy.systemImage)
             }
         }
     }

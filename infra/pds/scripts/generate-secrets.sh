@@ -37,8 +37,10 @@ fi
 set_key() {
   local key=$1 value=$2
   if grep -qE "^${key}=" "$env_file"; then
-    # Value is hex, so it needs no sed escaping.
-    sed -i "s|^${key}=.*|${key}=${value}|" "$env_file"
+    # Value is hex, so it needs no sed escaping. A backup suffix keeps the
+    # in-place edit portable between GNU and BSD (macOS) sed.
+    sed -i.bak "s|^${key}=.*|${key}=${value}|" "$env_file"
+    rm -f "$env_file.bak"
   else
     printf '%s=%s\n' "$key" "$value" >> "$env_file"
   fi
