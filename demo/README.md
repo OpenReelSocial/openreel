@@ -41,7 +41,7 @@ they play automatically, muted, once through, and hold on the last frame (R repl
 | `01-create-account.mp4`    | 6     | Fresh install, Create account, pick a server, OAuth, first feed |
 | `02-watch.mp4`             | 7     | Fast swipes, hold for 2×, scrubbing                             |
 | `03-choose-feed.mp4`       | 8     | Feed tabs, My feeds, add a feed by domain, For you consent      |
-| `04-post.mp4`              | 9     | Record, caption, post, "being checked", then in Latest          |
+| `04-post.mp4`              | 9     | Pick from library, caption, post, then on Profile and in Latest |
 | `05-social.mp4`            | 10    | Like, comment, open a profile, follow, Following feed           |
 | `06-moderation.mp4`        | 11    | Moderation filters, a blurred video, report, takedown           |
 | `07-move-account.mp4`      | 13    | Move to Another Server, email code, sign back in                |
