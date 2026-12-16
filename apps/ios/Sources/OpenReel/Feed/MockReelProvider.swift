@@ -1,10 +1,8 @@
 import Foundation
 import OpenReelATProto
 
-/// Canned feed page for SwiftUI previews, which cannot reach the AppView.
-/// Streams are Apple's public HLS example assets, not OpenReel content.
+/// For SwiftUI previews. Streams are Apple's public HLS example assets.
 enum MockReelProvider {
-    /// The feeds the default `services/feedgen/feeds.json` serves.
     static let feeds = [
         FeedGeneratorView(
             uri: "at://openreel.social/social.openreel.feed.generator/recent",
@@ -21,7 +19,6 @@ enum MockReelProvider {
         ),
     ]
 
-    /// Feeds a third-party generator at `feeds.example.com` might serve.
     static let externalFeeds = [
         FeedGeneratorView(
             uri: "at://feeds.example.com/social.openreel.feed.generator/slow-tv",

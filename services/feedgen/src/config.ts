@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 /** Signals a weighted feed can score by; see `social.openreel.feed.defs#rankingWeight`. */
-export const SIGNALS = ['views', 'likes', 'recency', 'completion', 'likeRatio'] as const
+const SIGNALS = ['views', 'likes', 'recency', 'completion', 'likeRatio'] as const
 export type Signal = (typeof SIGNALS)[number]
 
 export interface SignalWeight {
@@ -12,15 +12,6 @@ export interface SignalWeight {
   halfLifeHours?: number
 }
 
-/**
- * How a feed picks and orders posts. `following` is newest first among the
- * accounts the viewer follows, and `socialDiscovery` ranks creators the
- * viewer's follows follow (see `socialDiscovery` in `feeds.ts`). The
- * personalized types (`contentBased`, `collaborative`, `hybrid`; ADR-0014)
- * rank by the viewer's likes and shared watches (see `personalized.ts`).
- * All of these need to know who is asking (service auth; see
- * `verifyServiceAuth` in `@openreel/service-core`).
- */
 export type Ranking =
   | { type: 'chronological' }
   | { type: 'following' }
@@ -28,11 +19,9 @@ export type Ranking =
   | { type: PersonalizedMethod }
   | { type: 'weighted'; weights: SignalWeight[] }
 
-/** Tier-2 personalized rankings (ADR-0014). */
-export const PERSONALIZED_METHODS = ['contentBased', 'collaborative', 'hybrid'] as const
+const PERSONALIZED_METHODS = ['contentBased', 'collaborative', 'hybrid'] as const
 export type PersonalizedMethod = (typeof PERSONALIZED_METHODS)[number]
 
-/** Ranking types configured by `type` alone, with no other settings. */
 const PLAIN_RANKINGS = [
   'chronological',
   'following',
@@ -40,15 +29,14 @@ const PLAIN_RANKINGS = [
   ...PERSONALIZED_METHODS,
 ] as const
 
-/** Collections of the viewer's records a feed reads; disclosed as `viewerRecords`. */
-export const FOLLOW_COLLECTION = 'app.bsky.graph.follow'
-export const LIKE_COLLECTION = 'social.openreel.engagement.like'
-export const WATCH_EVENT_COLLECTION = 'social.openreel.engagement.watchEvent'
+const FOLLOW_COLLECTION = 'app.bsky.graph.follow'
+const LIKE_COLLECTION = 'social.openreel.engagement.like'
+const WATCH_EVENT_COLLECTION = 'social.openreel.engagement.watchEvent'
 
 /**
- * Which of the requesting viewer's own record collections a ranking reads
- * (`generatorView#viewerRecords`). Derived from the code's behaviour rather
- * than configured, so the disclosure cannot drift from what the feed does.
+ * The viewer's record collections a ranking reads (`generatorView#viewerRecords`).
+ * Derived rather than configured, so the disclosure cannot drift from what the
+ * feed does.
  */
 export function viewerRecords(ranking: Ranking): string[] {
   switch (ranking.type) {
@@ -65,21 +53,18 @@ export function viewerRecords(ranking: Ranking): string[] {
   }
 }
 
-/** One feed this generator serves, as declared in the feeds file. */
 export interface FeedDefinition {
-  /** The generator record's rkey, so the feed URI ends in `/<id>`. */
+  /** The generator record's rkey. */
   id: string
   displayName: string
   description?: string
-  /** `social.openreel.feed.generator#rankingCriteria`, disclosed to clients. */
   rankingCriteria: string
   ranking: Ranking
 }
 
-/** The feeds file shipped with the service, used unless FEEDGEN_FEEDS_FILE names another. */
 export const DEFAULT_FEEDS_FILE = new URL('../feeds.json', import.meta.url)
 
-/** Reads and validates a feeds file. Throws with every problem found, so startup fails loudly. */
+/** Throws with every problem found, so startup fails loudly. */
 export function loadFeeds(file: string | URL = DEFAULT_FEEDS_FILE): FeedDefinition[] {
   let json: unknown
   try {
@@ -206,14 +191,11 @@ function parseRanking(raw: unknown, at: string, problems: string[]): Ranking | u
 }
 
 /**
- * The label policy from the environment:
- *
- * - `FEEDGEN_BASELINE_LABELER`: DID of the baseline labeler. Its `spam`
- *   labels sink posts to the bottom of discovery feeds. Unset ignores labels.
- * - `FEEDGEN_SAFE_ONLY=on`: discovery feeds admit only posts that labeler
- *   labeled `safe`. Off by default, because nothing issues `safe` until the
- *   classifier runs, and turning it on before then empties those feeds.
+ * `FEEDGEN_SAFE_ONLY` defaults off: nothing issues `safe` yet, so turning it
+ * on empties discovery feeds.
  */
+const DID_PATTERN = /^did:(plc|web):[a-zA-Z0-9._:%-]+$/
+
 export function readLabelPolicy(env: NodeJS.ProcessEnv = process.env): {
   baselineLabeler?: string
   safeOnly: boolean
@@ -224,7 +206,7 @@ export function readLabelPolicy(env: NodeJS.ProcessEnv = process.env): {
     throw new Error('FEEDGEN_SAFE_ONLY must be "on" or "off"')
   }
   const safeOnly = safeOnlyRaw === 'on'
-  if (labeler !== undefined && !/^did:(plc|web):[a-zA-Z0-9._:%-]+$/.test(labeler)) {
+  if (labeler !== undefined && !DID_PATTERN.test(labeler)) {
     throw new Error('FEEDGEN_BASELINE_LABELER must be a did:plc or did:web')
   }
   if (safeOnly && labeler === undefined) {
@@ -237,15 +219,8 @@ export function readLabelPolicy(env: NodeJS.ProcessEnv = process.env): {
 }
 
 /** Bluesky's moderation service (ADR-0015). */
-export const BLUESKY_MODERATION_DID = 'did:plc:ar7c4by46qjdydhdevvrndac'
+const BLUESKY_MODERATION_DID = 'did:plc:ar7c4by46qjdydhdevvrndac'
 
-/**
- * Bluesky video posts in discovery feeds (ADR-0015):
- *
- * - `FEEDGEN_BLUESKY_DISCOVERY=on` admits them (default `off`: Following only).
- * - `FEEDGEN_BLUESKY_LABELER`: the labeler whose labels keep one out
- *   (default Bluesky's moderation service; `off` for none).
- */
 export function readBlueskyPolicy(env: NodeJS.ProcessEnv = process.env): {
   blueskyDiscovery: boolean
   blueskyLabeler?: string
@@ -254,7 +229,7 @@ export function readBlueskyPolicy(env: NodeJS.ProcessEnv = process.env): {
   if (!['on', 'off'].includes(raw))
     throw new Error('FEEDGEN_BLUESKY_DISCOVERY must be "on" or "off"')
   const labeler = env['FEEDGEN_BLUESKY_LABELER']?.trim() || BLUESKY_MODERATION_DID
-  if (labeler !== 'off' && !/^did:(plc|web):[a-zA-Z0-9._:%-]+$/.test(labeler)) {
+  if (labeler !== 'off' && !DID_PATTERN.test(labeler)) {
     throw new Error('FEEDGEN_BLUESKY_LABELER must be a did:plc, a did:web, or "off"')
   }
   return {

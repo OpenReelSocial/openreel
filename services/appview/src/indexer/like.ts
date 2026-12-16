@@ -1,7 +1,7 @@
-import { jsonToLex } from '@atproto/lexicon'
-import { ids, lexicons, type SocialOpenreelEngagementLike } from '@openreel/lexicons'
+import { ids, type SocialOpenreelEngagementLike } from '@openreel/lexicons'
 
 import { isVideoSubject } from './bluesky-post.ts'
+import { parseDate, validRecord } from './validate.ts'
 
 /** The columns the indexer derives from a `social.openreel.engagement.like` record. */
 export interface LikeFields {
@@ -16,19 +16,13 @@ export interface LikeFields {
  * or whose subject is not a video post.
  */
 export function readLike(json: Record<string, unknown>): LikeFields | undefined {
-  let record: SocialOpenreelEngagementLike.Record
-  try {
-    record = lexicons.assertValidRecord(
-      ids.SocialOpenreelEngagementLike,
-      jsonToLex(json),
-    ) as SocialOpenreelEngagementLike.Record
-  } catch {
-    return undefined
-  }
-
-  const createdAt = new Date(record.createdAt)
-  if (Number.isNaN(createdAt.getTime())) return undefined
-  if (!isVideoSubject(record.subject.uri)) return undefined
+  const record = validRecord<SocialOpenreelEngagementLike.Record>(
+    ids.SocialOpenreelEngagementLike,
+    json,
+  )
+  if (record === undefined) return undefined
+  const createdAt = parseDate(record.createdAt)
+  if (createdAt === undefined || !isVideoSubject(record.subject.uri)) return undefined
 
   return { subjectUri: record.subject.uri, subjectCid: record.subject.cid, createdAt }
 }

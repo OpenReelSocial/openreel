@@ -1,29 +1,21 @@
 import AVFoundation
 import SwiftUI
 
-/// The playback position along the bottom edge of a reel, and the handle for
-/// scrubbing it.
-///
-/// Drag sideways along the bar to move through the video: the bar thickens,
-/// grows a thumb, and shows the elapsed and total time above it. Playback
-/// follows the finger relative to where the drag began, so touching the bar
-/// never jumps. A drag that starts out vertical is ignored. VoiceOver adjusts
-/// the position in steps instead.
+/// Playback follows the finger relative to where the drag began, so touching
+/// the bar never jumps. A drag that starts out vertical is ignored.
 struct ReelScrubber: View {
-    /// The focused reel's player; `nil` shows an empty track and ignores drags.
+    /// `nil` shows an empty track and ignores drags.
     let player: AVPlayer?
     let onScrub: (ScrubEvent) -> Void
 
-    /// Where the drag has moved playback to, shown instead of the player's
-    /// clock so the bar keeps up with the finger. `nil` when not scrubbing.
+    /// Shown instead of the player's clock so the bar keeps up with the finger.
     @State private var dragFraction: Double?
     @State private var dragStartFraction: Double?
-    /// The current drag started out vertical and is ignored until it ends.
     @State private var isIgnoringDrag = false
     /// Resets on end and on cancellation, unlike `onEnded`.
     @GestureState private var isDragging = false
 
-    /// Touch target height; the visible bar sits along its bottom edge.
+    /// Touch target; the visible bar sits along its bottom edge.
     static let height: CGFloat = 24
     private static let barHeight: CGFloat = 2
     private static let scrubbingBarHeight: CGFloat = 5
@@ -138,14 +130,11 @@ struct ReelScrubber: View {
         return "\(Self.spokenDuration(progress * duration)) of \(Self.spokenDuration(duration))"
     }
 
-    /// Playback position, as a fraction of the clip, after a drag that began
-    /// at `start` has moved `translation` points along a bar `width` wide.
     static func fraction(from start: Double, translation: CGFloat, width: CGFloat) -> Double {
         guard width > 0 else { return start }
         return min(max(start + translation / width, 0), 1)
     }
 
-    /// `m:ss`, e.g. `0:07` or `1:30`.
     static func timestamp(_ seconds: TimeInterval) -> String {
         let whole = Int(seconds.rounded())
         return String(format: "%d:%02d", whole / 60, whole % 60)

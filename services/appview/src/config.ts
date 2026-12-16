@@ -50,16 +50,13 @@ export interface AppViewConfig {
 /** Bluesky's moderation service, the labeler Bluesky's own app applies. */
 export const BLUESKY_MODERATION_DID = 'did:plc:ar7c4by46qjdydhdevvrndac'
 /** A public Jetstream run by Bluesky (the v1 protocol our own Jetstream speaks). */
-export const DEFAULT_BLUESKY_JETSTREAM_URL = 'wss://jetstream2.us-east.bsky.network/subscribe'
-export const DEFAULT_BLUESKY_PLAYLIST_URL = 'https://video.bsky.app/watch/{did}/{cid}/playlist.m3u8'
-export const DEFAULT_BLUESKY_THUMBNAIL_URL =
-  'https://video.bsky.app/watch/{did}/{cid}/thumbnail.jpg'
+const DEFAULT_BLUESKY_JETSTREAM_URL = 'wss://jetstream2.us-east.bsky.network/subscribe'
+const DEFAULT_BLUESKY_PLAYLIST_URL = 'https://video.bsky.app/watch/{did}/{cid}/playlist.m3u8'
+const DEFAULT_BLUESKY_THUMBNAIL_URL = 'https://video.bsky.app/watch/{did}/{cid}/thumbnail.jpg'
 /** Jetstream refuses more than this many `wantedDids`. */
-export const JETSTREAM_MAX_DIDS = 10_000
+const JETSTREAM_MAX_DIDS = 10_000
 
-/**
- * Showing Bluesky video posts (ADR-0015, `docs/architecture/bluesky-videos.md`).
- */
+/** Showing Bluesky video posts (ADR-0015, `docs/architecture/bluesky-videos.md`). */
 export interface BlueskyConfig {
   /** A public Bluesky Jetstream (v1 `/subscribe` protocol). */
   jetstreamUrl: string
@@ -79,7 +76,14 @@ export interface BlueskyConfig {
   thumbnailUrl: string
 }
 
-const PLC_DID_LIST = /^did:plc:[a-z2-7]{24}$/
+const PLC_DID = /^did:plc:[a-z2-7]{24}$/
+
+function commaList(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item !== '')
+}
 
 function onOff(env: NodeJS.ProcessEnv, name: string, fallback: 'on' | 'off'): boolean {
   const value = env[name]?.trim().toLowerCase() || fallback
@@ -110,14 +114,11 @@ function urlTemplate(env: NodeJS.ProcessEnv, name: string, fallback: string): st
 }
 
 /** The `BLUESKY_*` settings, or `undefined` while `BLUESKY_VIDEOS` is off. */
-export function readBlueskyConfig(env: NodeJS.ProcessEnv): BlueskyConfig | undefined {
+function readBlueskyConfig(env: NodeJS.ProcessEnv): BlueskyConfig | undefined {
   if (!onOff(env, 'BLUESKY_VIDEOS', 'off')) return undefined
-  const allowList = (env['BLUESKY_AUTHORS'] ?? '')
-    .split(',')
-    .map((did) => did.trim())
-    .filter((did) => did !== '')
+  const allowList = commaList(env['BLUESKY_AUTHORS'])
   for (const did of allowList) {
-    if (!PLC_DID_LIST.test(did)) throw new Error(`BLUESKY_AUTHORS: ${did} is not a did:plc`)
+    if (!PLC_DID.test(did)) throw new Error(`BLUESKY_AUTHORS: ${did} is not a did:plc`)
   }
   const maxRaw = env['BLUESKY_MAX_AUTHORS']?.trim() || '2000'
   const maxAuthors = /^\d+$/.test(maxRaw) ? Number(maxRaw) : NaN
@@ -125,7 +126,7 @@ export function readBlueskyConfig(env: NodeJS.ProcessEnv): BlueskyConfig | undef
     throw new Error(`BLUESKY_MAX_AUTHORS must be 1-${JETSTREAM_MAX_DIDS}`)
   }
   const labelerRaw = env['BLUESKY_LABELER']?.trim() || BLUESKY_MODERATION_DID
-  if (labelerRaw !== 'off' && !PLC_DID_LIST.test(labelerRaw)) {
+  if (labelerRaw !== 'off' && !PLC_DID.test(labelerRaw)) {
     throw new Error('BLUESKY_LABELER must be a did:plc or "off"')
   }
   return {
@@ -177,14 +178,9 @@ export function parseLabelers(value: string | undefined): LabelerConfig[] {
   return labelers
 }
 
-const PLC_DID = /^did:plc:[a-z2-7]{24}$/
-
 /** `MOD_SERVICE_DIDS`: comma-separated `did:plc` or `did:web:<hostname>` DIDs. */
 function readModServiceDids(env: NodeJS.ProcessEnv): string[] {
-  const dids = (env['MOD_SERVICE_DIDS'] ?? '')
-    .split(',')
-    .map((did) => did.trim())
-    .filter((did) => did !== '')
+  const dids = commaList(env['MOD_SERVICE_DIDS'])
   for (const did of dids) {
     if (!PLC_DID.test(did) && didWebHost(did) === undefined) {
       throw new Error(`MOD_SERVICE_DIDS: expected did:plc or did:web:<hostname>, got ${did}`)

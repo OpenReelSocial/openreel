@@ -94,7 +94,7 @@ extension AppViewClient {
     public func getModerationStates(uris: [String], serviceAuth: String) async throws -> [String: ModerationState] {
         let items = uris.prefix(Self.maxModerationStateURIs).map { URLQueryItem(name: "uris", value: $0) }
         let output = try await query(Self.getModerationStatesNSID, queryItems: Array(items),
-                                     extraHeaders: ["Authorization": "Bearer \(serviceAuth)"],
+                                     extraHeaders: Self.bearer(serviceAuth),
                                      as: ModerationStatesOutput.self)
         return Dictionary(output.states.map { ($0.uri, $0.state) }, uniquingKeysWith: { first, _ in first })
     }

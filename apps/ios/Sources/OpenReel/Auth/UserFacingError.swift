@@ -2,7 +2,6 @@ import AuthenticationServices
 import Foundation
 import OpenReelATProto
 
-/// Turns protocol-level failures into one sentence the sign-in screen can show.
 enum UserFacingError {
     static func message(for error: Error) -> String {
         if let error = error as? ATProtoError {

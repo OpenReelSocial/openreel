@@ -2,24 +2,21 @@ import Foundation
 import Observation
 import OpenReelATProto
 
-/// Drives `AccountMigrationView` from `AccountMigrator`: one step at a time,
-/// each started by the user, with the saved phase deciding what comes next.
-/// See docs/architecture/account-migration.md and ADR-0011.
+/// One step at a time, each started by the user, with the migrator's saved
+/// phase deciding what comes next (ADR-0011).
 @MainActor
 @Observable
 final class AccountMigrationController {
-    /// The saved move, or `nil` before the destination account exists.
+    /// `nil` before the destination account exists.
     private(set) var state: AccountMigrationState?
-    /// The server the user picked, before the account is created there.
     private(set) var destination: MigrationDestination?
     private(set) var copyStage: MigrationCopyStage?
     private(set) var isLoading = true
     private(set) var isWorking = false
     private(set) var errorMessage: String?
-    /// The saved destination session was rejected; ask for its password.
     private(set) var needsDestinationPassword = false
 
-    let auth: AuthController
+    private let auth: AuthController
     private let migrator: AccountMigrator
 
     init(auth: AuthController) {
@@ -31,7 +28,6 @@ final class AccountMigrationController {
         )
     }
 
-    /// Whether the signed-in session may change the DID document.
     var hasIdentityPermission: Bool {
         auth.session?.grants(OAuthClientConfiguration.identityScope) ?? false
     }
@@ -68,7 +64,6 @@ final class AccountMigrationController {
         }
     }
 
-    /// Creates the account on the destination and copies everything to it.
     func createAccount(handle: String, email: String, password: String, inviteCode: String) {
         guard let destination else { return }
         run { [self] in
@@ -109,7 +104,6 @@ final class AccountMigrationController {
         }
     }
 
-    /// Clears the finished move and signs in to the new server.
     func signInToNewServer() {
         guard let did = state?.did else { return }
         run { [self] in
@@ -117,8 +111,6 @@ final class AccountMigrationController {
             await auth.signInAfterMigration(did: did)
         }
     }
-
-    // MARK: - Private
 
     private func performCopy() async throws {
         copyStage = .repository
@@ -142,7 +134,6 @@ final class AccountMigrationController {
                 }
                 errorMessage = Self.message(for: error)
             }
-            // Whatever happened, show the phase the migrator saved.
             state = await migrator.state
         }
     }

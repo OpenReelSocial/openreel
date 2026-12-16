@@ -2,35 +2,23 @@ import Foundation
 import Observation
 import OpenReelATProto
 
-/// Whom the signed-in viewer follows, kept as `app.bsky.graph.follow`
-/// records in their own repository, and their profile's follow counts.
-///
-/// Which authors on screen the viewer follows comes from the AppView
-/// (`getRelationships`), which also gives the record to delete to unfollow;
-/// the viewer may follow thousands of accounts from Bluesky, so their whole
-/// collection is not listed. The AppView learns of a follow a moment after it
-/// is written, so, as `LikeStore` does for likes, this adds the viewer's own
-/// change to the counts until the count it was applied to moves.
+/// Follow state comes from the AppView's `getRelationships` rather than
+/// listing the viewer's collection, which may hold thousands of Bluesky
+/// follows. As in `LikeStore`, the viewer's own change is added to the lagging
+/// counts until the count it was applied to moves.
 @MainActor
 @Observable
 final class FollowStore {
-    /// Follow record URIs by followed DID, for the accounts whose state is
-    /// known. An empty list is a follow still being written; a missing key
-    /// is not yet looked up.
+    /// Follow record URIs by followed DID. An empty list is a follow still
+    /// being written.
     private(set) var follows: [String: [String]] = [:]
-    /// DIDs known not to be followed.
     private(set) var notFollowed: Set<String> = []
-    /// The viewer's profile, for the counts.
     private(set) var profile: ActorProfileView?
-    /// The viewer's change to their follows count, and the AppView count it
-    /// was made against.
     private var adjustment: Adjustment?
 
-    /// DIDs with a write in flight; taps on them wait for it to land.
     @ObservationIgnored private var pending: Set<String> = []
-    /// The account whose follows are loaded.
     @ObservationIgnored private var loadedDID: String?
-    /// The authors last asked about, looked up again after a sign-in.
+    /// Looked up again after a sign-in.
     @ObservationIgnored private var wanted: [String] = []
 
     private let auth: AuthController
@@ -46,8 +34,7 @@ final class FollowStore {
         self.appView = appView
     }
 
-    /// Whether the viewer follows `did`; `nil` when there is nothing to show:
-    /// signed out, the viewer's own account, or not looked up yet.
+    /// `nil` when signed out, for the viewer's own account, or not looked up yet.
     func isFollowing(_ did: String) -> Bool? {
         guard let viewer = auth.session?.did.rawValue, viewer == loadedDID, did != viewer else { return nil }
         if follows[did] != nil { return true }
@@ -65,8 +52,7 @@ final class FollowStore {
         profile?.followersCount ?? 0
     }
 
-    /// Forgets the follows of an account that signed out and loads the
-    /// signed-in account's profile. Call whenever the account changes.
+    /// Call whenever the account changes.
     func sync() async {
         let did = auth.session?.did.rawValue
         guard did != loadedDID else { return }
@@ -80,7 +66,6 @@ final class FollowStore {
         await lookUp(wanted)
     }
 
-    /// Reloads the signed-in account's follow counts.
     func refreshProfile() async {
         guard let did = loadedDID else { return }
         do {
@@ -88,12 +73,10 @@ final class FollowStore {
             guard loadedDID == did else { return }
             profile = loaded
         } catch {
-            // Counts stay as they were; the next visit tries again.
             print("[follows] could not load profile: \(error)")
         }
     }
 
-    /// Looks up whether the viewer follows each of `dids` it has not seen yet.
     func lookUp(_ dids: [String]) async {
         wanted = dids
         guard let viewer = loadedDID, viewer == auth.session?.did.rawValue else { return }
@@ -136,7 +119,6 @@ final class FollowStore {
         }
     }
 
-    /// Tied to `account` the same way as `LikeStore`'s writes.
     private func follow(_ did: String, as account: DID) {
         follows[did] = []
         notFollowed.remove(did)

@@ -5,8 +5,9 @@ import type { PersonalizedMethod, SignalWeight } from './config.ts'
 import {
   decodeOffset,
   discoverablePosts,
-  MAX_OFFSET,
   NO_LABEL_POLICY,
+  offsetPage,
+  recency,
   spamExpression,
   ViewerRequiredError,
   weighted,
@@ -15,34 +16,24 @@ import {
 } from './feeds.ts'
 
 /*
- * Tier-2 personalized feeds (ADR-0014). Everything is computed per request
- * from the AppView's index; nothing about the viewer is stored. A request
- * only reaches here with a viewer when the app has the viewer's consent for
- * this feed (it sends no service-auth token otherwise).
+ * Personalized feeds (ADR-0014). Everything is computed per request from the
+ * AppView's index; nothing about the viewer is stored. A request only carries
+ * a viewer when the app has the viewer's consent for this feed.
  */
 
 /** A published watch at least this complete counts as finishing the video. */
-export const FINISHED_RATE = 0.8
-/** Only likes and finished watches this recent count. */
-export const ENGAGEMENT_WINDOW_DAYS = 90
-/** The viewer's newest liked or finished posts that make up their interests. */
-export const INTEREST_LIMIT = 200
-/**
- * Collaborative filtering recommends a post once at least this many other
- * accounts liked or finished both it and one of the viewer's interests. One
- * is enough (ADR-0014): with few viewers, a higher bar left the feed with
- * nothing to rank. Posts with more co-engagers still score higher.
- */
-export const MIN_CO_ENGAGERS = 1
+const FINISHED_RATE = 0.8
+const ENGAGEMENT_WINDOW_DAYS = 90
+const INTEREST_LIMIT = 200
+/** One is enough (ADR-0014): with few viewers, a higher bar left the feed with nothing to rank. */
+const MIN_CO_ENGAGERS = 1
 /** Share of a personalized score from the feed's method; recency is the rest. */
-export const RELEVANCE_WEIGHT = 0.8
-/** Hours for a personalized post's recency to halve. */
-export const PERSONAL_HALF_LIFE_HOURS = 72
-/** The hybrid feed gives every this-many-th slot to exploration (5: 20%). */
-export const EXPLORATION_EVERY = 5
-/** Exploration picks posts with fewer views than this. */
-export const EXPLORATION_MAX_VIEWS = 10
-/** What every personalized feed shows a viewer with no interests yet: Trending. */
+const RELEVANCE_WEIGHT = 0.8
+const PERSONAL_HALF_LIFE_HOURS = 72
+/** The hybrid feed gives every this-many-th slot to exploration. */
+const EXPLORATION_EVERY = 5
+const EXPLORATION_MAX_VIEWS = 10
+/** Trending, for a viewer with no interests yet. */
 export const COLD_START_WEIGHTS: SignalWeight[] = [
   { signal: 'completion', weight: 0.4 },
   { signal: 'likeRatio', weight: 0.3 },
@@ -51,7 +42,6 @@ export const COLD_START_WEIGHTS: SignalWeight[] = [
 
 const window = sql`now() - ${sql.lit(ENGAGEMENT_WINDOW_DAYS)} * interval '1 day'`
 
-/** The viewer's interests, with how often each tag and creator occurs in them. */
 interface Interests {
   uris: string[]
   /** Lower-cased tag → interest posts carrying it. */
@@ -60,11 +50,7 @@ interface Interests {
   creators: Record<string, number>
 }
 
-/**
- * Posts the viewer liked, or watched at least {@link FINISHED_RATE} of, in the
- * last {@link ENGAGEMENT_WINDOW_DAYS} days: the newest
- * {@link INTEREST_LIMIT} that are still indexed.
- */
+/** The viewer's newest recently liked or finished posts that are still indexed. */
 async function loadInterests(db: Kysely<Database>, viewer: string): Promise<Interests> {
   const { rows } = await purpose("Load the viewer's liked and finished posts", () =>
     sql<{ uri: string; author_did: string; tags: string[] }>`
@@ -99,12 +85,10 @@ async function loadInterests(db: Kysely<Database>, viewer: string): Promise<Inte
 }
 
 /**
- * Item-item collaborative filtering over likes and finished watches. For each
- * post another account engaged with, the sum over the viewer's interests of
- * `1 / sqrt(engagers(interest) × engagers(post))` per account that engaged
- * with both: co-engagement normalized like cosine similarity, so a post
- * everyone engages with does not win by popularity alone. Other accounts'
- * records enter only as these counts.
+ * Item-item collaborative filtering: per account that engaged with both an
+ * interest and a post, `1 / sqrt(engagers(interest) × engagers(post))`, a
+ * cosine-like normalization so a post everyone engages with does not win by
+ * popularity alone.
  */
 function coEngagement(interests: string[], viewer: string) {
   return sql<{ uri: string; cf: number }>`(
@@ -127,26 +111,18 @@ function coEngagement(interests: string[], viewer: string) {
 }
 
 /**
- * A personalized feed (ADR-0014): every discoverable post the viewer has not
- * liked or watched and did not post, scored by `method`:
+ * Every discoverable post the viewer has not liked, watched, or posted, scored
+ * by `method`:
  *
- * - `contentBased`: for each of the post's distinct tags, how many of the
- *   viewer's interests carry it, plus how many interests are by its creator;
+ * - `contentBased`: interest posts sharing each of its tags, plus interest
+ *   posts by its creator;
  * - `collaborative`: {@link coEngagement};
- * - `hybrid`: half each (each normalized first), with every
- *   {@link EXPLORATION_EVERY}th slot given to exploration: posts neither
- *   method matched, with fewer than {@link EXPLORATION_MAX_VIEWS} views, by
- *   creators the viewer has not liked or finished anything from, newest
- *   first.
+ * - `hybrid`: half each, with every {@link EXPLORATION_EVERY}th slot given to
+ *   unmatched low-view posts by creators the viewer has not engaged with.
  *
- * The method's score is normalized to 0-1 and weighted
- * {@link RELEVANCE_WEIGHT}, recency the rest. Posts the method matched come
- * first; then the rest, newest first, so the feed does not end early.
- *
- * A viewer with no interests yet gets Trending ({@link COLD_START_WEIGHTS}).
- * An anonymous request is refused rather than served something unpersonal
- * under a personal name. The label policy applies as for every discovery
- * feed. Pages by offset, like {@link weighted}.
+ * Matched posts come first, then the rest newest first, so the feed does not
+ * end early. An anonymous request is refused rather than served something
+ * unpersonal under a personal name.
  */
 export function personalized(
   method: PersonalizedMethod,
@@ -194,7 +170,6 @@ export function personalized(
           sql<number>`coalesce(s.view_count, 0)`.as('views'),
         ])
         .where('p.author_did', '!=', viewer)
-        // Not what the viewer already liked or has a published watch of.
         .where(
           sql<boolean>`not exists (select 1 from video_like as l
             where l.actor_did = ${viewer} and l.subject_uri = p.uri)`,
@@ -218,7 +193,6 @@ export function personalized(
           : method === 'collaborative'
             ? sql<boolean>`c.cf > 0`
             : sql<boolean>`(c.content > 0 or c.cf > 0)`
-      const recency = sql<number>`exp(-ln(2) * extract(epoch from (now() - c.sort_at)) / 3600 / ${PERSONAL_HALF_LIFE_HOURS})`
       const explore =
         method === 'hybrid'
           ? sql<boolean>`not c.spam and not ${matched} and not c.engaged_creator
@@ -233,13 +207,11 @@ export function personalized(
         explore.as('explore'),
         // Parenthesized: the hybrid relevance is a sum, and sql`` does not
         // add parentheses around an interpolated fragment.
-        sql<number>`${RELEVANCE_WEIGHT} * (${relevance}) + ${1 - RELEVANCE_WEIGHT} * (${recency})`.as(
+        sql<number>`${RELEVANCE_WEIGHT} * (${relevance}) + ${1 - RELEVANCE_WEIGHT} * (${recency(PERSONAL_HALF_LIFE_HOURS)})`.as(
           'score',
         ),
       ])
 
-      // Spam from the baseline labeler ranks below everything else; then
-      // matches by score, then the rest (score is recency alone there).
       const rows =
         method === 'hybrid'
           ? await purpose('Rank posts for the viewer, with exploration slots', () =>
@@ -283,12 +255,7 @@ export function personalized(
                 .offset(offset)
                 .execute(),
             )
-
-      const next = offset + rows.length
-      return {
-        feed: rows.map((row) => ({ post: row.uri })),
-        ...(rows.length === limit && next <= MAX_OFFSET ? { cursor: String(next) } : {}),
-      }
+      return offsetPage(rows, offset, limit)
     },
   }
 }

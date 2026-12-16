@@ -1,18 +1,10 @@
-import { App } from 'aws-cdk-lib'
-import { Match, Template } from 'aws-cdk-lib/assertions'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { Match } from 'aws-cdk-lib/assertions'
+import { describe, expect, it } from 'vitest'
 
-import { addStacks } from '../lib/app.ts'
-import { devConfig } from '../lib/config.ts'
 import { serviceImages } from '../lib/dev-stack.ts'
+import { synthesize } from './support.ts'
 
-let template: Template
-
-beforeAll(() => {
-  const app = new App()
-  const { dev } = addStacks(app, { ...devConfig, account: '123456789012' })
-  template = Template.fromStack(dev)
-})
+const { dev: template } = synthesize()
 
 describe('ECR repositories', () => {
   it('has one repository per service image, named by convention', () => {

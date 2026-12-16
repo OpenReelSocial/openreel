@@ -1,28 +1,14 @@
-"""The polling loop: follow ready renditions, classify, act, advance.
+"""The polling loop: follow ready renditions, classify, act, advance (ADR-0013).
 
-Order and failure rules (ADR-0013):
-
-- Videos are taken in `ready_at` order after the saved cursor. The cursor
-  moves past a video only once every post using it has been acted on, so a
-  crash or restart resumes where it left off, and a fresh cursor (none saved)
-  backfills every ready video.
-- Transient failures (the media CDN, Ozone, or the AppView unreachable or
-  returning 5xx) stop the batch without consuming an attempt; the same video
-  is retried after the poll interval, indefinitely. Nothing behind it is
-  labelled meanwhile, so no post gets `safe` while the pipeline is broken.
-- A video that fails for other reasons (ffmpeg, the model, a 4xx) is retried
-  up to `max_attempts` times, then reported to Ozone as unclassifiable so a
-  human looks at it, and passed. It never gets `safe`.
-- In a dry run the cursor lives in memory only, so turning Ozone on later
-  classifies everything for real.
-- Once every post using a video has been acted on, the outcome is stored on
-  the video (`video_media.screening`) for the AppView to show the author. A
-  database error there stops the batch before the cursor moves, so the video
-  is acted on again (Ozone refuses the repeats) and recorded next time. Dry
-  runs record nothing.
-- With audio screening on, speech is screened only when no hash matched, and
-  a decoding or transcription failure is a failure like any other: retried,
-  then reported, never `safe`.
+- The cursor moves past a video only once every post using it has been acted
+  on and its outcome recorded, so a restart resumes where it left off (Ozone
+  refuses the repeats).
+- Transient failures (unreachable or 5xx) stop the batch without consuming an
+  attempt, so nothing behind the video gets `safe` while the pipeline is broken.
+- Other failures are retried up to `max_attempts` times, then reported to
+  Ozone as unclassifiable. They never get `safe`.
+- A dry run keeps the cursor in memory and records nothing, so turning Ozone
+  on later classifies everything for real.
 """
 
 from __future__ import annotations
@@ -88,8 +74,6 @@ class Worker:
         self._stop = threading.Event()
         self.stats = Stats()
 
-    # --- loop -------------------------------------------------------------
-
     def run_forever(self) -> None:
         while not self._stop.is_set():
             worked = False
@@ -131,8 +115,6 @@ class Worker:
     def _record_error(self, message: str) -> None:
         self.stats.last_error = message
         self.stats.last_error_at = datetime.now(UTC).isoformat()
-
-    # --- one video --------------------------------------------------------
 
     def _handle(self, media: ReadyMedia) -> None:
         key = (media.author_did, media.video_cid)
@@ -216,7 +198,6 @@ class Worker:
         self._record(media, "failed")
 
     def _record(self, media: ReadyMedia, outcome: str) -> None:
-        """Stores the outcome for the AppView; not in a dry run, where nothing was sent."""
         if self._persist:
             self._store.record_screening(media, outcome)
 
@@ -266,8 +247,6 @@ class Worker:
             if match is not None:
                 return match
         return None
-
-    # --- reporting --------------------------------------------------------
 
     def status(self) -> dict[str, Any]:
         report: dict[str, Any] = {

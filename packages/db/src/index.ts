@@ -30,7 +30,6 @@ export {
   purpose,
   queryTapOptions,
   setTraceSink,
-  sqlEvent,
   traceHeaders,
   traceRequests,
   traceRoot,

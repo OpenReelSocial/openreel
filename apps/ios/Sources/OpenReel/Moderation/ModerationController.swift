@@ -2,22 +2,15 @@ import Foundation
 import Observation
 import OpenReelATProto
 
-/// The viewer's moderation state: their content-filter preferences (kept on
-/// the device), the reels they chose to reveal this session, and reporting.
-/// Label interpretation itself is `ModerationPolicy` in OpenReelATProto.
-///
-/// What the backend must provide for this to light up is in
-/// `docs/architecture/moderation.md`.
+/// Content-filter preferences, reels revealed this session, and reporting.
+/// Label interpretation itself is `ModerationPolicy`.
 @MainActor
 @Observable
 final class ModerationController {
     static let preferencesKey = "moderation.preferences"
 
     private(set) var preferences: ModerationPreferences
-    /// Reels the viewer clicked through this session.
     private(set) var revealedIDs: Set<String> = []
-    /// OpenReel's baseline labeler for this deployment (moderation layer 1),
-    /// or `nil` until one is configured (`Backend.baselineLabelerDID`).
     let baselineLabelerDID: String?
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -54,7 +47,6 @@ final class ModerationController {
         decision(for: reel).isHidden
     }
 
-    /// Blurred and not yet revealed.
     func isCovered(_ reel: Reel) -> Bool {
         decision(for: reel).isCovered && !revealedIDs.contains(reel.id)
     }
@@ -63,7 +55,6 @@ final class ModerationController {
         revealedIDs.insert(reel.id)
     }
 
-    /// Who applied a label, for the cover and badges.
     func sourceName(for cause: ModerationCause) -> String {
         if cause.isSelfLabel { return "the creator" }
         if cause.source == baselineLabelerDID { return "OpenReel Moderation" }
@@ -74,8 +65,7 @@ final class ModerationController {
 
     var canReport: Bool { auth?.session != nil }
 
-    /// Sends a report to the baseline labeler through the viewer's PDS, or
-    /// to the PDS's own moderation service when no labeler is configured.
+    /// Without a baseline labeler, the PDS's own moderation service gets it.
     func report(_ subject: ReportSubject, reason: ReportReason, details: String) async throws {
         guard let auth else { throw ATProtoError.notSignedIn }
         _ = try await auth.manager.createReport(
@@ -143,7 +133,6 @@ extension ContentVisibility {
 }
 
 extension ModerationCause {
-    /// A short, human name for the label.
     var title: String {
         if let category { return category.title }
         switch value {

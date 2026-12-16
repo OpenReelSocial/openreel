@@ -170,15 +170,14 @@ extension ATProtoSessionManager {
         createdAt: Date = Date(),
         uploadProgress: UploadProgressHandler? = nil
     ) async throws -> CreateRecordOutput {
-        let caption = caption?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let captionOrNil = caption?.isEmpty == false ? caption : nil
+        let caption = caption?.trimmedNonEmpty
         try VideoPostLimits.validateVideo(size: data.count, mimeType: mimeType)
-        try VideoPostLimits.validateDetails(durationMs: durationMs, caption: captionOrNil, tags: tags, selfLabels: selfLabels)
+        try VideoPostLimits.validateDetails(durationMs: durationMs, caption: caption, tags: tags, selfLabels: selfLabels)
 
         let blob = try await uploadBlob(data, mimeType: mimeType, uploadProgress: uploadProgress)
         let record = NewVideoPostRecord(
             video: blob, durationMs: durationMs, aspectRatio: aspectRatio,
-            caption: captionOrNil, tags: tags, selfLabels: selfLabels, visibility: visibility,
+            caption: caption, tags: tags, selfLabels: selfLabels, visibility: visibility,
             createdAt: createdAt
         )
         return try await createRecord(collection: NewVideoPostRecord.collection, record: record)

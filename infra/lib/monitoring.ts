@@ -43,7 +43,6 @@ export interface MonitoringProps {
  */
 export class Monitoring extends Construct {
   readonly topic: Topic
-  readonly alarms: Alarm[] = []
   readonly dashboard: Dashboard
   readonly #config: EnvironmentConfig
 
@@ -228,7 +227,7 @@ export class Monitoring extends Construct {
       comparisonOperator?: ComparisonOperator
     },
   ): void {
-    const alarm = new Alarm(this, `${id}Alarm`, {
+    new Alarm(this, `${id}Alarm`, {
       alarmName: resourceName(this.#config, kebab(id)),
       metric: props.metric,
       threshold: props.threshold,
@@ -237,9 +236,7 @@ export class Monitoring extends Construct {
         props.comparisonOperator ?? ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
       treatMissingData: TreatMissingData.NOT_BREACHING,
       alarmDescription: props.description,
-    })
-    alarm.addAlarmAction(...actions)
-    this.alarms.push(alarm)
+    }).addAlarmAction(...actions)
   }
 }
 

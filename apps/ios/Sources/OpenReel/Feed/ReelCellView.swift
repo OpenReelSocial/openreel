@@ -8,7 +8,6 @@ struct ReelCellView: View {
     let isFocused: Bool
     let isPaused: Bool
     let hasFailed: Bool
-    /// The viewer is dragging this reel's progress bar.
     var isScrubbing = false
     var isSpeedLocked = false
     /// Height of the tab bar and home indicator the overlays must clear.
@@ -20,15 +19,13 @@ struct ReelCellView: View {
     var isLiked = false
     var likeCount = 0
     var onToggleLike: () -> Void = {}
-    /// Whether the viewer follows the author; `nil` hides the follow button.
+    /// `nil` hides the follow button.
     var isFollowing: Bool?
     var onToggleFollow: () -> Void = {}
-    /// Opens the author's profile from their handle; `nil` disables it.
+    /// `nil` disables opening the author's profile.
     var onOpenAuthor: (() -> Void)?
     var onAction: (ReelAction) -> Void = { _ in }
-    /// What the viewer's moderation preferences make of the reel's labels.
     var moderation: ModerationDecision = .none
-    /// Blurred behind a cover the viewer hasn't tapped through.
     var isCovered = false
     var sourceName: (ModerationCause) -> String = { $0.source }
     var onReveal: () -> Void = {}
@@ -60,7 +57,6 @@ struct ReelCellView: View {
 
             ReelScrubber(player: isFocused ? player : nil, onScrub: onScrub)
         }
-        // Nothing of a covered reel shows until the viewer chooses to see it.
         .opacity(isCovered ? 0 : 1)
         .allowsHitTesting(!isCovered)
         .animation(.easeOut(duration: 0.2), value: isScrubbing)
@@ -100,7 +96,6 @@ struct ReelCellView: View {
         if isCovered {
             EmptyView()
         } else if hasFailed || !reel.source.isSupported {
-            // Deleted, removed, or its video service is down; or unsupported.
             Label(reel.source.unavailableMessage, systemImage: "exclamationmark.triangle")
                 .font(.subheadline)
                 .foregroundStyle(MonoTheme.primary)

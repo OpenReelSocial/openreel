@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The secondary actions tucked behind the heart, nearest the heart first.
+/// Nearest the heart first.
 enum ReelAction: CaseIterable, Identifiable {
     case comments
     case repost
@@ -31,12 +31,8 @@ enum ReelAction: CaseIterable, Identifiable {
     }
 }
 
-/// The reel's only visible control: a heart in the bottom-right corner.
-///
-/// Tap it to like. Touch and hold, or start sliding up, to fan the other
-/// actions out above it; slide onto one and let go to choose it, or let go
-/// anywhere else to cancel. VoiceOver gets the same actions as a list.
-/// Liking, comments, and reporting are wired up; the other actions are not yet.
+/// Tap to like. Touch and hold, or start sliding up, to fan the other actions
+/// out above it; slide onto one and let go to choose it.
 struct ReelHeartButton: View {
     let isLiked: Bool
     var onToggleLike: () -> Void = {}
@@ -97,8 +93,6 @@ struct ReelHeartButton: View {
             }
     }
 
-    /// The actions stacked above the heart, nearest first, each with its
-    /// label to the left so the fan reads without guessing at icons.
     private var menu: some View {
         VStack(alignment: .trailing, spacing: Self.spacing - Self.itemSize) {
             ForEach(ReelAction.allCases.reversed()) { action in
@@ -165,8 +159,6 @@ struct ReelHeartButton: View {
             }
     }
 
-    /// The item under a finger that has moved `translation` from where it
-    /// first touched the heart, or `nil` between, beside, or past the items.
     static func action(at translation: CGSize) -> ReelAction? {
         // The labels extend left, so allow a wider reach that way.
         guard translation.width > -140, translation.width < itemSize else { return nil }

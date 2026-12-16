@@ -1,13 +1,8 @@
 """Downloads the speech model and the default lexicon, pinned and verified.
 
-Audio screening is off by default, so the image does not carry these: the
-worker fetches them on its first start with `CLASSIFIER_AUDIO=on`, into
-`CLASSIFIER_AUDIO_DIR` (mount a volume there to keep them across container
-recreation). Every file is pinned to a revision and checked against its
-SHA-256 before it is used; a mismatch is an error, never a fallback. Nothing
-here is committed to the repository.
-
-To fetch ahead of time (a build step, or a local run of the model test):
+The image does not carry these (audio is off by default): the worker fetches
+them into `CLASSIFIER_AUDIO_DIR` on its first start with `CLASSIFIER_AUDIO=on`.
+A digest mismatch is an error, never a fallback. To fetch ahead of time:
 
     uv run python -m classifier.audio_assets .models/audio tiny
 """
@@ -42,7 +37,6 @@ _VOCABULARY = "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
 
 
 def _whisper(size: str, revision: str, config: str, weights: str) -> SpeechModel:
-    """A Systran/faster-whisper-<size> snapshot at `revision`, by file digest."""
     base = f"https://huggingface.co/Systran/faster-whisper-{size}/resolve/{revision}"
     digests = {
         "config.json": config,
@@ -100,7 +94,6 @@ def _digest(path: Path) -> str:
 
 
 def fetch(client: httpx.Client, asset: Asset, target: Path) -> Path:
-    """`target`, downloading it first unless it is already there and intact."""
     if target.exists() and _digest(target) == asset.sha256:
         return target
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -123,10 +116,8 @@ def fetch(client: httpx.Client, asset: Asset, target: Path) -> Path:
 
 
 def ensure_model(client: httpx.Client, root: Path, size: str) -> Path:
-    """The model directory for `size`, with every file present and verified."""
-    model = MODELS[size]
     directory = root / f"faster-whisper-{size}"
-    for name, asset in model.files.items():
+    for name, asset in MODELS[size].files.items():
         fetch(client, asset, directory / name)
     return directory
 

@@ -1,9 +1,8 @@
 import AVFoundation
 import SwiftUI
 
-/// One reel's video surface: the poster until the pooled player has a frame,
-/// then the video. The player's lifecycle belongs to `FeedPlaybackController`;
-/// this view only attaches it to a layer.
+/// The poster until the pooled player has a frame, then the video. The
+/// player's lifecycle belongs to `FeedPlaybackController`.
 struct ReelPlayerView: View {
     let reel: Reel
     let player: AVPlayer?

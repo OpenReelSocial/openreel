@@ -1,8 +1,7 @@
 import OpenReelATProto
 import SwiftUI
 
-/// Account > Your data: what is public, deleting OpenReel records from the
-/// account's repository, and asking for the account to be deleted (ADR-0016).
+/// ADR-0016.
 @MainActor
 struct YourDataView: View {
     let auth: AuthController
@@ -43,8 +42,7 @@ struct YourDataView: View {
         }
     }
 
-    /// Whether the account is on this build's OpenReel PDS (or another under
-    /// the same domain, such as the second PDS), whose operator reads
+    /// Includes other PDSs under the same domain, whose operator also reads
     /// deletion requests.
     private var isOnOpenReelServer: Bool {
         guard let host = session.pdsURL.host()?.lowercased(),

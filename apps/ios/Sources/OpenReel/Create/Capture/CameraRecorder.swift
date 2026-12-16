@@ -2,61 +2,43 @@ import AVFoundation
 import Observation
 import OpenReelATProto
 
-/// In-app recording for the Create tab (project plan §3.2.1, §5.6.3): asks
-/// for the camera and microphone, shows the camera, records one take at a
-/// time up to `maxDuration`, and holds the take for review until the user
-/// retakes it or uses it. Lives as long as the record screen; `shutdown()`
-/// stops the camera, deletes an unused take, and restores the audio session
-/// for the feed.
-///
-/// The AVFoundation work is in `CaptureEngine`; this keeps the state the
-/// record screen reads.
+/// The record screen's state; the AVFoundation work is in `CaptureEngine`.
+/// Lives as long as the record screen.
 @MainActor
 @Observable
 final class CameraRecorder {
-    /// Whether the camera can be shown, and if not, why.
     enum Access: Equatable {
-        /// Asking for permission or starting the camera.
         case checking
         case ready
-        /// The user turned camera access off; it can be turned on in Settings.
+        /// Can be turned on in Settings.
         case denied
-        /// Camera access is blocked on this device, e.g. by Screen Time or a
-        /// device-management profile; Settings can't change it.
+        /// Blocked by Screen Time or device management; Settings can't change it.
         case restricted
-        /// No camera, e.g. in the Simulator.
         case unavailable
-        /// The camera couldn't be started.
         case failed
     }
 
     enum Phase: Equatable {
-        /// The camera is live and nothing is being recorded.
         case live
-        /// Recording; `since` is set once the first frame is written.
+        /// `since` is set once the first frame is written.
         case recording(since: Date?)
-        /// Stop was tapped; waiting for the movie file to be finished.
         case finishing
-        /// A finished take, waiting for Retake or Use video.
         case review(URL)
     }
 
-    /// Short-form length. The Lexicon has no duration limit; this keeps a
-    /// take well inside `VideoPostLimits.maxVideoBytes` at 1080p HEVC.
+    /// The Lexicon has no duration limit; this keeps a take well inside
+    /// `VideoPostLimits.maxVideoBytes` at 1080p HEVC.
     nonisolated static let maxDuration: Duration = .seconds(60)
 
     private(set) var access: Access = .checking
     private(set) var phase: Phase = .live
     private(set) var position: AVCaptureDevice.Position = .back
     private(set) var canSwitchCamera = false
-    /// Microphone access is off, so takes are recorded without sound.
     private(set) var isMicrophoneOff = false
-    /// Another app or a call has the camera for now.
     private(set) var isInterrupted = false
-    /// The last take failed; shown over the camera until the next one.
     private(set) var errorMessage: String?
     /// Changes whenever the camera input does, so the preview can re-apply
-    /// its orientation to the new connection.
+    /// its orientation.
     private(set) var configurationID = 0
 
     var session: AVCaptureSession { engine.session }
@@ -73,7 +55,6 @@ final class CameraRecorder {
 
     // MARK: - Lifecycle
 
-    /// Asks for access where it hasn't been decided, then starts the camera.
     func start() async {
         guard !hasStarted else { return }
         hasStarted = true
@@ -120,8 +101,7 @@ final class CameraRecorder {
         }
     }
 
-    /// Stops the camera and restores the audio session. A take that wasn't
-    /// handed over with `useTake()` is deleted.
+    /// A take that wasn't handed over with `useTake()` is deleted.
     func shutdown() {
         guard !isShutDown else { return }
         isShutDown = true
@@ -150,7 +130,6 @@ final class CameraRecorder {
         }
     }
 
-    /// The record button: starts a take, or stops the one in progress.
     func toggleRecording() {
         switch phase {
         case .live:
@@ -163,7 +142,6 @@ final class CameraRecorder {
         }
     }
 
-    /// Discards the take and goes back to the camera.
     func retake() {
         guard case let .review(url) = phase else { return }
         try? FileManager.default.removeItem(at: url)
@@ -171,7 +149,7 @@ final class CameraRecorder {
         engine.startRunning()
     }
 
-    /// Hands the take over; the caller now owns (and deletes) the file.
+    /// The caller now owns (and deletes) the file.
     func useTake() -> URL? {
         guard case let .review(url) = phase else { return nil }
         phase = .live
@@ -225,7 +203,6 @@ final class CameraRecorder {
 
     // MARK: - Permissions
 
-    /// The current status, after asking if it hasn't been decided.
     private static func requestAccess(for media: AVMediaType) async -> AVAuthorizationStatus {
         let status = AVCaptureDevice.authorizationStatus(for: media)
         guard status == .notDetermined else { return status }
@@ -234,9 +211,7 @@ final class CameraRecorder {
 
     // MARK: - Interruptions
 
-    /// A phone call, Siri, or another app taking the camera interrupts the
-    /// session (and ends a recording, which still arrives as a take). The
-    /// session resumes by itself when the interruption ends; after a media
+    /// The session resumes by itself when an interruption ends; after a media
     /// services reset it has to be restarted.
     private func observeSession() {
         let center = NotificationCenter.default

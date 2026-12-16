@@ -1,14 +1,11 @@
 import OpenReelATProto
 import SwiftUI
 
-/// Shows who is signed in and where their data lives, with sign-out.
 struct AccountView: View {
     let auth: AuthController
     let session: OAuthSession
-    /// Set when the server could not be reached on launch.
     let unavailability: ServerUnavailability?
     let moderation: ModerationController
-    /// Presented modally (with a Done button) rather than as a tab.
     var isSheet = true
 
     @Environment(\.dismiss) private var dismiss
@@ -130,7 +127,6 @@ struct AccountView: View {
         }
     }
 
-    /// Who is signed in, and where the account lives.
     private var identityHeader: some View {
         VStack(spacing: 10) {
             Text(String((session.handle?.rawValue ?? "?").prefix(1)).uppercased())

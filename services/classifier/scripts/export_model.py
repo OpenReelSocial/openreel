@@ -1,13 +1,8 @@
-"""Download the NSFW image model and export it to ONNX (ADR-0013).
+"""Download the pinned NSFW image model and export it to ONNX (ADR-0013).
 
-Run at image build time, never at service start and never committed:
+Run at image build time so the runtime image needs only onnxruntime:
 
     uv run --group export python scripts/export_model.py /models
-
-It fetches Marqo/nsfw-image-detection-384 (Apache-2.0) at a pinned revision,
-checks the weights' SHA-256, builds the timm ViT-Tiny it was fine-tuned from,
-exports it to ONNX, and checks that ONNX Runtime agrees with PyTorch. The
-runtime image then needs only onnxruntime, not torch.
 """
 
 from __future__ import annotations
@@ -29,7 +24,7 @@ REPO = "Marqo/nsfw-image-detection-384"
 REVISION = "0c26ec22111b83f106d72a55f611ec35962bcb65"
 WEIGHTS_SHA256 = "6bf2e0f64a1d20169736c2836e3a787b12379fdc08ba87f7d94a7a3d58eeefce"
 ARCHITECTURE = "vit_tiny_patch16_384"
-# Must match classifier.nsfw.MODEL_NAME, which tags every verdict.
+# Tags every verdict and Ozone externalId, so change it with the revision.
 MODEL_NAME = "marqo-nsfw-384@0c26ec2"
 
 
@@ -70,7 +65,6 @@ def main(out_dir: Path) -> None:
         dynamo=False,
     )
 
-    # The exported graph must compute what PyTorch does.
     probe = torch.rand(3, 3, 384, 384) * 2 - 1
     with torch.no_grad():
         expected = model(probe).numpy()

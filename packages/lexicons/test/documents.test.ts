@@ -1,6 +1,3 @@
-// Tests over the Lexicon documents themselves: they parse, their NSIDs match
-// their paths, every ref resolves, and the ADR-0001 record set is present.
-
 import { describe, expect, it } from 'vitest'
 
 import { type LoadedLexicon, loadLexicons, ownedPrefix, validateLexicons } from '../scripts/lex.ts'

@@ -10,13 +10,7 @@ function decodeMessage(data: RawData): string {
   return data.toString('utf8')
 }
 
-export interface EventConsumer {
-  start(): void
-  stop(): void
-}
-
-/** Maintains the development backend's subscription to Jetstream's decoded event stream. */
-export class JetstreamConsumer implements EventConsumer {
+export class JetstreamConsumer {
   readonly #url: string
   readonly #store: EventStore
   #socket: WebSocket | undefined

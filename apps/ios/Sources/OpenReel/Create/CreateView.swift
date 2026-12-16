@@ -3,16 +3,10 @@ import OpenReelATProto
 import PhotosUI
 import SwiftUI
 
-/// The Create tab: record a video with the in-app camera (`RecordView`) or
-/// pick one from Photos, watch it play while you write a caption and tags,
-/// post, then follow it through upload and processing until it plays in
-/// Latest. The clip leads the screen — a tappable preview
-/// above the caption and tags, with Post pinned to the bottom.
 @MainActor
 struct CreateView: View {
     let store: PostStore
     let auth: AuthController
-    /// Shows the new post in the feed.
     let onShowPost: (String) -> Void
 
     @State private var pickerItem: PhotosPickerItem?
@@ -103,7 +97,6 @@ struct CreateView: View {
         }
     }
 
-    /// Nothing picked yet: record, or choose from the library.
     private var newVideo: some View {
         VStack(spacing: 10) {
             Image(systemName: "video.badge.plus")
@@ -137,7 +130,6 @@ struct CreateView: View {
             .frame(maxWidth: 320)
             .padding(.top, 14)
 
-            // A video that couldn't be loaded leaves the form empty; say why.
             if let message = store.errorMessage {
                 errorBanner(message)
                     .frame(maxWidth: 320, alignment: .leading)
@@ -147,9 +139,8 @@ struct CreateView: View {
         .foregroundStyle(MonoTheme.primary)
     }
 
-    // MARK: - Details (under the preview)
+    // MARK: - Details
 
-    @ViewBuilder
     private func details(video: PickedVideo, caption: Binding<String>, tags: Binding<String>) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -190,7 +181,6 @@ struct CreateView: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    /// Public or unlisted. Unlisted is not private, and the line says so.
     private var visibilityControl: some View {
         @Bindable var store = store
         return VStack(alignment: .leading, spacing: 8) {
@@ -228,7 +218,6 @@ struct CreateView: View {
         }
     }
 
-    /// Self-labels: viewers see a blurred cover first and choose to watch.
     private var contentWarnings: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Content warning")
@@ -265,9 +254,8 @@ struct CreateView: View {
         )
     }
 
-    // MARK: - Action bar (pinned)
+    // MARK: - Action bar
 
-    @ViewBuilder
     private var actionBar: some View {
         Group {
             if case let .uploading(fraction) = store.phase {
@@ -290,7 +278,6 @@ struct CreateView: View {
 
                     Button {
                         focusedField = nil
-                        // Once per device: say posts are public before the first one.
                         if acknowledgedPublicNotice {
                             store.post()
                         } else {
@@ -321,9 +308,8 @@ struct CreateView: View {
     // MARK: - Pickers and placeholders
 
     private func picker<Label: View>(@ViewBuilder label: () -> Label) -> some View {
-        // `.current` hands over the original file; transcoding to a more
-        // compatible format would only slow the upload, and the media
-        // pipeline transcodes anyway.
+        // `.current` hands over the original file; the media pipeline
+        // transcodes anyway.
         PhotosPicker(selection: $pickerItem, matching: .videos, preferredItemEncoding: .current, label: label)
             .buttonStyle(.plain)
             .foregroundStyle(MonoTheme.primary)
@@ -384,7 +370,6 @@ struct CreateView: View {
                     .foregroundStyle(MonoTheme.secondary)
             }
             if case .posted = store.phase, let screening = store.screening, let label = screening.authorLabel {
-                // Where it stands in screening, once it plays.
                 VStack(alignment: .leading, spacing: 4) {
                     Text(label)
                         .font(.subheadline.weight(.semibold))
@@ -419,7 +404,7 @@ struct CreateView: View {
         .font(.subheadline)
     }
 
-    /// "0:47 · 18.3 MB · 9:16" for the line under the preview.
+    /// "0:47 · 18.3 MB · 9:16"
     private static func summary(_ video: PickedVideo) -> String {
         var parts = [duration(video.durationMs), video.byteCount.formatted(.byteCount(style: .file))]
         if let ratio = video.aspectRatio {
@@ -433,9 +418,6 @@ struct CreateView: View {
     }
 }
 
-/// A tappable preview of the picked clip, sized to the video's aspect ratio so
-/// a portrait reel shows upright. Rebuilds its player when a different clip is
-/// chosen and pauses when it leaves the screen.
 @MainActor
 private struct VideoPreviewPlayer: View {
     let url: URL

@@ -5,37 +5,26 @@ import OpenReelATProto
 /// A drag along the focused reel's progress bar, as `ReelScrubber` reports it.
 enum ScrubEvent: Equatable {
     case began
-    /// The finger moved; show the frame at this time.
     case moved(to: TimeInterval)
-    /// The finger lifted here. VoiceOver's adjustable action also sends this
-    /// on its own, as a single seek.
+    /// VoiceOver's adjustable action also sends this on its own, as a single seek.
     case ended(at: TimeInterval)
 }
 
-/// Owns every `AVPlayer` in the feed and implements directional preloading
-/// (project plan §5.7.5):
+/// Owns every `AVPlayer` in the feed. The focused reel, the next
+/// `preloadAhead` and the previous `keepBehind` reels keep an item attached so
+/// swipes start instantly; other players return to a small pool.
 ///
-/// - the focused reel and the next `preloadAhead` reels get a player with an
-///   item attached, so HLS playlist and first-segment fetches start before the
-///   viewer swipes;
-/// - `keepBehind` reels stay loaded so a swipe back is also instant;
-/// - everything else has its item released, and its player goes back to a
-///   small pool for reuse.
+/// Only the focused player plays, and every other player is paused before it
+/// starts, which is what prevents audio bleed between clips.
 ///
-/// Only the focused player ever plays, and every other player is paused
-/// before it starts, which is what prevents audio bleed between clips.
-///
-/// It also measures each watch: from when a reel is focused (or playback
-/// resumes) until the viewer swipes away (or playback is suspended), as
-/// loops times the clip length plus the change in position. Wall-clock time is
-/// not used, so buffering and taps to pause do not count.
+/// Watches are measured from playback position and loop count rather than
+/// wall-clock time, so buffering and taps to pause do not count.
 @MainActor
 @Observable
 final class FeedPlaybackController {
     static let preloadAhead = 2
     static let keepBehind = 1
-    /// Seconds of media a preloaded (not yet visible) item may buffer. Enough
-    /// for an instant start without downloading whole clips nobody watches.
+    /// Enough for an instant start without downloading whole clips nobody watches.
     static let preloadBufferDuration: TimeInterval = 4
 
     /// Why playback is held. The feed plays only when this is empty.
@@ -49,17 +38,12 @@ final class FeedPlaybackController {
         case profile
     }
 
-    /// Players by reel ID. Cells read this to attach a player layer.
     private(set) var players: [String: AVPlayer] = [:]
     private(set) var focusedID: String?
-    /// The viewer tapped to pause the focused reel. Cleared on swipe.
+    /// Cleared on swipe.
     private(set) var isPausedByUser = false
-    /// Reels whose item failed to load, so the cell can say so.
     private(set) var failedIDs: Set<String> = []
-    /// The viewer is dragging the focused reel's progress bar. Playback is
-    /// held until they let go.
     private(set) var isScrubbing = false
-    /// The viewer is touching and holding the side of the focused reel.
     private(set) var isSpeedHeld = false
     /// 2× stays on after the hold ends. Cleared on swipe.
     private(set) var isSpeedLocked = false
@@ -67,18 +51,16 @@ final class FeedPlaybackController {
     /// stays at 1× until they lift their finger.
     private(set) var isHoldReleased = false
 
-    /// The focused reel is playing at `fastRate`.
     var isFastForwarding: Bool {
         isSpeedLocked || (isSpeedHeld && !isHoldReleased)
     }
 
     static let fastRate: Float = 2
 
-    /// Called with each finished watch, however short; see `WatchEventRecorder`.
+    /// Called with each finished watch, however short.
     @ObservationIgnored var onWatchFinished: (@MainActor (WatchSession) -> Void)?
 
     @ObservationIgnored private var suspensions: Set<Suspension> = []
-    /// The newest scrub position not yet sought; see `scrub(_:)`.
     @ObservationIgnored private var pendingScrubTime: CMTime?
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var observers: [String: ItemObservers] = [:]
@@ -86,18 +68,15 @@ final class FeedPlaybackController {
     @ObservationIgnored private var audioSessionActive = false
     @ObservationIgnored private var focusedReel: Reel?
     @ObservationIgnored private var watch: WatchMeasurement?
-    /// Times each loaded reel played to the end and looped.
     @ObservationIgnored private var loopCounts: [String: Int] = [:]
 
     private struct ItemObservers {
         let loop: NSObjectProtocol
         let status: NSKeyValueObservation
-        /// Debug-only logging; see `diagnostics(for:player:id:)`.
         var notifications: [NSObjectProtocol] = []
         var observations: [NSKeyValueObservation] = []
     }
 
-    /// Focuses the reel at `index` and moves the preload window with it.
     func focus(on index: Int, in reels: [Reel]) {
         guard reels.indices.contains(index) else { return }
         let focused = reels[index]
@@ -140,8 +119,6 @@ final class FeedPlaybackController {
         updatePlayback()
     }
 
-    /// Indices to keep loaded around `index`, in load-priority order: the
-    /// focused reel, then ahead, then behind.
     static func window(around index: Int, count: Int) -> [Int] {
         PreloadWindow.indices(around: index, count: count, ahead: preloadAhead, behind: keepBehind)
     }
@@ -172,8 +149,6 @@ final class FeedPlaybackController {
         updatePlayback()
     }
 
-    /// Moves the focused reel's playback position.
-    ///
     /// While the finger moves, only one seek runs at a time and each new
     /// position replaces any still waiting, so the frame keeps up with the
     /// finger instead of working through stale seeks (Apple's "chase time",
@@ -244,7 +219,14 @@ final class FeedPlaybackController {
         updatePlayback()
     }
 
-    /// Drops every player, e.g. when the feed is replaced wholesale.
+    func setSuspended(_ reason: Suspension, _ isSuspended: Bool) {
+        if isSuspended {
+            suspend(reason)
+        } else {
+            resume(reason)
+        }
+    }
+
     func releaseAll() {
         finishWatch()
         focusedReel = nil
@@ -292,9 +274,8 @@ final class FeedPlaybackController {
     }
 
     #if DEBUG
-    /// Logs what AVFoundation is doing with each item (status, why the player
-    /// is waiting, stalls, HLS error-log entries, the variant chosen) so a
-    /// clip that will not play explains itself in the Xcode console.
+    /// Logs AVFoundation's view of each item so a clip that will not play
+    /// explains itself in the Xcode console.
     private static func diagnostics(for item: AVPlayerItem, player: AVPlayer, id: String) -> ([NSObjectProtocol], [NSKeyValueObservation]) {
         let name = id.split(separator: "/").last.map(String.init) ?? id
         func log(_ message: String) { print("[playback] \(name): \(message)") }
@@ -349,15 +330,12 @@ final class FeedPlaybackController {
 
     // MARK: - Watch measurement
 
-    /// Starts measuring the focused reel from `seconds`, or from where its
-    /// player is now.
     private func startWatch(from seconds: Double? = nil) {
         guard let id = focusedID, suspensions.isEmpty else { return }
         watch = WatchMeasurement(id: id, startSeconds: seconds ?? position(of: id), startLoops: loopCounts[id, default: 0])
     }
 
-    /// Ends the watch in progress and reports it. Must run while the reel's
-    /// player still holds its item.
+    /// Must run while the reel's player still holds its item.
     private func finishWatch() {
         guard let watch else { return }
         self.watch = nil
@@ -417,11 +395,10 @@ final class FeedPlaybackController {
 
     // MARK: - Audio session
 
-    /// `.playback` so clips are audible with the ring/silent switch on, as in
-    /// other video apps. The session is activated once while the feed plays
-    /// rather than toggled per swipe as the plan's pseudocode does:
-    /// deactivating while audio is running fails and delays every swipe, and
-    /// pausing the outgoing player is what actually stops bleed.
+    /// `.playback` so clips are audible with the silent switch on. Activated
+    /// once rather than per swipe: deactivating while audio is running fails
+    /// and delays every swipe, and pausing the outgoing player is what
+    /// actually stops bleed.
     private func activateAudioSession() {
         guard !audioSessionActive else { return }
         let session = AVAudioSession.sharedInstance()
@@ -434,7 +411,6 @@ final class FeedPlaybackController {
         }
     }
 
-    /// Lets other apps' audio resume while the feed is backgrounded or hidden.
     private func deactivateAudioSession() {
         guard audioSessionActive else { return }
         for player in players.values {
@@ -449,12 +425,10 @@ final class FeedPlaybackController {
     }
 }
 
-/// One continuous watch of a reel, measured by `FeedPlaybackController`.
 struct WatchSession {
     let reel: Reel
-    /// Playback during the watch, loops included.
+    /// Loops included.
     let watchedMs: Int
     let videoDurationMs: Int
-    /// Times the reel looped during the watch.
     let rewatchCount: Int
 }

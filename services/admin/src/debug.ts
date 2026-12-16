@@ -2,12 +2,11 @@ import { isRootEvent, type Database, type TraceEvent } from '@openreel/db'
 import type { Response } from 'express'
 import { sql, type Kysely } from 'kysely'
 
-/** One thing that happened: a request, a firehose event, or a job, with everything it did. */
+/** A request, a firehose event, or a job, with everything it did. */
 export interface Trace {
   id: string
   /** In the order they started. */
   events: TraceEvent[]
-  /** The handle of the account the trace is about, when the index knows it. */
   handle?: string
 }
 
@@ -22,10 +21,9 @@ interface OpenTrace {
  * Assembles trace events into traces and fans them out to every open debug
  * page. Nothing is kept: a page sees only what finishes after it connects.
  *
- * Services announce a trace's root (the request, firehose event, or job) when
- * it finishes, after everything it did. Events from different services can
- * still arrive slightly out of order, so a trace is sent a short grace period
- * after its root arrives.
+ * Services announce a trace's root when it finishes, but events from different
+ * services can arrive slightly out of order, so a trace is sent a short grace
+ * period after its root arrives.
  */
 export class TraceFeed {
   static readonly MAX_OPEN = 500
@@ -75,12 +73,7 @@ export class TraceFeed {
     const did = root?.kind === 'firehose' || root?.kind === 'job' ? root.did : undefined
     const handle = did === undefined ? undefined : await this.#handleOf(did).catch(() => undefined)
     const trace: Trace = { id, events, ...(handle === undefined ? {} : { handle }) }
-
-    this.#send({ type: 'trace', trace })
-  }
-
-  #send(message: DebugMessage): void {
-    for (const subscriber of this.#subscribers) subscriber(message)
+    for (const subscriber of this.#subscribers) subscriber({ type: 'trace', trace })
   }
 
   /** Streams everything from now on as server-sent events. */
@@ -101,7 +94,7 @@ export class TraceFeed {
   }
 }
 
-/** Handles from the index, cached briefly; traces name accounts by DID. */
+/** Traces name accounts by DID; this looks up their handles, cached briefly. */
 export function handleLookup(db: Kysely<Database>, ttlMs = 60_000) {
   const cache = new Map<string, { handle: string | undefined; until: number }>()
   return async (did: string): Promise<string | undefined> => {

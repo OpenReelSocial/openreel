@@ -1,12 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Invisible touch-and-hold areas along the left and right edges of a reel.
-///
-/// Hold either edge to play at 2×. Without lifting, swipe down to lock 2× on,
-/// or swipe up to drop back to 1×; a locked reel is released the same way,
-/// by holding again and swiping up. A swipe that starts moving before the
-/// hold registers still pages the feed, and a tap still pauses.
+/// Hold either edge of a reel to play at 2×; without lifting, swipe down to
+/// lock 2× or up to drop back to 1×.
 ///
 /// The hold is a UIKit long press rather than a SwiftUI long press sequenced
 /// into a drag: SwiftUI treats that sequence as a drag from the first touch,
@@ -20,7 +16,6 @@ struct ReelSpeedZones: View {
     let onHold: (Bool) -> Void
     let onLock: (Bool) -> Void
 
-    /// Share of the reel's width each edge zone covers.
     private static let widthFraction = 0.28
 
     var body: some View {
@@ -51,7 +46,6 @@ struct ReelSpeedZones: View {
     }
 }
 
-/// Timing shared by the iOS 18 hold and the iOS 17 toggle.
 private enum SpeedHold {
     static let duration: TimeInterval = 0.3
     /// How far the finger may move before the iOS 17 press fails and the
@@ -59,19 +53,16 @@ private enum SpeedHold {
     static let slop: CGFloat = 10
 }
 
-/// A long press that reports the hold, then each swipe down (lock) or up
-/// (release) the finger makes before lifting.
 @available(iOS 18.0, *)
 private struct SpeedHoldGesture: UIGestureRecognizerRepresentable {
     let onHold: (Bool) -> Void
     let onLock: (Bool) -> Void
 
-    /// Vertical travel during a hold that counts as a swipe.
     private static let swipeDistance: CGFloat = 50
 
     final class Coordinator {
         var start: CGPoint = .zero
-        /// The last lock or release this hold sent, so each swipe sends once.
+        /// So each swipe sends once.
         var lastLock: Bool?
     }
 
@@ -106,8 +97,6 @@ private struct SpeedHoldGesture: UIGestureRecognizerRepresentable {
         }
     }
 
-    /// `true` (lock) for a swipe down, `false` (release) for a swipe up, or
-    /// `nil` while the finger is still near where the hold began.
     static func lock(forVerticalTravel travel: CGFloat) -> Bool? {
         if travel > swipeDistance { return true }
         if travel < -swipeDistance { return false }
@@ -115,7 +104,6 @@ private struct SpeedHoldGesture: UIGestureRecognizerRepresentable {
     }
 }
 
-/// Shows that the reel is playing at 2×, with how to lock or release it.
 struct ReelSpeedBadge: View {
     let isHeld: Bool
     let isLocked: Bool

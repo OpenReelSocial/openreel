@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { AuthError } from '@openreel/service-core'
 import type { Express, Request, Response } from 'express'
 
+import { isRecord } from './is-record.ts'
 import type { ModServiceAuth } from './mod-service.ts'
 
 export const UPDATE_SUBJECT_STATUS = 'com.atproto.admin.updateSubjectStatus'
@@ -32,10 +33,6 @@ function isAdmin(req: Request, password: string): boolean {
   )
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /**
  * The subject of an updateSubjectStatus call: a DID for
  * `com.atproto.admin.defs#repoRef`, an AT-URI for `com.atproto.repo.strongRef`.
@@ -60,8 +57,8 @@ function readSubject(subject: unknown): string | undefined {
 }
 
 /**
- * Mounts `com.atproto.admin.updateSubjectStatus` (#120). Two callers use it,
- * each with its own credential:
+ * Mounts `com.atproto.admin.updateSubjectStatus`. Two callers use it, each
+ * with its own credential:
  *
  * - the operator's takedown tool (`make takedown`), with HTTP Basic auth as
  *   `admin:<ADMIN_PASSWORD>`. It calls the PDS too, because a record takedown

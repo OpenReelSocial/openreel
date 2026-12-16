@@ -16,21 +16,11 @@ export const DEFAULT_PORT = 3003
 
 const REFRESH_SECONDS = 10
 
-/**
- * Internal status dashboard for local development and testing.
- *
- * The product's real client is the iOS app; this exists only so a human can see
- * at a glance whether the backend is up. It is not part of the public API and
- * must not be exposed publicly without authentication.
- */
-/** Database access for the debug portal; without it `/debug` explains what is missing. */
+/** Without it `/debug` explains what is missing. */
 export interface DebugDeps {
   db: Kysely<Database>
   traces: TraceFeed
-  /**
-   * When set, `/debug` requires HTTP Basic auth as `admin` with this password.
-   * The shared host sets it, because nginx exposes `/debug` publicly there.
-   */
+  /** Basic auth password for `/debug`; set on the shared host, where nginx exposes it. */
   password?: string
 }
 
@@ -40,7 +30,6 @@ function sameSecret(given: string, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-/** Basic auth for the debug portal, as `admin:<password>`. */
 export function requireDebugPassword(password: string | undefined) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (password === undefined || password === '') {
@@ -65,6 +54,7 @@ export function requireDebugPassword(password: string | undefined) {
   }
 }
 
+/** Internal status dashboard; must not be exposed publicly without authentication. */
 export function createApp(
   targets: readonly Target[] = resolveTargets(),
   debug?: DebugDeps,
@@ -108,10 +98,7 @@ export function createApp(
 
   app.get('/', async (_req: Request, res: Response) => {
     const report = await collectStatus(targets)
-
-    // A degraded backend is not an admin-service error, so this stays 200 and
-    // lets the page itself convey the state. /api/status carries the signal for
-    // scripts via allUp.
+    // A degraded backend is not an admin-service error; /api/status carries the signal for scripts.
     res.status(200).type('html').send(renderStatusPage(report, REFRESH_SECONDS))
   })
 

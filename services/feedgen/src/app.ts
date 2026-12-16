@@ -21,21 +21,12 @@ const GENERATOR_COLLECTION = 'social.openreel.feed.generator'
 
 export interface FeedgenDeps {
   db: Kysely<Database>
-  /** The feeds file's contents; see `loadFeeds`. */
   feeds: FeedDefinition[]
-  /**
-   * Authority of the feed URIs this generator advertises. Must match the
-   * AppView's DEFAULT_FEED_URI so its default feed is one listed here.
-   */
+  /** Authority of the advertised feed URIs; must match the AppView's DEFAULT_FEED_URI. */
   publisher: string
-  /**
-   * This generator's service DID: the audience a viewer's service-auth token
-   * must name, advertised to clients as each feed's `did`.
-   */
+  /** The audience a viewer's service-auth token must name, advertised as each feed's `did`. */
   serviceDid: string
-  /** Resolves a token issuer's signing key (from its DID document). */
   keys: SigningKeyResolver
-  /** How the baseline labeler's labels shape discovery feeds; none by default. */
   labels?: LabelPolicy
 }
 
@@ -44,8 +35,7 @@ function xrpcError(res: Response, status: number, error: string, message: string
 }
 
 /**
- * Feeds are matched on the generator record's collection and rkey. The
- * publishing account is not checked yet: no generator record has been
+ * The publishing account is not checked: no generator record has been
  * published, so there is no DID to pin to.
  */
 function feedFor(feeds: Record<string, Feed>, feedUri: string): Feed | undefined {
@@ -54,11 +44,7 @@ function feedFor(feeds: Record<string, Feed>, feedUri: string): Feed | undefined
   return Object.hasOwn(feeds, rkey) ? feeds[rkey] : undefined
 }
 
-/**
- * What clients are shown about a feed: its URI, method, weights in basis
- * points, and which of the viewer's record collections it reads.
- */
-export function generatorView(
+function generatorView(
   def: FeedDefinition,
   publisher: string,
   serviceDid: string,
@@ -83,7 +69,7 @@ export function generatorView(
   }
 }
 
-/** Builds the feed generator: ranked post URIs only; the AppView hydrates them. */
+/** Serves ranked post URIs only; the AppView hydrates them. */
 export function createApp(deps: FeedgenDeps): Express {
   const app = createServiceApp(SERVICE_NAME)
   app.use(traceRequests())
@@ -108,11 +94,10 @@ export function createApp(deps: FeedgenDeps): Express {
 
     let params: { feed: string; limit?: number; cursor?: string }
     try {
-      params = lexicons.assertValidXrpcParams(ids.SocialOpenreelFeedGetFeedSkeleton, raw) as {
-        feed: string
-        limit?: number
-        cursor?: string
-      }
+      params = lexicons.assertValidXrpcParams(
+        ids.SocialOpenreelFeedGetFeedSkeleton,
+        raw,
+      ) as typeof params
     } catch (error) {
       xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
       return
@@ -124,8 +109,7 @@ export function createApp(deps: FeedgenDeps): Express {
       return
     }
 
-    // Anonymous requests are fine for feeds that do not depend on the viewer;
-    // a token that is present must verify.
+    // Anonymous requests are fine; a token that is present must verify.
     let viewer: string | undefined
     try {
       const token = bearerToken(req.headers.authorization)

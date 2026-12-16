@@ -8,7 +8,7 @@ import { queueStats } from './jobs.ts'
 export const SERVICE_NAME = 'media'
 export const DEFAULT_PORT = 3005
 
-/** Health plus queue depth; the media itself is served by the media CDN, not here. */
+/** The media itself is served by the media CDN, not here. */
 export function createApp(db: Kysely<Database>): Express {
   const app = createServiceApp(SERVICE_NAME)
 

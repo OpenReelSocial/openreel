@@ -24,7 +24,6 @@ export interface WorkerDeps {
   identity: { resolve(did: string): Promise<AtprotoIdentity> }
   blobs: Pick<BlobFetcher, 'download'>
   store: MediaStore
-  /** The CDN in front of `store`, if any; removed renditions are evicted from it. */
   cdn?: CdnInvalidator
   transcode: (input: string, outDir: string) => Promise<TranscodeResult>
   maxAttempts: number
@@ -32,11 +31,8 @@ export interface WorkerDeps {
 }
 
 /**
- * Polls the `video_media` queue and turns each claimed blob into published
- * HLS renditions: resolve the author's PDS, download and verify the blob,
- * transcode, publish. One job at a time; ffmpeg already uses every core.
- * Removals (deleted or taken-down posts) go first: they are quick, and a
- * takedown should not wait behind a transcode backlog.
+ * One job at a time; ffmpeg already uses every core. Removals go first: they
+ * are quick, and a takedown should not wait behind a transcode backlog.
  */
 export class Worker {
   readonly #deps: WorkerDeps
@@ -145,10 +141,7 @@ export class Worker {
     }
   }
 
-  /**
-   * Deletes a blob's renditions from the store, then from the CDN cache. On
-   * failure the claim lapses and the removal is retried.
-   */
+  /** On failure the claim lapses and the removal is retried. */
   async #remove(removal: Removal): Promise<void> {
     const { store, cdn, db } = this.#deps
     const label = `${removal.authorDid}/${removal.videoCid}`
@@ -172,7 +165,6 @@ export class Worker {
   }
 }
 
-/** File count and total size of a rendition directory. */
 async function sizeOf(dir: string): Promise<{ objects: number; bytes: number }> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true })
   const files = entries.filter((entry) => entry.isFile())

@@ -1,11 +1,9 @@
 import Foundation
 import OpenReelATProto
 
-/// What one feed cell shows, derived from an AppView post view.
 struct Reel: Identifiable, Hashable {
     /// The post's AT-URI.
     let id: String
-    /// CID of the post version shown, for references such as watch events.
     let cid: String
     let authorDID: String
     let authorHandle: String
@@ -14,34 +12,25 @@ struct Reel: Identifiable, Hashable {
     /// HLS multivariant playlist.
     let videoURL: URL
     let posterURL: URL?
-    /// Width over height, when the AppView knows it.
+    /// Width over height.
     let aspectRatio: Double?
-    /// Length of the video, as transcoded if known, else as the author claimed.
+    /// As transcoded if known, else as the author claimed.
     let durationMs: Int?
-    /// Likes as the AppView last counted them; `LikeStore` adds the viewer's
-    /// own change until the AppView catches up.
+    /// As the AppView last counted them; `LikeStore` adds the viewer's own
+    /// change until the AppView catches up.
     let likeCount: Int
-    /// Comments as the AppView last counted them; 0 from an AppView that
-    /// does not count them.
     let commentCount: Int
     let accessibilityLabel: String?
-    /// OpenReel's own post, a Bluesky post (ADR-0015), or a kind this app
-    /// can't show, which the cell says instead of playing.
     let source: PostSource
-    /// Labels that apply to the post: the AppView's (from the labelers the
-    /// app subscribes to) and the author's own content warnings.
-    /// `ModerationController` decides what they mean for the viewer.
-    var moderationCauses: [ModerationCause] = []
-    /// Where the post stands in screening; only on the signed-in account's
-    /// own posts, and only from an AppView that screens.
+    /// Labelers' labels and the author's own content warnings.
+    let moderationCauses: [ModerationCause]
+    /// Only on the signed-in account's own posts, from an AppView that screens.
     let moderationState: ModerationState?
 
     init(post: VideoPostView) {
         id = post.uri
         cid = post.cid
         authorDID = post.author.did
-        // The AppView reports the handle the DID document claims; fall back to
-        // the DID for accounts without one.
         authorHandle = post.author.handle.map { "@\($0)" } ?? post.author.did
         caption = post.record?.caption ?? ""
         tags = post.record?.tags ?? []

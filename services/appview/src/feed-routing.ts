@@ -6,6 +6,7 @@ import {
   type SocialOpenreelFeedGetFeedSkeleton,
 } from '@openreel/lexicons'
 
+import { isRecord } from './is-record.ts'
 import { PublicFetchError, type PublicJsonFetch } from './public-http.ts'
 import { SkeletonError, type SkeletonRequest, type SkeletonSource } from './skeleton.ts'
 
@@ -171,8 +172,4 @@ export class RoutingSkeletonSource implements SkeletonSource {
       ...(skeleton.cursor === undefined ? {} : { cursor: skeleton.cursor }),
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

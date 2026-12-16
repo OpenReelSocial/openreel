@@ -1,3 +1,6 @@
+import { isRecord } from '../is-record.ts'
+import { parseDate } from './validate.ts'
+
 /** Bluesky's post record. Only posts with a video embed are indexed (ADR-0015). */
 export const BLUESKY_POST_COLLECTION = 'app.bsky.feed.post'
 
@@ -32,10 +35,6 @@ export interface BlueskyVideoFields {
   aspectWidth: number | null
   aspectHeight: number | null
   createdAt: Date
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function positiveInt(value: unknown): number | undefined {
@@ -88,9 +87,8 @@ export function readBlueskyVideoPost(
   const { text, createdAt, reply } = json
   if (reply !== undefined) return undefined
   if (typeof text !== 'string' || text.length > MAX_TEXT_LENGTH) return undefined
-  if (typeof createdAt !== 'string') return undefined
-  const created = new Date(createdAt)
-  if (Number.isNaN(created.getTime())) return undefined
+  const created = typeof createdAt === 'string' ? parseDate(createdAt) : undefined
+  if (created === undefined) return undefined
 
   const video = videoEmbed(json['embed'])
   if (video === undefined || video['presentation'] === 'gif') return undefined

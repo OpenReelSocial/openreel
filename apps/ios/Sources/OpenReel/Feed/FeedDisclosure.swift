@@ -1,11 +1,8 @@
 import Foundation
 import OpenReelATProto
 
-/// Plain-language text for how a feed ranks, from what its generator
-/// discloses (`rankingCriteria` and `weights`; project plan 3.2.1,
-/// "Algorithm Selection").
+/// Plain-language text for how a feed ranks, from what its generator discloses.
 enum FeedDisclosure {
-    /// Names for the generator record's ranking families.
     static func criteriaName(_ criteria: String) -> String {
         switch criteria {
         case "chronological": return "Chronological: no ranking"
@@ -29,8 +26,8 @@ enum FeedDisclosure {
         }
     }
 
-    /// One line: the weights (`Completion 40% · Like ratio 30% · Recency 30%`)
-    /// for a weighted feed, the ranking family otherwise.
+    /// `Completion 40% · Like ratio 30% · Recency 30%` for a weighted feed,
+    /// the ranking family otherwise.
     static func summary(_ feed: FeedGeneratorView) -> String {
         guard !feed.weights.isEmpty else { return criteriaName(feed.rankingCriteria) }
         return feed.weights
@@ -38,8 +35,6 @@ enum FeedDisclosure {
             .joined(separator: " · ")
     }
 
-    /// Names for the viewer's record collections a feed declares it reads
-    /// (`viewerRecords`).
     static func recordName(_ nsid: String) -> String {
         switch nsid {
         case ViewerRecordCollection.like: return "Your likes"
@@ -58,16 +53,26 @@ enum FeedDisclosure {
         }
     }
 
-    /// `likes and watch history` for a personalized feed, for My feeds.
-    static func consentSummary(_ feed: FeedGeneratorView) -> String {
-        let records = feed.consentRecords.isEmpty
+    /// What the feed declared, or the usual engagement records for a
+    /// personalized feed whose generator did not say.
+    static func consentRecords(_ feed: FeedGeneratorView) -> [String] {
+        feed.consentRecords.isEmpty
             ? [ViewerRecordCollection.like, ViewerRecordCollection.watchEvent]
             : feed.consentRecords
-        let names = records.map { recordName($0).replacingOccurrences(of: "Your ", with: "") }
+    }
+
+    /// The generator's host, from the feed URI.
+    static func host(_ feed: FeedGeneratorView) -> String? {
+        guard let authority = feed.authority else { return nil }
+        return authority.hasPrefix("did:web:") ? String(authority.dropFirst("did:web:".count)) : authority
+    }
+
+    /// `likes and watch history` for a personalized feed.
+    static func consentSummary(_ feed: FeedGeneratorView) -> String {
+        let names = consentRecords(feed).map { recordName($0).replacingOccurrences(of: "Your ", with: "") }
         return names.formatted(.list(type: .and))
     }
 
-    /// SF Symbol for a feed's ranking family.
     static func symbol(_ feed: FeedGeneratorView) -> String {
         switch feed.rankingCriteria {
         case "chronological": return "clock"

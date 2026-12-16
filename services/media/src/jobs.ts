@@ -12,12 +12,9 @@ const STALE_CLAIM = sql`interval '15 minutes'`
 
 /**
  * Claims the oldest runnable job: pending, failed but due a retry (backing off
- * a minute per attempt), or claimed by a worker that went quiet. `SKIP LOCKED`
- * lets several workers poll the same table without blocking each other. Blobs
- * no post references any more (deleted before transcoding) are skipped.
- *
- * A worker that went quiet on a job's last attempt has used up its retries, so
- * that job is marked failed first rather than left `processing` forever.
+ * a minute per attempt), or claimed by a worker that went quiet. Blobs no post
+ * references any more are skipped. A job abandoned on its last attempt is
+ * marked failed first rather than left `processing` forever.
  */
 export async function claimJob(
   db: Kysely<Database>,
@@ -53,7 +50,6 @@ export async function claimJob(
   return row && { authorDid: row.author_did, videoCid: row.video_cid, attempts: row.attempts }
 }
 
-/** Marks failed every job abandoned (stale `processing`) on its last attempt. */
 async function failAbandoned(db: Kysely<Database>, maxAttempts: number): Promise<void> {
   const query = sql`
     update video_media
@@ -70,16 +66,14 @@ async function failAbandoned(db: Kysely<Database>, maxAttempts: number): Promise
   await purpose('Fail abandoned final attempts', () => query.execute(db))
 }
 
-/** Renditions of a blob no indexed post uses any more, to delete. */
 export interface Removal {
   authorDid: string
   videoCid: string
 }
 
 /**
- * Claims the oldest blob queued for removal (status `removing`, set by the
- * AppView when its last post goes), unless another worker claimed it
- * recently. The row stays `removing` until {@link completeRemoval}.
+ * The AppView sets `removing` when a blob's last post goes; the row stays so
+ * until {@link completeRemoval}.
  */
 export async function claimRemoval(db: Kysely<Database>): Promise<Removal | undefined> {
   const query = sql<{ author_did: string; video_cid: string }>`
@@ -101,9 +95,8 @@ export async function claimRemoval(db: Kysely<Database>): Promise<Removal | unde
 }
 
 /**
- * Forgets a blob whose renditions are gone. If a post started using the blob
- * again meanwhile, the AppView has set it back to `pending` and the row stays
- * to be transcoded afresh.
+ * If a post started using the blob again meanwhile, the AppView has set it
+ * back to `pending` and the row stays.
  */
 export async function completeRemoval(db: Kysely<Database>, removal: Removal): Promise<void> {
   await purpose('Forget removed renditions', () =>
@@ -154,7 +147,6 @@ export async function failJob(db: Kysely<Database>, job: Job, error: string): Pr
   )
 }
 
-/** Job counts by status, for the status endpoint. */
 export async function queueStats(db: Kysely<Database>): Promise<Record<string, number>> {
   const rows = await purpose('Count transcode jobs by status', () =>
     db

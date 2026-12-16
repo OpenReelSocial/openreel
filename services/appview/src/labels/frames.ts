@@ -1,5 +1,7 @@
 import { decodeAll } from '@atproto/lex-cbor'
 
+import { isRecord } from '../is-record.ts'
+
 /**
  * One message of an AT Protocol event stream, as `subscribeLabels` sends
  * them: a binary WebSocket frame holding two concatenated DAG-CBOR objects,
@@ -14,10 +16,6 @@ export type LabelFrame =
   | { type: 'unknown'; t: string }
 
 export class BadFrame extends Error {}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function parseFrame(bytes: Uint8Array): LabelFrame {
   let header: unknown

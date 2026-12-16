@@ -18,11 +18,8 @@
 // Rerunning after a failure resumes: an account already created on the new
 // PDS is signed into rather than created again.
 
-import { Buffer } from 'node:buffer'
+import { basicAuth, jsonRequest, trim } from './lib/atproto.mjs'
 
-import { jsonRequest } from './lib/atproto.mjs'
-
-const trim = (url) => url.replace(/\/+$/, '')
 const required = (name) => {
   const value = process.env[name]
   if (!value) throw new Error(`set ${name}`)
@@ -35,22 +32,16 @@ const handle = required('MIGRATE_HANDLE')
 const password = required('MIGRATE_PASSWORD')
 const plcToken = process.env.PLC_TOKEN
 
-const bearer = (token) => ({ authorization: `Bearer ${token}` })
-
 function xrpc(base, method, { token, query, body, headers = {} } = {}) {
   const url = `${base}/xrpc/${method}${query ? `?${new URLSearchParams(query)}` : ''}`
-  const init = { headers: { ...headers, ...(token ? bearer(token) : {}) } }
+  const init = { headers: { ...headers, ...(token ? { authorization: `Bearer ${token}` } : {}) } }
   // `body: null` is a procedure without input: POST with no body at all.
-  if (body !== undefined) {
-    init.method = 'POST'
-    if (body === null) {
-      // Nothing to send.
-    } else if (body instanceof Uint8Array) {
-      init.body = body
-    } else {
-      init.headers['content-type'] = 'application/json'
-      init.body = JSON.stringify(body)
-    }
+  if (body !== undefined) init.method = 'POST'
+  if (body instanceof Uint8Array) {
+    init.body = body
+  } else if (body != null) {
+    init.headers['content-type'] = 'application/json'
+    init.body = JSON.stringify(body)
   }
   return jsonRequest(url, init)
 }
@@ -104,7 +95,7 @@ try {
   if (server.inviteCodeRequired) {
     const admin = required('NEW_PDS_ADMIN_PASSWORD')
     ;({ code: inviteCode } = await xrpc(newPds, 'com.atproto.server.createInviteCode', {
-      headers: { authorization: `Basic ${Buffer.from(`admin:${admin}`).toString('base64')}` },
+      headers: { authorization: basicAuth(admin) },
       body: { useCount: 1 },
     }))
   }

@@ -2,7 +2,6 @@ import Foundation
 import Observation
 import OpenReelATProto
 
-/// What a comment section needs; builds one `CommentStore` per reel opened.
 struct CommentsFactory {
     let appView: AppViewClient
     let auth: AuthController
@@ -14,17 +13,17 @@ struct CommentsFactory {
     }
 }
 
-/// One row in the comments sheet: a comment the AppView returned, or one the
-/// viewer just wrote that the AppView may not have indexed yet.
+/// A comment the AppView returned, or one the viewer just wrote that the
+/// AppView may not have indexed yet.
 struct CommentItem: Identifiable, Hashable {
-    /// The comment's AT-URI, or a local ID while it is being posted.
+    /// A local ID while it is being posted.
     let id: String
     let cid: String?
     let authorDID: String
     let authorHandle: String
     let text: String
     let createdAt: Date?
-    /// The top-level comment this replies to; `nil` for a top-level comment.
+    /// `nil` for a top-level comment.
     let parentURI: String?
     var replyCount: Int
     let moderationCauses: [ModerationCause]
@@ -89,49 +88,36 @@ struct CommentItem: Identifiable, Hashable {
     }
 }
 
-/// The comments on one reel: loading and paging them from the AppView
-/// (`social.openreel.video.getComments`), replies on demand, and writing and
-/// deleting the viewer's own (`social.openreel.video.comment` records in
-/// their repository).
-///
-/// Writing works against any PDS today. Reading needs the AppView endpoint;
-/// until it exists the sheet says so and keeps the viewer's new comments on
-/// screen for the session. See docs/architecture/comments.md.
+/// Without the AppView's comments endpoint, the sheet says so and keeps the
+/// viewer's new comments on screen for the session.
 @MainActor
 @Observable
 final class CommentStore {
     enum Phase: Equatable {
         case loading
         case loaded
-        /// The AppView has no comments endpoint yet.
         case unavailable
         case failed(String)
     }
 
     let reel: Reel
     private(set) var phase: Phase = .loading
-    /// Top-level comments, in the AppView's order, with the viewer's new
-    /// ones first.
+    /// Top-level comments, with the viewer's new ones first.
     private(set) var comments: [CommentItem] = []
     /// Replies by top-level comment URI, oldest first.
     private(set) var replies: [String: [CommentItem]] = [:]
-    /// Top-level comments whose replies are showing.
     private(set) var expanded: Set<String> = []
     private(set) var loadingReplies: Set<String> = []
     private(set) var isLoadingMore = false
-    /// Comments the viewer wrote or deleted this session, on top of the
-    /// AppView's count.
     private(set) var countAdjustment = 0
     private(set) var actionError: String?
 
     var draft = ""
-    /// The comment being replied to (top-level or reply).
     private(set) var replyingTo: CommentItem?
 
     @ObservationIgnored private var cursor: String?
     @ObservationIgnored private var replyCursors: [String: String] = [:]
-    /// The viewer's comments this session, so a reload doesn't drop them
-    /// before the AppView indexes them.
+    /// So a reload doesn't drop them before the AppView indexes them.
     @ObservationIgnored private var ownPosts: [CommentItem] = []
 
     private let appView: AppViewClient
@@ -201,7 +187,6 @@ final class CommentStore {
             comments += page.comments.map(CommentItem.init(view:)).filter { !seen.contains($0.id) }
             self.cursor = page.cursor
         } catch {
-            // Keep the cursor; scrolling back to the end retries.
             print("[comments] could not load more: \(error)")
         }
     }
@@ -229,8 +214,6 @@ final class CommentStore {
             let page = try await appView.getComments(
                 on: reel.id, parent: item.id, limit: Self.pageSize, cursor: replyCursors[item.id]
             )
-            // Earlier pages first, then this page, then the viewer's own
-            // replies the AppView hasn't returned yet.
             let existing = replies[item.id] ?? []
             let ownIDs = Set(ownPosts.map(\.id))
             let isOwn = { (reply: CommentItem) in reply.state != .posted || ownIDs.contains(reply.id) }
@@ -305,8 +288,6 @@ final class CommentStore {
         let manager = auth.manager
         let subject = reel.strongRef
         do {
-            // Sent only while the comment's author is still signed in, so a
-            // retry or a slow send never posts it as another account.
             let output = try await ATProtoSessionManager.withAccount(try DID(item.authorDID)) {
                 try await manager.postComment(text, on: subject, parent: parent)
             }
@@ -389,8 +370,6 @@ final class CommentStore {
             comments[index].replyCount = max(0, comments[index].replyCount + delta)
         }
     }
-
-    // MARK: - Errors
 
     /// An AppView without `getComments`: nginx or the router answers 404
     /// with no Lexicon error of ours, or an XRPC server answers 501.

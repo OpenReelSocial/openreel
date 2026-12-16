@@ -1,16 +1,8 @@
 """Speech screening (ADR-0013 amendment): transcript, then a lexicon.
 
-Off unless `CLASSIFIER_AUDIO=on`. The audio comes from the same smallest
-rendition the frames do (every rendition carries the same AAC track), decoded
-by single-threaded ffmpeg to 16 kHz mono. faster-whisper transcribes it on
-one CPU thread with int8 weights, skipping silence with its bundled VAD. The
-transcript is matched against a word list, and any match sends the video to a
-moderator instead of `safe`. Audio never blocks and never approves on its
-own: a clean transcript only means the frames decide.
-
-A word list is crude. It knows no context (quotes, reclaimed words, song
-lyrics) and misses anything not on it, so it is a reason for a person to
-listen, never a verdict.
+A word list knows no context (quotes, reclaimed words, lyrics) and misses
+anything not on it, so a match is a reason for a person to listen, never a
+verdict: audio never blocks and never approves on its own.
 """
 
 from __future__ import annotations
@@ -35,10 +27,7 @@ class AudioError(Exception):
 
 
 def extract_audio(source: str, max_seconds: float, timeout_s: float) -> np.ndarray:
-    """The first `max_seconds` of the first audio track as 16 kHz mono float32.
-
-    A video without audio gives an empty array, not an error.
-    """
+    """16 kHz mono float32; a video without audio gives an empty array."""
     command = [
         "ffmpeg",
         "-hide_banner",
@@ -88,8 +77,6 @@ class Transcriber(Protocol):
 
 
 class WhisperTranscriber:
-    """faster-whisper on CPU, int8, one thread. Loads the model on first use."""
-
     def __init__(self, model_dir: Path, name: str, language: str | None) -> None:
         self.name = name
         self._model_dir = model_dir
@@ -180,14 +167,11 @@ class Lexicon:
 
 @dataclass(frozen=True)
 class AudioFinding:
-    """What the speech screen heard. `matches` empty means nothing flagged."""
-
     model: str
     lexicon: str
     seconds: float
     transcript_chars: int
     matches: tuple[LexiconMatch, ...] = ()
-    #: Transcript around the first match, for the moderator; empty without one.
     excerpt: str = ""
 
     @property

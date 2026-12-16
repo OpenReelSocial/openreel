@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// Building blocks for the onboarding screens: black pages, one bold title,
-/// big fields, and full-width pill buttons, in the Mono theme.
-
-/// Full-width pill button. `.primary` is the one obvious next step (white on
-/// black); `.secondary` sits under it as a quieter gray pill.
 struct PillButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary }
     var kind: Kind = .primary
@@ -43,9 +38,7 @@ extension ButtonStyle where Self == PillButtonStyle {
     static var secondaryPill: PillButtonStyle { PillButtonStyle(kind: .secondary) }
 }
 
-/// OpenReel's logo, shown as an app-icon tile. The image is the same file as
-/// the demo deck's `demo/assets/logo.png`; it has an opaque navy
-/// background, so it's clipped to the iOS icon shape rather than shown bare.
+/// The logo has an opaque background, so it's clipped to the iOS icon shape.
 struct OpenReelMark: View {
     var size: CGFloat = 64
 
@@ -59,7 +52,6 @@ struct OpenReelMark: View {
     }
 }
 
-/// A large single-line field with an underline, for a handle or a server.
 struct OnboardingField: View {
     let placeholder: String
     @Binding var text: String
@@ -90,7 +82,6 @@ struct OnboardingField: View {
     }
 }
 
-/// Waiting for the browser handoff (with Cancel), or the last error.
 struct OnboardingStatus: View {
     var isWorking: Bool
     var message: String?
@@ -115,14 +106,12 @@ struct OnboardingStatus: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.subheadline)
-            .foregroundStyle(Color(red: 1, green: 0.36, blue: 0.4))
+            .foregroundStyle(MonoTheme.destructive)
             .accessibilityElement(children: .combine)
         }
     }
 }
 
-/// A one-question screen: a big title, a line of explanation, one field, and
-/// a Continue pill pinned above the keyboard.
 struct OnboardingFormScreen<Footer: View>: View {
     let title: String
     let subtitle: String

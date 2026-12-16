@@ -15,16 +15,13 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class Config:
     database_url: str
-    #: Where renditions are fetched over HTTP: the media CDN.
     media_url: str
     port: int = 3007
-    #: Ozone's base URL. Unset: dry run, verdicts are only logged (see worker).
+    #: Unset: dry run, verdicts are only logged.
     ozone_url: str | None = None
-    #: Ozone's admin password (Basic auth). A secret; never logged.
+    #: A secret; never logged.
     ozone_admin_password: str | None = None
-    #: The DID recorded as each event's author in Ozone.
     ozone_created_by: str | None = None
-    #: The AppView, for immediate takedowns on a hash match. Optional.
     appview_url: str | None = None
     appview_admin_password: str | None = None
     #: Name the video blob in takedowns. Ozone 0.1.111 fails (HTTP 500) on a
@@ -36,7 +33,6 @@ class Config:
     hash_max_distance: int = 31
     #: PDQ quality below which a frame's hash is ignored (blank or flat frames).
     hash_min_quality: int = 50
-    #: A video whose highest frame NSFW score reaches this goes to review.
     nsfw_threshold: float = 0.5
     frames: int = 8
     poll_interval_s: float = 5.0
@@ -44,17 +40,12 @@ class Config:
     #: Attempts on one video before it is reported for human review instead.
     max_attempts: int = 3
     ffmpeg_timeout_s: float = 120.0
-    #: Screen speech too (ADR-0013 amendment). Off by default; off changes nothing.
     audio: bool = False
-    #: faster-whisper model size: "tiny" or "base" (see audio_assets.MODELS).
     audio_model: str = "tiny"
-    #: Where the speech model and lexicon are downloaded on first start.
     audio_dir: Path = Path("/models/audio")
-    #: A lexicon file to use instead of the downloaded default.
     audio_lexicon: Path | None = None
-    #: Spoken language passed to Whisper; skips language detection.
+    #: Passed to Whisper so it skips language detection.
     audio_language: str = "en"
-    #: Only this much audio from the start of a video is transcribed.
     audio_max_s: float = 180.0
 
     @property
@@ -86,8 +77,7 @@ def _float(env: Mapping[str, str], name: str, default: float) -> float:
 
 
 def _optional(env: Mapping[str, str], name: str) -> str | None:
-    value = env.get(name, "").strip()
-    return value or None
+    return env.get(name, "").strip() or None
 
 
 def _switch(env: Mapping[str, str], name: str) -> bool:

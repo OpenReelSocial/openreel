@@ -1,11 +1,7 @@
 import OpenReelATProto
 import SwiftUI
 
-/// The confirmation sheet shown before a personalized feed is first used
-/// (project plan 5.6.1; ADR-0014). It says which of the viewer's records the
-/// feed reads, that those records are already public, and that agreeing only
-/// lets this feed know who is asking. The answer is remembered per feed and
-/// can be withdrawn in My feeds.
+/// Shown before a personalized feed is first used (ADR-0014).
 struct FeedConsentView: View {
     let feed: FeedGeneratorView
     var onAllow: () -> Void
@@ -50,7 +46,7 @@ struct FeedConsentView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("To rank videos for you, this feed reads")
                 .font(.headline)
-            ForEach(records, id: \.self) { nsid in
+            ForEach(FeedDisclosure.consentRecords(feed), id: \.self) { nsid in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Image(systemName: FeedDisclosure.recordSymbol(nsid))
                         .frame(width: 20)
@@ -108,13 +104,6 @@ struct FeedConsentView: View {
         .background(MonoTheme.background)
     }
 
-    /// What the feed declared, or the usual engagement records for a
-    /// personalized feed whose generator did not say.
-    private var records: [String] {
-        let declared = feed.consentRecords
-        return declared.isEmpty ? [ViewerRecordCollection.like, ViewerRecordCollection.watchEvent] : declared
-    }
-
     private func note(for nsid: String) -> String? {
         switch nsid {
         case ViewerRecordCollection.like:
@@ -128,10 +117,8 @@ struct FeedConsentView: View {
         }
     }
 
-    /// The generator's host, from the feed URI.
     private var host: String {
-        guard let authority = feed.authority else { return "its feed generator" }
-        return authority.hasPrefix("did:web:") ? String(authority.dropFirst("did:web:".count)) : authority
+        FeedDisclosure.host(feed) ?? "its feed generator"
     }
 }
 

@@ -5,34 +5,27 @@ import type { CompiledQuery, KyselyPlugin, LogEvent, OperationNode, QueryId } fr
 import pg from 'pg'
 
 /**
- * Debug-only tracing for the admin service's system map (`/debug`).
- *
- * With `DEBUG_QUERY_TAP=1`, a service groups what it does into traces: one per
- * inbound request, firehose event, or transcode job. Every SQL statement,
- * outbound call, and upload inside a trace is announced on this Postgres
- * NOTIFY channel, labelled with what the code was doing ({@link purpose}).
- * The admin service LISTENs and assembles the traces. Postgres is already
- * shared by every service, so this needs no extra infrastructure. It costs a
- * round trip per event, so it is for local development and demos only.
+ * Debug-only tracing for the admin service's system map (`/debug`). With
+ * `DEBUG_QUERY_TAP=1`, every SQL statement, outbound call, and upload is
+ * announced on this Postgres NOTIFY channel, grouped into traces (one per
+ * request, firehose event, or job). Postgres is already shared, so this needs
+ * no extra infrastructure; it costs a round trip per event, so it is for local
+ * development and demos only.
  */
 export const TRACE_CHANNEL = 'openreel_trace'
 
-/** Carries a trace from one service to the next on internal HTTP calls. */
 export const TRACE_HEADER = 'x-openreel-trace'
-/** Names the calling service on internal HTTP calls. */
 export const CALLER_HEADER = 'x-openreel-caller'
 
-/** Fields every trace event carries. */
 interface EventBase {
   service: string
   /** The trace this belongs to; absent for background work such as polling. */
   trace?: string
   /** What the code was doing, as labelled where the call is made. */
   purpose?: string
-  /** ISO-8601 time it started. */
+  /** ISO-8601 start time. */
   at: string
   ms: number
-  /** Set when it failed. */
   error?: string
 }
 
@@ -84,7 +77,6 @@ export interface JobEvent extends EventBase {
   subject: string
 }
 
-/** An outbound HTTP call to another server. */
 export interface CallEvent extends EventBase {
   kind: 'call'
   target: string
@@ -94,7 +86,6 @@ export interface CallEvent extends EventBase {
   bytes?: number
 }
 
-/** Files written to media storage. */
 export interface StoreEvent extends EventBase {
   kind: 'store'
   target: string
@@ -303,10 +294,6 @@ export function traceRequests() {
   }
 }
 
-// ---------------------------------------------------------------------------
-// SQL
-// ---------------------------------------------------------------------------
-
 interface QueryShape {
   op: SqlOp
   writes?: string
@@ -404,11 +391,8 @@ function describeParam(value: unknown): string {
   }
 }
 
-/** Builds the trace form of a Kysely log event, or undefined for transaction control. */
-export function sqlEvent(
-  event: LogEvent,
-  finishedAt = Date.now(),
-): Omit<SqlEvent, 'service'> | undefined {
+/** Undefined for transaction control. */
+function sqlEvent(event: LogEvent): Omit<SqlEvent, 'service'> | undefined {
   const shape = describeQuery(event.query)
   if (shape === undefined) return undefined
   const store = context.getStore()
@@ -421,7 +405,7 @@ export function sqlEvent(
       .map((p) => shorten(describeParam(p), MAX_PARAM)),
     ...(store?.trace === undefined ? {} : { trace: store.trace }),
     ...(store?.purpose === undefined ? {} : { purpose: store.purpose }),
-    at: new Date(finishedAt - event.queryDurationMillis).toISOString(),
+    at: new Date(Date.now() - event.queryDurationMillis).toISOString(),
     ms: round(event.queryDurationMillis),
     ...(event.level === 'error' ? { error: errorText(event.error) } : {}),
   }
@@ -493,13 +477,11 @@ export function notifyPublisher(pool: pg.Pool): (event: TraceEvent) => void {
   }
 }
 
-/** Options for {@link createDb}. */
 export interface CreateDbOptions {
   /** Trace everything this process does under this service name. */
   queryTap?: string
 }
 
-/** `{ queryTap: service }` when DEBUG_QUERY_TAP=1, otherwise no tracing. */
 export function queryTapOptions(
   service: string,
   env: NodeJS.ProcessEnv = process.env,

@@ -2,6 +2,8 @@ import { verifySignature } from '@atproto/crypto'
 import { encode, type LexValue } from '@atproto/lex-cbor'
 import { lexicons } from '@openreel/lexicons'
 
+import { isRecord } from '../is-record.ts'
+
 /** A `com.atproto.label.defs#label` whose signature verified. */
 export interface VerifiedLabel {
   ver?: number
@@ -22,10 +24,6 @@ export class LabelRejected extends Error {}
 export class BadLabelSignature extends LabelRejected {}
 
 const LABEL_DEF = 'com.atproto.label.defs#label'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /**
  * Checks a label from `labeler`'s stream: it must match the Lexicon, name the

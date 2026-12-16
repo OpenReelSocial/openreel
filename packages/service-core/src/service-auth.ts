@@ -1,6 +1,6 @@
 import { verifySignature } from '@atproto/crypto'
 
-import type { AtprotoIdentity } from './identity.ts'
+import { PLC_DID, type AtprotoIdentity } from './identity.ts'
 
 /**
  * Inter-service authentication ("service auth"), as AT Protocol services
@@ -63,12 +63,12 @@ export interface ServiceAuthOptions {
 
 // Token types that are not service auth and must never be accepted as one.
 const FOREIGN_TYPES = new Set(['at+jwt', 'refresh+jwt', 'dpop+jwt'])
-const PLC_DID = /^did:plc:[a-z2-7]{24}$/
 const DID = /^did:[a-z]+:[a-zA-Z0-9._:%-]*[a-zA-Z0-9._-]$/
 const LABELER_SERVICE = 'atproto_labeler'
+const BASE64URL = /^[A-Za-z0-9_-]+$/
 
 function decodePart(part: string | undefined): Record<string, unknown> {
-  if (part === undefined || !/^[A-Za-z0-9_-]+$/.test(part)) throw new Error('not base64url')
+  if (part === undefined || !BASE64URL.test(part)) throw new Error('not base64url')
   const value: unknown = JSON.parse(Buffer.from(part, 'base64url').toString('utf8'))
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error('not a JSON object')
@@ -89,7 +89,6 @@ export function serviceIssuers(dids: Iterable<string>): (iss: string) => boolean
   return (iss) => accepted.has(iss)
 }
 
-/** The bearer token from an `Authorization` header, or `undefined` if there is none. */
 export function bearerToken(header: string | undefined): string | undefined {
   if (header === undefined) return undefined
   const match = /^Bearer\s+(\S+)$/i.exec(header.trim())
@@ -98,7 +97,7 @@ export function bearerToken(header: string | undefined): string | undefined {
   return match[1]
 }
 
-/** Verifies a service-auth JWT and returns its issuer (`iss`). */
+/** Returns the verified issuer (`iss`). */
 export async function verifyServiceAuth(
   token: string,
   options: ServiceAuthOptions,
@@ -143,7 +142,7 @@ export async function verifyServiceAuth(
   }
 
   const signed = Buffer.from(`${parts[0]}.${parts[1]}`, 'utf8')
-  if (!/^[A-Za-z0-9_-]+$/.test(parts[2] ?? '')) throw new AuthError('BadJwt', 'malformed signature')
+  if (!BASE64URL.test(parts[2] ?? '')) throw new AuthError('BadJwt', 'malformed signature')
   const signature = Buffer.from(parts[2] ?? '', 'base64url')
   const keyId: SigningKeyId = service === LABELER_SERVICE ? 'atproto_label' : 'atproto'
   const verify = async (forceRefresh: boolean): Promise<boolean> => {

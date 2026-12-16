@@ -2,7 +2,7 @@ import { purpose, traceRoot, type Database } from '@openreel/db'
 import type { Kysely } from 'kysely'
 import WebSocket, { type RawData } from 'ws'
 
-import { parseEvent, type JetstreamEvent } from './events.ts'
+import { commitUri, parseEvent, type JetstreamEvent } from './events.ts'
 import type { Indexer } from './indexer.ts'
 
 const RECONNECT_DELAY_MS = 1_000
@@ -72,14 +72,13 @@ function traceFields(event: JetstreamEvent) {
   if (event.kind !== 'commit') {
     return { kind: 'firehose', event: event.kind, did: event.did, relayMs } as const
   }
-  const { operation, collection, rkey } = event.commit
   return {
     kind: 'firehose',
     event: 'commit',
     did: event.did,
-    op: operation,
-    collection,
-    uri: `at://${event.did}/${collection}/${rkey}`,
+    op: event.commit.operation,
+    collection: event.commit.collection,
+    uri: commitUri(event),
     relayMs,
   } as const
 }

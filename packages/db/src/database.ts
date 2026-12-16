@@ -3,26 +3,15 @@ import pg from 'pg'
 
 import { notifyPublisher, setTraceSink, sqlTap, type CreateDbOptions } from './trace.ts'
 
-/**
- * A `timestamptz` column: read back as a `Date`, written as a `Date` or an
- * ISO-8601 string.
- */
+/** A `timestamptz` column: read as a `Date`, written as a `Date` or ISO-8601 string. */
 export type Timestamp = ColumnType<Date, Date | string, Date | string>
 
 /** A `timestamptz` column with a database default, so inserts may omit it. */
 export type GeneratedTimestamp = ColumnType<Date, Date | string | undefined, Date | string>
 
 /**
- * Table types for the shared OpenReel database.
- *
- * This is an index over AT Protocol records, not the system of record: the
- * canonical `social.openreel.*` records live in users' repositories on their
- * PDS, and every row here can be rebuilt from the firehose. Columns use
- * `snake_case`, times are `timestamptz`, and strings are `text`.
- *
- * The interface is hand-written and must be kept in step with the migrations
- * under `src/migrations/`. Generating it with kysely-codegen is a possible later
- * step (see ADR-0003).
+ * An index over AT Protocol records, not the system of record: every row can be
+ * rebuilt from the firehose. Hand-written; keep it in step with `src/migrations/`.
  */
 export interface Database {
   actor: ActorTable
@@ -172,9 +161,8 @@ export interface VideoCommentTable {
 }
 
 /**
- * Aggregate engagement per video post, derived from `watch_event`,
- * `video_like`, and `video_comment`. This is the seam feed generators read from; nothing individual
- * is stored here.
+ * Aggregate engagement per video post, derived from `watch_event`, `video_like`,
+ * and `video_comment`. Feed generators read this; nothing individual is stored.
  */
 export interface VideoPostStatsTable {
   uri: string
@@ -289,12 +277,7 @@ const int8AsNumber: pg.CustomTypesConfig = {
   },
 }
 
-/**
- * Opens a connection pool to `connectionString` and wraps it in a typed Kysely
- * instance. Nothing is connected until the first query. Close it with
- * {@link closeDb}. `options.queryTap` traces this process for the admin
- * service's system map (see `trace.ts`).
- */
+/** Nothing connects until the first query. `options.queryTap` enables tracing (`trace.ts`). */
 export function createDb(
   connectionString: string,
   options: CreateDbOptions = {},
@@ -304,28 +287,20 @@ export function createDb(
   }
 
   const pool = new pg.Pool({ connectionString, types: int8AsNumber })
-  // An idle pooled connection that drops (a database restart, a network blip)
-  // is reported here. Unheard, the event is an uncaught exception that ends
-  // the process, with the whole pg client in the crash report. The pool has
-  // already discarded the connection, and the next query opens a new one, so
-  // logging the message alone is enough.
+  // Unhandled, a dropped idle connection crashes the process and dumps the pg
+  // client into the log. The pool already discards it and reconnects.
   pool.on('error', (error) => {
     console.error(`[db] idle database connection lost: ${error.message}`)
   })
 
-  if (options.queryTap === undefined) {
-    return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) })
-  }
+  const dialect = new PostgresDialect({ pool })
+  if (options.queryTap === undefined) return new Kysely<Database>({ dialect })
+
   setTraceSink(options.queryTap, notifyPublisher(pool))
   const tap = sqlTap()
-  return new Kysely<Database>({
-    dialect: new PostgresDialect({ pool }),
-    log: tap.log,
-    plugins: [tap.plugin],
-  })
+  return new Kysely<Database>({ dialect, log: tap.log, plugins: [tap.plugin] })
 }
 
-/** Ends every pooled connection. The instance must not be used afterwards. */
 export async function closeDb(db: Kysely<Database>): Promise<void> {
   await db.destroy()
 }

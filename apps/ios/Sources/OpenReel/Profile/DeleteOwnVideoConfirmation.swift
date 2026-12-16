@@ -1,8 +1,6 @@
 import OpenReelATProto
 import SwiftUI
 
-/// Confirms deleting one of the viewer's own videos (held on their profile's
-/// grid), deletes it, and says so if it fails.
 @MainActor
 struct DeleteOwnVideoConfirmation: ViewModifier {
     @Binding var reel: Reel?

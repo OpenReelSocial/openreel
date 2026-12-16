@@ -22,8 +22,8 @@ extension AppViewClient {
         var parameters = ["actor": actor]
         if let limit { parameters["limit"] = String(min(max(limit, 1), Self.maxAuthorFeedLimit)) }
         if let cursor { parameters["cursor"] = cursor }
-        let headers = serviceAuth.map { ["Authorization": "Bearer \($0)"] } ?? [:]
-        return try await query(Self.getAuthorFeedNSID, parameters: parameters, extraHeaders: headers, as: VideoFeedPage.self)
+        return try await query(Self.getAuthorFeedNSID, parameters: parameters, extraHeaders: Self.bearer(serviceAuth),
+                               as: VideoFeedPage.self)
     }
 }
 

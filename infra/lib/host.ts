@@ -14,14 +14,14 @@ import {
   UserData,
   Vpc,
 } from 'aws-cdk-lib/aws-ec2'
-import { Effect, PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam'
+import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam'
 import type { ILogGroup } from 'aws-cdk-lib/aws-logs'
 import { Construct } from 'constructs'
 
 import { resourceName, type EnvironmentConfig } from './config.ts'
 
 /** Where the deploy puts compose.yaml and .env on the host. */
-export const hostDeployDir = '/srv/openreel'
+const hostDeployDir = '/srv/openreel'
 
 /** SSM Parameter Store path the host reads its secrets from (ADR-0007). */
 export function parameterPath(config: EnvironmentConfig): string {
@@ -96,7 +96,6 @@ export class Host extends Construct {
     // resource-level permissions, so the namespace condition is the limit.
     this.role.addToPolicy(
       new PolicyStatement({
-        effect: Effect.ALLOW,
         actions: ['cloudwatch:PutMetricData'],
         resources: ['*'],
         conditions: { StringEquals: { 'cloudwatch:namespace': 'CWAgent' } },

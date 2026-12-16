@@ -1,8 +1,7 @@
 import OpenReelATProto
 import SwiftUI
 
-/// Covers a blurred reel: what it was labeled, by whom, and a button to watch
-/// anyway. Swallows taps so the reel underneath doesn't pause or play.
+/// Swallows taps so the reel underneath doesn't pause or play.
 struct ModerationCoverView: View {
     let causes: [ModerationCause]
     let sourceName: (ModerationCause) -> String

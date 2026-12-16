@@ -21,7 +21,7 @@ export interface AtprotoIdentity {
   labelKey?: string
 }
 
-const PLC_DID = /^did:plc:[a-z2-7]{24}$/
+export const PLC_DID = /^did:plc:[a-z2-7]{24}$/
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -73,12 +73,8 @@ export function parseDidDocument(did: string, doc: unknown): AtprotoIdentity {
 }
 
 /**
- * Resolves `did:plc` identities against an operator-configured PLC directory.
- *
- * Its documents come from a URL the operator chose, so a plain fetch is safe
- * even when that URL is private (the Compose `plc` service). `did:web` fetches
- * a host named in the DID itself; `DidWebResolver` (`did-web.ts`) resolves
- * only the ones the operator lists.
+ * The PLC directory URL is operator-chosen, so a plain fetch is safe even when
+ * it is private. (Contrast `DidWebResolver`, whose host comes from the DID.)
  */
 export class PlcResolver {
   readonly #plcUrl: string

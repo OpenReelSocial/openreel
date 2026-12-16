@@ -19,6 +19,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 import { createVideoPost, endpoints, getFeed, session, uploadBlob } from './lib/atproto.mjs'
 import { generateClip, probe, VIDEO_TYPES } from './lib/video.mjs'
@@ -72,7 +73,7 @@ async function waitForFeed(uris) {
     for (const item of feed) {
       if (pending.delete(item.uri)) console.log(`  playable: ${item.playlist}`)
     }
-    if (pending.size > 0) await new Promise((resolve) => setTimeout(resolve, 3_000))
+    if (pending.size > 0) await sleep(3_000)
   }
   if (pending.size > 0) throw new Error(`${pending.size} post(s) not in the feed after 10 minutes`)
 }

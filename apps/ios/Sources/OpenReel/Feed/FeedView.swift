@@ -1,28 +1,24 @@
 import OpenReelATProto
 import SwiftUI
 
-/// Vertical, page-snapped short-form feed backed by the AppView. Only the
-/// visible reel plays; `FeedPlaybackController` preloads the ones around it.
 @MainActor
 struct FeedView: View {
     let store: FeedStore
     let playback: FeedPlaybackController
     let likes: LikeStore
     let follows: FollowStore
-    /// Builds a reel's comment section; `nil` in previews.
+    /// `nil` in previews.
     var comments: CommentsFactory?
-    /// Opens a reel author's profile; `nil` in previews.
+    /// `nil` in previews.
     var onOpenProfile: ((ProfileTarget) -> Void)?
 
     @State private var visibleReelID: String?
     @State private var isChoosingFeed = false
     @State private var reportingReel: Reel?
     @State private var commentingReel: Reel?
-    /// A personalized feed waiting on its confirmation sheet (ADR-0014).
     @State private var consentFeed: FeedGeneratorView?
     /// Turns the feed wheel back to the playing feed after the sheet.
     @State private var switcherRecenter = 0
-    /// The 2× badge is briefly confirming a lock; see `isShowingSpeedBadge`.
     @State private var isConfirmingSpeedLock = false
     /// 2× was locked during the current hold, as opposed to a hold that began
     /// on a reel already locked.
@@ -68,7 +64,6 @@ struct FeedView: View {
             MyFeedsView(store: store, onSelect: select)
                 .preferredColorScheme(.dark)
         }
-        // Shown before a personalized feed is first used; see `select`.
         .sheet(item: $consentFeed, onDismiss: { switcherRecenter += 1 }) { feed in
             FeedConsentView(feed: feed) {
                 store.grantConsent(feed)
@@ -95,31 +90,11 @@ struct FeedView: View {
                     .preferredColorScheme(.dark)
             }
         }
-        .onChange(of: isShowingSheet) { _, isShown in
-            if isShown {
-                playback.suspend(.covered)
-            } else {
-                playback.resume(.covered)
-            }
-        }
-        // A blurred reel stays paused, and silent, until the viewer reveals it.
-        .onChange(of: isFocusedReelCovered) { _, isCovered in
-            if isCovered {
-                playback.suspend(.moderated)
-            } else {
-                playback.resume(.moderated)
-            }
-        }
+        .onChange(of: isShowingSheet) { _, isShown in playback.setSuspended(.covered, isShown) }
+        .onChange(of: isFocusedReelCovered) { _, isCovered in playback.setSuspended(.moderated, isCovered) }
         .task { await store.loadIfNeeded() }
-        // Follow buttons show once the viewer's follows of these authors are known.
         .task(id: store.reels.map(\.authorDID)) { await follows.lookUp(store.reels.map(\.authorDID)) }
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active {
-                playback.resume(.background)
-            } else {
-                playback.suspend(.background)
-            }
-        }
+        .onChange(of: scenePhase, initial: true) { _, phase in playback.setSuspended(.background, phase != .active) }
         .onChange(of: playback.isSpeedHeld) { _, held in
             if !held { lockedDuringHold = false }
         }
@@ -192,7 +167,6 @@ struct FeedView: View {
                             reel: reel,
                             player: playback.players[reel.id],
                             isFocused: reel.id == playback.focusedID,
-                            // Holding for 2× plays a paused reel.
                             isPaused: playback.isPausedByUser && !playback.isFastForwarding,
                             hasFailed: playback.failedIDs.contains(reel.id),
                             isScrubbing: playback.isScrubbing && reel.id == playback.focusedID,
@@ -274,8 +248,6 @@ struct FeedView: View {
         .padding(32)
     }
 
-    /// Same shape as the profile's unavailable banner, on a solid backing so
-    /// it reads over video.
     private func pagingErrorBanner(_ message: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "wifi.exclamationmark")
@@ -293,8 +265,7 @@ struct FeedView: View {
         .padding(.horizontal, 16)
     }
 
-    /// Points playback at the visible reel and pages in more when near the
-    /// end. A refresh can remove the visible reel; fall back to the first.
+    /// A refresh can remove the visible reel; fall back to the first.
     private func focusVisibleReel() {
         let reels = store.reels
         guard !reels.isEmpty else {

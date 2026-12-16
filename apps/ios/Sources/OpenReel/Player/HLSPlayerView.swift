@@ -2,9 +2,8 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// Thin UIKit bridge so `AVPlayerLayer` can render full-bleed, controls-free
-/// playback. AVKit's `VideoPlayer` always shows transport controls, which
-/// doesn't fit a short-form vertical feed.
+/// AVKit's `VideoPlayer` always shows transport controls, so the feed renders
+/// through a bare `AVPlayerLayer`.
 final class PlayerLayerContainerView: UIView {
     override static var layerClass: AnyClass { AVPlayerLayer.self }
 
@@ -13,8 +12,7 @@ final class PlayerLayerContainerView: UIView {
         layer as! AVPlayerLayer
     }
 
-    /// Called on the main queue when the layer starts or stops having a frame
-    /// to show, so the cell can keep the poster up until then.
+    /// Called on the main queue.
     var onReadyForDisplayChange: ((Bool) -> Void)?
     private var readyObservation: NSKeyValueObservation?
 

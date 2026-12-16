@@ -75,15 +75,14 @@ extension ATProtoSessionManager {
         labeler: String? = nil
     ) async throws -> CreateReportOutput {
         guard let session else { throw ATProtoError.notSignedIn }
-        let trimmed = details?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let detailsOrNil = trimmed?.isEmpty == false ? trimmed : nil
-        if let detailsOrNil, detailsOrNil.count > Self.maxReportDetailsGraphemes {
+        let details = details?.trimmedNonEmpty
+        if let details, details.count > Self.maxReportDetailsGraphemes {
             throw ReportError.detailsTooLong(limit: Self.maxReportDetailsGraphemes)
         }
         var request = try XRPC.procedureRequest(
             service: session.pdsURL,
             nsid: Self.createReportNSID,
-            input: CreateReportInput(reasonType: reason.rawValue, reason: detailsOrNil, subject: subject)
+            input: CreateReportInput(reasonType: reason.rawValue, reason: details, subject: subject)
         )
         if let labeler {
             request.setValue("\(labeler)#atproto_labeler", forHTTPHeaderField: "atproto-proxy")

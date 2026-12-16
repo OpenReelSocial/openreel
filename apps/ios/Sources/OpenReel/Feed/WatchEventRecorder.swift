@@ -2,14 +2,11 @@ import Foundation
 import OpenReelATProto
 
 /// Publishes finished watches as `social.openreel.engagement.watchEvent`
-/// records in the viewer's own repository, which is where feeds ranked by
-/// views get their view counts. Repositories are public, so nothing is
-/// written unless the viewer has turned on sharing (Profile > Engagement).
+/// records in the viewer's own repository. Repositories are public, so nothing
+/// is written unless the viewer has turned on sharing.
 @MainActor
 final class WatchEventRecorder {
-    /// `UserDefaults` key of the opt-in. Off unless the viewer turns it on.
     static let sharingKey = "shareWatchHistory"
-    /// A shorter watch is a scroll past, not a view.
     static let minimumWatchMs = WatchSharingPolicy.minimumWatchMs
 
     private let auth: AuthController
@@ -21,7 +18,6 @@ final class WatchEventRecorder {
     /// `context` is the surface it was watched from, one of the Lexicon's
     /// known values (`feed`, `profile`).
     func record(_ watch: WatchSession, context: String = "feed") {
-        // The conditions and the record's contents are `WatchSharingPolicy`'s.
         guard let record = WatchSharingPolicy.record(
             subject: StrongRef(uri: watch.reel.id, cid: watch.reel.cid),
             watchedMs: watch.watchedMs,

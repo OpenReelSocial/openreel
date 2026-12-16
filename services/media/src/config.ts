@@ -1,19 +1,10 @@
-/**
- * Where renditions are published. `fs` writes under `MEDIA_ROOT`, served
- * read-only by the media CDN (local Compose). `s3` uploads to `MEDIA_S3_BUCKET`
- * with the SDK's default region and credential chain (AWS, ADR-0007).
- */
 export type StoreConfig = { kind: 'fs'; root: string } | { kind: 's3'; bucket: string }
 
-/** Media service settings, read once at startup. */
 export interface MediaConfig {
   databaseUrl: string
   plcUrl: string
   store: StoreConfig
-  /**
-   * CloudFront distribution serving the store (AWS); removed renditions are
-   * invalidated on it. Unset where nothing caches them (local Compose).
-   */
+  /** Unset where nothing caches renditions (local Compose). */
   cloudFrontDistributionId: string | undefined
   /**
    * PDS origins to reach at a different address, e.g. `http://localhost:3000`
@@ -37,8 +28,8 @@ function positiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number): nu
   return value
 }
 
-/** Parses `PDS_ALIASES`: comma-separated `public=internal` origin pairs. */
-export function parseAliases(raw: string | undefined): Map<string, string> {
+/** Comma-separated `public=internal` origin pairs. */
+function parseAliases(raw: string | undefined): Map<string, string> {
   const aliases = new Map<string, string>()
   for (const pair of (raw ?? '').split(',')) {
     if (pair.trim() === '') continue

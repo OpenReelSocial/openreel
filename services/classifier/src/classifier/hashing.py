@@ -1,14 +1,9 @@
-"""Layer 1: perceptual hash matching against a known-bad list (plan §5.8.1).
+"""Layer 1: PDQ perceptual hash matching against a known-bad list (plan §5.8.1).
 
-Frames are hashed with PDQ, Meta's open perceptual hash and the format
-industry hash-sharing programs (ThreatExchange, the Tech Coalition) exchange.
-Hashes are 256 bits, written as 64 hex digits in the same encoding as
-python-threatexchange, so lists from those sources load unchanged.
-
-The list is a text file named by CLASSIFIER_HASH_LIST: one hash per line,
+Hashes are 64 hex digits in python-threatexchange's encoding, so industry
+lists load unchanged. The CLASSIFIER_HASH_LIST file has one hash per line,
 optionally followed by whitespace and an identifier echoed in the takedown
-comment. Blank lines and lines starting with `#` are ignored. With no file,
-nothing matches. OpenReel ships no list; see docs/architecture/moderation.md.
+comment; blank lines and `#` lines are ignored.
 """
 
 from __future__ import annotations
@@ -84,7 +79,6 @@ class HashList:
         return cls(entries)
 
     def match(self, frame: FrameHash, max_distance: int) -> HashMatch | None:
-        """The closest listed hash within `max_distance` bits, if any."""
         if not self._hashes:
             return None
         probe = _to_bytes([frame.hex])

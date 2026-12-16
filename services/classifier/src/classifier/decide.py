@@ -1,13 +1,4 @@
-"""The automated-scan row of plan §5.8.2, as a pure function.
-
-Hash match → block. Score at or above the threshold → human review.
-Otherwise → `safe`. Nothing here talks to the network, so the policy is unit
-tested on its own.
-
-With audio screening on (ADR-0013 amendment), a flagged transcript turns
-`safe` into review. Audio never blocks and never approves: a clean
-transcript leaves the frames' verdict as it was.
-"""
+"""The automated-scan policy of plan §5.8.2, as a pure function."""
 
 from __future__ import annotations
 
@@ -35,7 +26,6 @@ class Verdict:
     hash_match: HashMatch | None = None
     #: The label a moderator is asked to confirm, for REVIEW.
     candidate_label: str | None = None
-    #: The speech screen's result, when audio screening ran.
     audio: AudioFinding | None = None
     #: For REVIEW: the frames scored over the threshold (else only the audio flagged it).
     frames_flagged: bool = False

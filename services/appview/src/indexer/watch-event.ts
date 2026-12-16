@@ -1,7 +1,7 @@
-import { jsonToLex } from '@atproto/lexicon'
-import { ids, lexicons, type SocialOpenreelEngagementWatchEvent } from '@openreel/lexicons'
+import { ids, type SocialOpenreelEngagementWatchEvent } from '@openreel/lexicons'
 
 import { isVideoSubject } from './bluesky-post.ts'
+import { parseDate, validRecord } from './validate.ts'
 
 /** The columns the indexer derives from a `social.openreel.engagement.watchEvent` record. */
 export interface WatchEventFields {
@@ -21,19 +21,13 @@ export interface WatchEventFields {
  * conform, or whose subject is not a video post.
  */
 export function readWatchEvent(json: Record<string, unknown>): WatchEventFields | undefined {
-  let record: SocialOpenreelEngagementWatchEvent.Record
-  try {
-    record = lexicons.assertValidRecord(
-      ids.SocialOpenreelEngagementWatchEvent,
-      jsonToLex(json),
-    ) as SocialOpenreelEngagementWatchEvent.Record
-  } catch {
-    return undefined
-  }
-
-  const createdAt = new Date(record.createdAt)
-  if (Number.isNaN(createdAt.getTime())) return undefined
-  if (!isVideoSubject(record.subject.uri)) return undefined
+  const record = validRecord<SocialOpenreelEngagementWatchEvent.Record>(
+    ids.SocialOpenreelEngagementWatchEvent,
+    json,
+  )
+  if (record === undefined) return undefined
+  const createdAt = parseDate(record.createdAt)
+  if (createdAt === undefined || !isVideoSubject(record.subject.uri)) return undefined
 
   return {
     subjectUri: record.subject.uri,

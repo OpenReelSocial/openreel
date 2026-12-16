@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(Security)
-import Security
-#endif
 
 /// How far a move to another PDS has got. A phase is recorded only after its
 /// step succeeded, and every step is safe to repeat, so resuming after a
@@ -66,11 +63,6 @@ public struct MigrationDestination: Codable, Sendable, Equatable {
 public struct DestinationCredentials: Codable, Sendable, Equatable {
     var accessJwt: String
     var refreshJwt: String
-
-    init(accessJwt: String, refreshJwt: String) {
-        self.accessJwt = accessJwt
-        self.refreshJwt = refreshJwt
-    }
 }
 
 /// Everything needed to resume a move after relaunch. Contains destination
@@ -155,67 +147,26 @@ public final class InMemoryAccountMigrationStore: AccountMigrationStore, @unchec
 /// (`AfterFirstUnlockThisDeviceOnly`): the destination's tokens never leave
 /// the device through a backup.
 public struct KeychainAccountMigrationStore: AccountMigrationStore {
-    private let service: String
-    private let account: String
+    private let item: KeychainItem
 
     public init(service: String = "social.openreel.ios.account-migration", account: String = "current") {
-        self.service = service
-        self.account = account
+        item = KeychainItem(service: service, account: account)
     }
 
     public func load() throws -> AccountMigrationState? {
-        var query = baseQuery
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        switch status {
-        case errSecSuccess:
-            guard let data = item as? Data else { throw KeychainSessionStore.KeychainError.corruptItem }
-            // An item an older build wrote and this one cannot read is kept,
-            // not dropped: it may hold the only credentials for a
-            // half-finished move.
-            return try JSONDecoder().decode(AccountMigrationState.self, from: data)
-        case errSecItemNotFound:
-            return nil
-        default:
-            throw KeychainSessionStore.KeychainError.unexpectedStatus(status)
-        }
+        guard let data = try item.read() else { return nil }
+        // An item an older build wrote and this one cannot read is kept,
+        // not dropped: it may hold the only credentials for a
+        // half-finished move.
+        return try JSONDecoder().decode(AccountMigrationState.self, from: data)
     }
 
     public func save(_ state: AccountMigrationState) throws {
-        let data = try JSONEncoder().encode(state)
-        let attributes: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-        let updateStatus = SecItemUpdate(baseQuery as CFDictionary, attributes as CFDictionary)
-        switch updateStatus {
-        case errSecSuccess:
-            return
-        case errSecItemNotFound:
-            var insert = baseQuery
-            for (key, value) in attributes { insert[key] = value }
-            let addStatus = SecItemAdd(insert as CFDictionary, nil)
-            guard addStatus == errSecSuccess else { throw KeychainSessionStore.KeychainError.unexpectedStatus(addStatus) }
-        default:
-            throw KeychainSessionStore.KeychainError.unexpectedStatus(updateStatus)
-        }
+        try item.write(try JSONEncoder().encode(state))
     }
 
     public func clear() throws {
-        let status = SecItemDelete(baseQuery as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw KeychainSessionStore.KeychainError.unexpectedStatus(status)
-        }
-    }
-
-    private var baseQuery: [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
+        try item.delete()
     }
 }
 #endif

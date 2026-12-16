@@ -59,14 +59,10 @@ export async function getAuthorFeed(
     .select(['p.uri', 'p.sort_at'])
     .where('p.author_did', '=', did)
     // Bluesky posts (ADR-0015) have no renditions of ours; they play from Bluesky.
-    .where((eb) =>
-      bluesky === undefined
-        ? eb.and([eb('p.source', '=', 'openreel'), eb('m.status', '=', 'ready')])
-        : eb.or([
-            eb.and([eb('p.source', '=', 'openreel'), eb('m.status', '=', 'ready')]),
-            eb('p.source', '=', 'bluesky'),
-          ]),
-    )
+    .where((eb) => {
+      const ready = eb.and([eb('p.source', '=', 'openreel'), eb('m.status', '=', 'ready')])
+      return bluesky === undefined ? ready : eb.or([ready, eb('p.source', '=', 'bluesky')])
+    })
     .orderBy('p.sort_at', 'desc')
     .orderBy('p.uri', 'desc')
     .limit(params.limit)

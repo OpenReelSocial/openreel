@@ -1,4 +1,4 @@
-/** Reads a required numeric environment variable, falling back to a default. */
+/** Parses a `PORT` value, falling back when it is unset or empty. */
 export function readPort(envValue: string | undefined, fallback: number): number {
   if (envValue === undefined || envValue === '') return fallback
 

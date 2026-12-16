@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Onboarding (project plan §5.6.2): create an account on OpenReel's server
-/// in one tap or on another server, or sign in to an existing account. Every
-/// path hands off to the server's own pages in the browser, so the app never
-/// handles a password.
+/// Every path hands off to the server's own pages in the browser, so the app
+/// never handles a password.
 @MainActor
 struct SignInView: View {
     let auth: AuthController
@@ -18,16 +16,6 @@ struct SignInView: View {
     /// Kept here so typed text survives the browser handoff and its failure.
     @State private var identifier = ""
     @State private var server = ""
-
-    private var isWorking: Bool {
-        if case .signingIn = auth.phase { return true }
-        return false
-    }
-
-    private var message: String? {
-        if case let .signedOut(message) = auth.phase { return message }
-        return nil
-    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -64,7 +52,7 @@ struct SignInView: View {
             }
             Spacer()
 
-            OnboardingStatus(isWorking: isWorking, message: message) { auth.cancelSignIn() }
+            OnboardingStatus(isWorking: auth.isSigningIn, message: auth.signedOutMessage) { auth.cancelSignIn() }
                 .padding(.bottom, 16)
 
             VStack(spacing: 12) {
@@ -84,7 +72,7 @@ struct SignInView: View {
                         .padding(.vertical, 6)
                 }
             }
-            .disabled(isWorking)
+            .disabled(auth.isSigningIn)
 
             finePrint
                 .padding(.top, 20)
@@ -95,7 +83,6 @@ struct SignInView: View {
         .background(MonoTheme.background.ignoresSafeArea())
     }
 
-    /// The public-data notice and the policies, where a sign-up asks for them.
     private var finePrint: some View {
         VStack(spacing: 8) {
             Text(PublicDataNotice.signIn)
@@ -113,7 +100,6 @@ struct SignInView: View {
     }
 }
 
-/// "Sign in": any handle, DID, or server address.
 @MainActor
 struct SignInFormView: View {
     let auth: AuthController
@@ -122,14 +108,8 @@ struct SignInFormView: View {
     /// Errors are shown here only for an attempt made from this screen.
     @State private var submitted = false
 
-    private var isWorking: Bool {
-        if case .signingIn = auth.phase { return true }
-        return false
-    }
-
     private var message: String? {
-        guard submitted, case let .signedOut(message) = auth.phase else { return nil }
-        return message
+        submitted ? auth.signedOutMessage : nil
     }
 
     var body: some View {
@@ -138,7 +118,7 @@ struct SignInFormView: View {
             subtitle: "Enter your handle or server address. Any AT Protocol account works, including Bluesky. Sign in and approve OpenReel on your server's page. We never see your password.",
             placeholder: AppAuthConfiguration.signInPlaceholder,
             text: $identifier,
-            isWorking: isWorking,
+            isWorking: auth.isSigningIn,
             message: message,
             onCancel: { auth.cancelSignIn() },
             onSubmit: {
@@ -151,8 +131,6 @@ struct SignInFormView: View {
     }
 }
 
-/// "Sign up on another server": the address of any PDS that
-/// allows sign-up.
 @MainActor
 struct CreateAccountServerView: View {
     let auth: AuthController
@@ -161,14 +139,8 @@ struct CreateAccountServerView: View {
     /// Errors are shown here only for an attempt made from this screen.
     @State private var submitted = false
 
-    private var isWorking: Bool {
-        if case .signingIn = auth.phase { return true }
-        return false
-    }
-
     private var message: String? {
-        guard submitted, case let .signedOut(message) = auth.phase else { return nil }
-        return message
+        submitted ? auth.signedOutMessage : nil
     }
 
     var body: some View {
@@ -177,7 +149,7 @@ struct CreateAccountServerView: View {
             subtitle: "Enter the address of any AT Protocol server open for sign-ups. Create your account on its page, then approve OpenReel. You can move your account to another server later.",
             placeholder: "pds.example.com",
             text: $server,
-            isWorking: isWorking,
+            isWorking: auth.isSigningIn,
             message: message,
             onCancel: { auth.cancelSignIn() },
             onSubmit: {

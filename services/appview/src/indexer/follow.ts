@@ -1,3 +1,5 @@
+import { parseDate } from './validate.ts'
+
 /** The columns the indexer derives from an `app.bsky.graph.follow` record. */
 export interface FollowFields {
   subjectDid: string
@@ -22,8 +24,7 @@ export function readFollow(json: Record<string, unknown>): FollowFields | undefi
   if (typeof subject !== 'string' || subject.length > 2048 || !DID.test(subject)) {
     return undefined
   }
-  if (typeof createdAt !== 'string') return undefined
-  const created = new Date(createdAt)
-  if (Number.isNaN(created.getTime())) return undefined
+  const created = typeof createdAt === 'string' ? parseDate(createdAt) : undefined
+  if (created === undefined) return undefined
   return { subjectDid: subject, createdAt: created }
 }

@@ -1,12 +1,9 @@
 import OpenReelATProto
 import SwiftUI
 
-/// The viewer's feeds: the tabs over the video, which they can reorder or
-/// hide, the feeds they hid, and a field to add feeds someone else runs by
-/// domain (ADR-0010). Changes are saved on the device as they are made.
+/// Changes are saved on the device as they are made (ADR-0010).
 struct MyFeedsView: View {
     let store: FeedStore
-    /// Switches the feed, as tapping its tab would.
     var onSelect: (FeedGeneratorView) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -55,9 +52,7 @@ struct MyFeedsView: View {
                     .accessibilityLabel("Hide \(feed.displayName)")
                 } trailing: {
                     if isSharing(with: feed) {
-                        Button("Stop") { stopSharing(with: feed) }
-                            .fontWeight(.semibold)
-                            .accessibilityLabel("Stop letting \(feed.displayName) use your records")
+                        stopSharingButton(feed)
                     }
                 }
             }
@@ -95,9 +90,7 @@ struct MyFeedsView: View {
                         }
                         .accessibilityLabel("Remove \(feed.displayName)")
                     } else if isSharing(with: feed) {
-                        Button("Stop") { stopSharing(with: feed) }
-                            .fontWeight(.semibold)
-                            .accessibilityLabel("Stop letting \(feed.displayName) use your records")
+                        stopSharingButton(feed)
                     }
                 }
             }
@@ -164,17 +157,21 @@ struct MyFeedsView: View {
 
     // MARK: - Actions
 
-    /// Where an added feed comes from; `nil` for the AppView's own.
+    /// `nil` for the AppView's own feeds.
     private func source(of feed: FeedGeneratorView) -> String? {
-        guard store.isAdded(feed), !store.feeds.contains(feed), let authority = feed.authority else { return nil }
-        return authority.hasPrefix("did:web:") ? String(authority.dropFirst("did:web:".count)) : authority
+        guard store.isAdded(feed), !store.feeds.contains(feed) else { return nil }
+        return FeedDisclosure.host(feed)
     }
 
-    /// Hiding the feed being watched switches to the first remaining tab
-    /// that does not need to ask first.
     private func hide(_ feed: FeedGeneratorView) {
+        leaveIfWatching(feed) { store.hide(feed) }
+    }
+
+    /// Losing the feed being watched switches to the first remaining tab that
+    /// does not need to ask first.
+    private func leaveIfWatching(_ feed: FeedGeneratorView, _ change: () -> Void) {
         let wasWatching = feed.uri == store.selectedFeedURI
-        store.hide(feed)
+        change()
         if wasWatching, let next = store.firstUsableTab {
             onSelect(next)
         }
@@ -182,12 +179,10 @@ struct MyFeedsView: View {
 
     // MARK: - Consent (ADR-0014)
 
-    /// Whether the viewer agreed to let this personalized feed know who they are.
     private func isSharing(with feed: FeedGeneratorView) -> Bool {
         feed.needsConsent && store.identifiesViewer(to: feed) && store.consents.allows(feed)
     }
 
-    /// For a personalized feed: what it reads, and whether the viewer agreed.
     private func consentNote(_ feed: FeedGeneratorView) -> String? {
         guard feed.needsConsent, store.identifiesViewer(to: feed) else { return nil }
         let reads = FeedDisclosure.consentSummary(feed)
@@ -196,14 +191,10 @@ struct MyFeedsView: View {
             : "Asks before using your \(reads)."
     }
 
-    /// Withdraws consent. Watching it switches to a feed that needs none;
-    /// picking it again asks again.
-    private func stopSharing(with feed: FeedGeneratorView) {
-        let wasWatching = feed.uri == store.selectedFeedURI
-        store.revokeConsent(feed)
-        if wasWatching, let next = store.firstUsableTab {
-            onSelect(next)
-        }
+    private func stopSharingButton(_ feed: FeedGeneratorView) -> some View {
+        Button("Stop") { leaveIfWatching(feed) { store.revokeConsent(feed) } }
+            .fontWeight(.semibold)
+            .accessibilityLabel("Stop letting \(feed.displayName) use your records")
     }
 
     private func lookUp() {
@@ -240,31 +231,15 @@ struct MyFeedsView: View {
     }
 }
 
-/// One feed: its ranking family's symbol, name, and how it ranks, with a
-/// control on either side.
 private struct FeedRow<Leading: View, Trailing: View>: View {
     let feed: FeedGeneratorView
     let isWatching: Bool
     /// The host of a feed from another generator.
     var source: String?
     var showsDescription = false
-    /// What a personalized feed reads and whether the viewer agreed.
     var note: String?
     @ViewBuilder var leading: () -> Leading
     @ViewBuilder var trailing: () -> Trailing
-
-    init(feed: FeedGeneratorView, isWatching: Bool, source: String?, showsDescription: Bool = false,
-         note: String? = nil,
-         @ViewBuilder leading: @escaping () -> Leading,
-         @ViewBuilder trailing: @escaping () -> Trailing) {
-        self.feed = feed
-        self.isWatching = isWatching
-        self.source = source
-        self.showsDescription = showsDescription
-        self.note = note
-        self.leading = leading
-        self.trailing = trailing
-    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -315,12 +290,6 @@ private struct FeedRow<Leading: View, Trailing: View>: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .contain)
-    }
-}
-
-extension FeedRow where Trailing == EmptyView {
-    init(feed: FeedGeneratorView, isWatching: Bool, source: String?, @ViewBuilder leading: @escaping () -> Leading) {
-        self.init(feed: feed, isWatching: isWatching, source: source, leading: leading, trailing: { EmptyView() })
     }
 }
 
