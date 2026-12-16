@@ -17,8 +17,13 @@
       <!-- 1. Title -->
       <section class="slide title-slide center-y" data-title="OpenReel">
         <h1 class="wordmark">OpenReel</h1>
-        <p class="lede">Short-form video where you own your account and choose your algorithm.</p>
-        <p class="byline"><strong>Team Morpheus</strong>, University of Missouri capstone, 2026</p>
+        <p class="lede">
+          Short-form video platform where you own your data and choose your algorithm.
+        </p>
+        <p class="byline">
+          <strong>Team Morpheus</strong>, Senior Capstone in Computer Science, University of
+          Missouri
+        </p>
         <div class="pscreen">
           <div class="ps-center">
             <div class="logo intro-logo" style="--u: 0.62px" aria-hidden="true">
@@ -85,46 +90,25 @@
         <p class="team-foot" data-at="1">Mentored by <strong>Dr. Alicia Esquivel Morel</strong></p>
       </section>
 
-      <!-- 3. Problem, and what OpenReel does about it -->
-      <section class="slide center-y" data-title="The problem">
-        <h2 class="headline">Three apps decide what billions of people watch.</h2>
+      <!-- 3. What OpenReel is, against the apps it replaces -->
+      <section class="slide center-y" data-title="What OpenReel is">
+        <p class="kicker">Three apps decide what billions of people watch.</p>
+        <h2 class="headline">
+          OpenReel is a <span style="white-space: nowrap">short-form</span> video app that no one
+          company controls.
+        </h2>
         <div class="versus">
+          <p class="col">On Instagram, TikTok, and YouTube Shorts</p>
+          <p class="col">On OpenReel</p>
           <p>Your followers belong to the app.</p>
-          <p>On OpenReel, your account and followers move with you.</p>
+          <p>Your account and followers move with you.</p>
           <p>One closed algorithm decides what you see.</p>
           <p>You pick the feed, and each feed says how it ranks.</p>
           <p>If the app shuts down, your account goes with it.</p>
-          <p>Your account doesn't depend on one company staying up.</p>
+          <p>You can move your profile to other platforms.</p>
         </div>
-        <p class="lede" style="font-size: 22px">
-          When TikTok went dark in the US in January 2025, creators had nowhere to take their
-          audience.
-        </p>
         <div class="pscreen">
-          <div
-            class="ps-video"
-            style="
-              background-image: url(assets/feed-unreal.jpg);
-              filter: blur(18px) brightness(0.45);
-            "
-          ></div>
-          <div class="ps-center">
-            <div>
-              <p
-                style="
-                  font-size: 24px;
-                  font-weight: 600;
-                  letter-spacing: -0.03em;
-                  line-height: 1.25;
-                "
-              >
-                Sorry, this app isn't available right now.
-              </p>
-              <p style="margin-top: 16px; font-size: 15px; color: var(--inactive)">
-                Your videos and followers are still in there. You just can't reach them.
-              </p>
-            </div>
-          </div>
+          <img class="frame" src="assets/frame-welcome.jpg" alt="" />
         </div>
       </section>
 
@@ -190,7 +174,7 @@
             A <b>relay</b> collects changes from every PDS and streams them to whoever is listening.
           </p>
           <p data-only="4">
-            Any app can build on that stream. <b>OpenReel and Bluesky see the same account.</b>
+            Any app can build on that stream. <b>OpenReel and other apps see the same account.</b>
           </p>
         </div>
         <div class="pscreen">
@@ -212,13 +196,13 @@
         <p class="chapter">Demo 1 of 8</p>
         <h2 class="headline">Create an account on a server you choose</h2>
         <ol class="beats">
-          <li>Open the app and tap Create account.</li>
-          <li>Pick a username on dev.openreel.social, our server.</li>
+          <li>Open the app and tap “Create account”.</li>
+          <li>Pick a username on <span class="address">dev.openreel.social</span>, our server.</li>
           <li>
             Enter an invite code, email, and password. The password goes to the server, never the
             app.
           </li>
-          <li>Authorize OpenReel, and the app opens your feed.</li>
+          <li>Tap “Authorize”, and the app opens your feed.</li>
         </ol>
         <div class="pscreen rec">
           <video data-src="media/01-create-account.mp4" muted playsinline></video>
@@ -260,8 +244,8 @@
         <p class="chapter">Demo 3 of 8</p>
         <h2 class="headline">Choose how your feed is ranked</h2>
         <ol class="beats">
-          <li>Switch feeds: Latest, Following, Popular, Trending.</li>
-          <li>Open My feeds. Every feed shows what it ranks on and how much.</li>
+          <li>Switch between “Latest”, “Following”, “Popular”, and “Trending”.</li>
+          <li>Tap “My feeds”. Every feed shows what it ranks on and how much.</li>
           <li>Reorder or hide feeds, or add one someone else built by its web address.</li>
           <li>Personal feeds ask before they read your watch history.</li>
         </ol>
@@ -288,9 +272,9 @@
         <p class="chapter">Demo 4 of 8</p>
         <h2 class="headline">Post a video</h2>
         <ol class="beats">
-          <li>In the Create tab, pick a clip from your library, or record one.</li>
+          <li>In the “Create” tab, pick a clip from your library, or record one.</li>
           <li>Preview it, add a caption and tags, and choose public or unlisted.</li>
-          <li>Post. The video is saved to your own PDS.</li>
+          <li>Tap “Post”. The video is saved to your own PDS.</li>
           <li>It's processed and screened, then shows up on your profile and in Latest.</li>
         </ol>
         <div class="pscreen rec">
@@ -335,8 +319,8 @@
         <h2 class="headline">Filter, label, and report videos</h2>
         <ol class="beats">
           <li>In Moderation settings, choose to blur, label, or show each kind of content.</li>
-          <li>A labeled video arrives blurred. Tap Show video to see it anyway.</li>
-          <li>Report a video. The report goes to our Ozone moderation service.</li>
+          <li>A labeled video arrives blurred. Tap “Show video” to see it anyway.</li>
+          <li>Report a video. It goes to our moderators.</li>
           <li>A moderator takes it down, and it's gone from every feed.</li>
         </ol>
         <div class="pscreen rec">
@@ -356,25 +340,19 @@
       <section class="slide" data-title="Three layers of moderation">
         <h2 class="headline small">Moderation comes from more than one place.</h2>
         <div class="layers">
-          <div class="stack" data-stepped>
+          <div class="stack">
             <div class="plane" style="--z: 0; --d: 900ms">Baseline</div>
-            <div class="plane" style="--z: 120; --d: 650ms">Your labelers</div>
-            <div class="plane" style="--z: 240; --d: 400ms">Classifier</div>
-            <div class="clip" data-lit="1" aria-hidden="true">
-              <div class="logo" style="--u: 0.3px">
-                <i class="card back-left"></i><i class="card back-right"></i
-                ><i class="card front"></i>
-              </div>
-            </div>
+            <div class="plane" style="--z: 120; --d: 650ms">Your picks</div>
+            <div class="plane" style="--z: 240; --d: 400ms">Automatic</div>
           </div>
           <ol class="layer-list">
             <li>
               <h3>A baseline for everyone</h3>
-              <p>Our Ozone service handles reports and takedowns across the network.</p>
+              <p>Our moderators review reports and can take a post out of every OpenReel feed.</p>
             </li>
             <li>
-              <h3>Labelers you choose</h3>
-              <p>Anyone can run a labeling service. You decide which ones to trust.</p>
+              <h3>Choose your moderators</h3>
+              <p>You can also turn on warnings from groups other than ours.</p>
             </li>
             <li>
               <h3>Automated screening</h3>
@@ -399,8 +377,11 @@
         <p class="chapter">Demo 7 of 8</p>
         <h2 class="headline">Move your account to another server</h2>
         <ol class="beats">
-          <li>Account, then Move to Another Server.</li>
-          <li>Enter the new server. Videos, follows, likes, and comments copy over.</li>
+          <li>Tap “Account”, then “Move to Another Server”.</li>
+          <li>
+            Enter the new server, <span class="address">pds2.dev.openreel.social</span>. Your
+            videos, follows, likes, and comments copy over.
+          </li>
           <li>Confirm with the code we email you. Your identity now points to the new server.</li>
           <li>Sign back in. Your followers and video links still work.</li>
         </ol>
