@@ -1,6 +1,5 @@
 import type { Express, Request, Response } from 'express'
 
-/** Reported by `GET /health` on every OpenReel backend service. */
 export interface HealthReport {
   status: 'ok'
   service: string
@@ -9,11 +8,8 @@ export interface HealthReport {
 }
 
 /**
- * Mounts the health endpoint every OpenReel service is expected to expose.
- *
- * The contract is deliberately minimal: a 200 means the process is up and
- * serving. It does not assert that downstream dependencies are reachable, so it
- * stays usable as a container healthcheck and load-balancer probe.
+ * A 200 means only that the process is serving; dependencies are not checked,
+ * so it stays usable as a container healthcheck and load-balancer probe.
  */
 export function mountHealth(app: Express, serviceName: string): void {
   const startedAt = Date.now()

@@ -10,7 +10,6 @@ import {
 import type { Database } from './database.ts'
 import { migrationProvider } from './migrations/index.ts'
 
-/** Builds the Kysely migrator over the committed migrations map. */
 export function createMigrator(db: Kysely<Database>): Migrator {
   return new Migrator({ db, provider: migrationProvider })
 }
@@ -25,12 +24,8 @@ export async function migrateToLatest(db: Kysely<Database>): Promise<MigrationRe
 }
 
 /**
- * Rolls back every applied migration, then re-applies all of them, leaving an
- * empty database at the current schema.
- *
- * DESTRUCTIVE: every row in every migrated table is dropped. This is for local
- * development and test databases only; the CLI refuses to run it under
- * `NODE_ENV=production`, and nothing in the deployed services calls it.
+ * Rolls every migration back, then re-applies them all. DESTRUCTIVE: drops
+ * every row. For local and test databases only; the CLI refuses it in production.
  */
 export async function resetDatabase(db: Kysely<Database>): Promise<MigrationResult[]> {
   const migrator = createMigrator(db)
@@ -39,7 +34,6 @@ export async function resetDatabase(db: Kysely<Database>): Promise<MigrationResu
   return [...down, ...up]
 }
 
-/** Lists every known migration with the time it was applied, if it has been. */
 export async function getMigrationStatus(db: Kysely<Database>): Promise<readonly MigrationInfo[]> {
   return createMigrator(db).getMigrations()
 }

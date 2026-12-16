@@ -1,16 +1,13 @@
-"""HTTP surface: `GET /health` and `GET /status`, like the media service.
+"""`GET /health` and `GET /status`.
 
-`/health` has the same contract and body as every OpenReel service's
-(`packages/service-core/src/health.ts`): 200 means the process is up. It
-does not check the database, Ozone, or the media CDN. `/status` reports the
-cursor, outcome counts, backlog, and the last error.
+`/health` matches `packages/service-core/src/health.ts`: 200 means the
+process is up; it does not check the database, Ozone, or the media CDN.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import threading
 import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -58,9 +55,3 @@ def create_server(
             pass
 
     return ThreadingHTTPServer((host, port), Handler)
-
-
-def serve_in_background(server: ThreadingHTTPServer) -> threading.Thread:
-    thread = threading.Thread(target=server.serve_forever, name="http", daemon=True)
-    thread.start()
-    return thread

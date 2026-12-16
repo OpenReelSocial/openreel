@@ -258,16 +258,16 @@ export class LabelSubscription {
         break
     }
 
-    const accepted: VerifiedLabel[] = []
+    const accept = this.#accept
     const wanted =
-      this.#accept === undefined
+      accept === undefined
         ? frame.labels
         : frame.labels.filter((raw) => {
             const uri = (raw as { uri?: unknown } | null)?.uri
-            return typeof uri === 'string' && this.#accept?.(uri) === true
+            return typeof uri === 'string' && accept(uri)
           })
     const seq = frame.seq
-    if (wanted.length === 0 && this.#accept !== undefined) {
+    if (wanted.length === 0 && accept !== undefined) {
       // Nothing here for us: move on, saving the position now and then
       // rather than writing once per message of a busy stream.
       this.#cursor = seq
@@ -281,6 +281,7 @@ export class LabelSubscription {
       }
       return
     }
+    const accepted: VerifiedLabel[] = []
     for (const raw of wanted) {
       try {
         accepted.push(await this.#verify(raw))

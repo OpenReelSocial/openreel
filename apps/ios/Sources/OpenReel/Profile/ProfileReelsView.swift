@@ -1,13 +1,8 @@
 import OpenReelATProto
 import SwiftUI
 
-/// A profile's videos as a vertical, page-snapped player, opened from the
-/// profile grid at the video tapped. Pages in more of the account's videos as
-/// the viewer nears the end.
-///
-/// It has its own `FeedPlaybackController`, so the home feed's players keep
-/// their items and positions; the feed is paused while a profile is open
-/// (`ContentView`). Players are released when the player closes.
+/// Has its own `FeedPlaybackController`, so the home feed's players keep
+/// their items and positions underneath.
 @MainActor
 struct ProfileReelsView: View {
     let store: ProfileStore
@@ -102,27 +97,9 @@ struct ProfileReelsView: View {
                     .preferredColorScheme(.dark)
             }
         }
-        .onChange(of: reportingReel != nil) { _, isShown in
-            if isShown {
-                playback.suspend(.covered)
-            } else {
-                playback.resume(.covered)
-            }
-        }
-        .onChange(of: isFocusedReelCovered) { _, isCovered in
-            if isCovered {
-                playback.suspend(.moderated)
-            } else {
-                playback.resume(.moderated)
-            }
-        }
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active {
-                playback.resume(.background)
-            } else {
-                playback.suspend(.background)
-            }
-        }
+        .onChange(of: reportingReel != nil) { _, isShown in playback.setSuspended(.covered, isShown) }
+        .onChange(of: isFocusedReelCovered) { _, isCovered in playback.setSuspended(.moderated, isCovered) }
+        .onChange(of: scenePhase, initial: true) { _, phase in playback.setSuspended(.background, phase != .active) }
         .onAppear {
             playback.onWatchFinished = onWatchFinished
             focusVisibleReel()
@@ -149,9 +126,8 @@ struct ProfileReelsView: View {
         }
     }
 
-    /// Points playback at the visible reel and pages in more when near the
-    /// end. A reload can remove the visible reel; fall back to the first, and
-    /// close when nothing is left.
+    /// A reload can remove the visible reel; fall back to the first, and close
+    /// when nothing is left.
     private func focusVisibleReel() {
         let reels = store.reels
         guard !reels.isEmpty else {

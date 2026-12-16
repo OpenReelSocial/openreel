@@ -1,9 +1,6 @@
 import OpenReelATProto
 import SwiftUI
 
-/// The comment section for one reel, as a sheet over the feed: comments with
-/// their replies, and a composer pinned to the bottom. Opened from the reel's
-/// action fan (hold the heart → Comments).
 struct CommentsView: View {
     @State private var store: CommentStore
     @Environment(\.dismiss) private var dismiss
@@ -296,7 +293,6 @@ struct CommentsView: View {
     }
 }
 
-/// One comment: author, time, text, and its actions.
 private struct CommentRow: View {
     let item: CommentItem
     let badges: [String]

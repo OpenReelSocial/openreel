@@ -49,7 +49,6 @@ for ((i = 0; i < count; i++)); do
   rm -f "$scratch/parameter.json"
   echo "imported:  $name"
 done
-rm -f "$scratch/wanted" "$scratch/current"
 
 if ((${#conflicts[@]})); then
   echo "error: ${#conflicts[@]} parameter(s) already exist with other values; rerun with --overwrite to replace them" >&2

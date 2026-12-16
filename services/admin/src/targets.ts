@@ -1,4 +1,3 @@
-/** A dependency the status page reports on. */
 export interface Target {
   readonly name: string
   /** How to probe it. HTTP targets must return 2xx; TCP targets must accept a connection. */
@@ -7,12 +6,7 @@ export interface Target {
   readonly role: string
 }
 
-/**
- * Reads the monitored targets from the environment.
- *
- * Defaults use Compose service names, which is what resolves inside the network.
- * Running the admin service on the host instead needs the *_URL overrides.
- */
+/** Defaults are Compose service names; running on the host needs the overrides. */
 export function resolveTargets(env: NodeJS.ProcessEnv = process.env): Target[] {
   return [
     {

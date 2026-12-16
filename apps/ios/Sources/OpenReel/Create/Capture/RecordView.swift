@@ -2,20 +2,9 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// The full-screen camera opened from the Create tab: record a take, watch
-/// it back, then Retake or Use video. A used take goes to the same caption,
-/// tags, and post flow as a video from Photos.
-///
-/// Camera: a 9:16 preview (what is recorded), close at the top left, the
-/// camera switch at the top right, and the record button at the bottom.
-/// While recording, the elapsed time and a progress line toward
-/// `CameraRecorder.maxDuration` replace the switch.
-///
-/// Review: the take loops with sound in the same frame, with Retake and
-/// Use video under it.
 @MainActor
 struct RecordView: View {
-    /// Called with a take the user chose to post; the caller owns the file.
+    /// The caller owns the file.
     let onUse: (URL) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -184,8 +173,6 @@ struct RecordView: View {
         }
     }
 
-    // MARK: - Pieces
-
     private var closeButton: some View {
         Button {
             dismiss()
@@ -256,8 +243,6 @@ struct RecordView: View {
 }
 
 private extension View {
-    /// Fits the view to a 9:16 frame, the shape of a recording, at the top
-    /// of the space it is given.
     func portraitFrame() -> some View {
         aspectRatio(9.0 / 16.0, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -265,8 +250,6 @@ private extension View {
     }
 }
 
-/// The white ring with a red dot that every camera app uses; the dot becomes
-/// a square while recording.
 private struct RecordButton: View {
     let isRecording: Bool
     let action: () -> Void
@@ -289,7 +272,6 @@ private struct RecordButton: View {
     }
 }
 
-/// "0:12 / 1:00" while recording.
 private struct RecordingClock: View {
     let phase: CameraRecorder.Phase
 
@@ -322,7 +304,6 @@ private struct RecordingClock: View {
     }
 }
 
-/// A thin line across the top of the preview, filling toward the limit.
 private struct RecordingProgress: View {
     let phase: CameraRecorder.Phase
 

@@ -29,8 +29,7 @@ async function probeHttp(url: string): Promise<{ ok: boolean; detail: string }> 
     // Health payloads are small and self-describing; surface the useful field.
     const body: unknown = await res.json().catch(() => null)
     if (body !== null && typeof body === 'object') {
-      const record = body as Record<string, unknown>
-      const version = record['version']
+      const version = (body as Record<string, unknown>)['version']
       if (typeof version === 'string') return { ok: true, detail: `v${version.replace(/^v/, '')}` }
     }
     return { ok: true, detail: `HTTP ${res.status}` }
@@ -61,7 +60,6 @@ async function check(target: Target): Promise<CheckResult> {
     target.probe.kind === 'http'
       ? await probeHttp(target.probe.url)
       : await probeTcp(target.probe.host, target.probe.port)
-
   return {
     name: target.name,
     role: target.role,
@@ -74,7 +72,6 @@ async function check(target: Target): Promise<CheckResult> {
 /** Probes every target concurrently; one slow target does not delay the rest. */
 export async function collectStatus(targets: readonly Target[]): Promise<StatusReport> {
   const results = await Promise.all(targets.map(check))
-
   return {
     checkedAt: new Date().toISOString(),
     allUp: results.every((r) => r.status === 'up'),

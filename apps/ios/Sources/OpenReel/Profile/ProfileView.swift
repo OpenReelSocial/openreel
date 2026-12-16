@@ -1,34 +1,25 @@
 import OpenReelATProto
 import SwiftUI
 
-/// The signed-in account's own profile, with what only it has: account and
-/// settings entry points, the server-unavailable banner, and the Liked tab.
+/// What only the signed-in account's own profile has.
 struct OwnProfile {
     let auth: AuthController
     let session: OAuthSession
-    /// Set when the server could not be reached on launch.
     let unavailability: ServerUnavailability?
 }
 
-/// An account's profile: avatar, name, follow counts, actions, and a grid of
-/// their videos that opens into a vertical player.
-///
-/// The same view serves the signed-in account (`own` set, in the Profile tab)
-/// and anyone else (opened from a reel's author, with `onClose`). There is no
-/// profile record yet, so the name comes from the handle. Counts and videos
-/// come from the AppView (`ProfileStore`); whether the viewer follows the
-/// account, and the viewer's own follows count, from `FollowStore`.
+/// Serves the signed-in account (`own` set) and anyone else. There is no
+/// profile record yet, so the name comes from the handle.
 struct ProfileView: View {
     let store: ProfileStore
     let follows: FollowStore
     let likes: LikeStore
-    /// The signed-in account's extras; `nil` for anyone else's profile.
+    /// `nil` for anyone else's profile.
     var own: OwnProfile?
-    /// Builds a reel's comment section in the player; `nil` hides comments.
+    /// `nil` hides comments.
     var comments: CommentsFactory?
-    /// Shows a back button that calls this; for a profile opened over the app.
+    /// Shows a back button, for a profile opened over the app.
     var onClose: (() -> Void)?
-    /// Reports each finished watch in the player.
     var onWatchFinished: (@MainActor (WatchSession) -> Void)?
 
     @State private var section: ContentTab = .videos
@@ -87,9 +78,7 @@ struct ProfileView: View {
         .background(MonoTheme.background)
         .safeAreaInset(edge: .top, spacing: 0) { topBar }
         .refreshable { await reload() }
-        // Counts change as follows are indexed; reload them on each visit.
         .task { await reload() }
-        // Whether the viewer follows this account, for the button.
         .task(id: store.did) {
             if own == nil { await follows.lookUp([store.did]) }
         }
@@ -207,8 +196,7 @@ struct ProfileView: View {
         }
     }
 
-    /// Whether the viewer follows this account; `nil` hides the button (the
-    /// viewer's own profile, signed out, or not known yet).
+    /// `nil` hides the button.
     private var isFollowing: Bool? {
         own == nil ? follows.isFollowing(store.did) : nil
     }
@@ -241,8 +229,8 @@ struct ProfileView: View {
         .fixedSize()
     }
 
-    /// Videos loaded so far; the AppView does not count posts, so a profile
-    /// with more pages to load shows a plus.
+    /// The AppView does not count posts, so a profile with more pages to load
+    /// shows a plus.
     private var videoCount: Text {
         let count = Text(store.reels.count, format: .number)
         return store.hasMore ? count + Text("+") : count
@@ -315,7 +303,6 @@ struct ProfileView: View {
 
     // MARK: - Videos
 
-    /// Liked videos are the viewer's own; anyone else's profile has only videos.
     private var tabs: [ContentTab] {
         own == nil ? [.videos] : ContentTab.allCases
     }
@@ -416,7 +403,6 @@ struct ProfileView: View {
 
     // MARK: - Identity
 
-    /// The handle's first label, capitalized, until profiles have names.
     private var displayName: String {
         let handle = store.displayHandle
         guard handle.hasPrefix("@"), let first = handle.dropFirst().split(separator: ".").first
@@ -429,8 +415,6 @@ struct ProfileView: View {
     }
 }
 
-/// One video in the profile grid: its poster in a 9:16 tile with its length.
-/// A video the viewer's moderation preferences cover shows no poster.
 private struct ProfileVideoCell: View {
     let reel: Reel
     let isCovered: Bool
@@ -463,7 +447,6 @@ private struct ProfileVideoCell: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                // Only the author's own videos carry a screening state.
                 if let status = reel.moderationState?.authorLabel {
                     Text(status)
                         .font(.caption2.weight(.semibold))

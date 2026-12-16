@@ -131,7 +131,6 @@ public struct IdentityResolver: Sendable {
             // Short timeout: this is a probe, and most handles have no web host.
             response = try await http.get(url, accept: "text/plain", timeout: 5)
         } catch ATProtoError.serverUnavailable {
-            // Most handles have no HTTPS host at all; that is normal, not an outage.
             return nil
         }
         guard response.isSuccess,

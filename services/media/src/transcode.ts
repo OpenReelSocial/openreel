@@ -3,13 +3,9 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 /**
- * HLS packaging per the project plan (sections 4.3 and 5.7), in fMP4 segments.
- * The plan puts H.265 first with H.264 fallbacks, but the HEVC rendition this
- * produced did not play in Safari or AVPlayer (macOS and the iOS Simulator
- * fetched its first segment and gave up; see ADR-0006), so the ladder is H.264
- * only until HEVC output is checked with Apple's mediastreamvalidator. The
- * libx265 settings below stay for that. The 360p variant covers poor networks
- * and fast-scroll startup.
+ * The ladder is H.264 only: the HEVC rendition did not play in Safari or
+ * AVPlayer (ADR-0006). The libx265 settings stay for when HEVC output has been
+ * checked with Apple's mediastreamvalidator.
  */
 export interface Rendition {
   name: string
@@ -24,8 +20,8 @@ export const LADDER: readonly Rendition[] = [
   { name: 'avc_360', codec: 'h264', shortSide: 360, maxrate: '700k' },
 ]
 
-/** 2-6 s is the plan's range; 4 s balances startup time against request count. */
-export const SEGMENT_SECONDS = 4
+/** Balances startup time against request count. */
+const SEGMENT_SECONDS = 4
 /** Keyframe interval; aligned across renditions so players can switch at any segment. */
 const KEYFRAME_SECONDS = 2
 
@@ -124,14 +120,9 @@ function scale(shortSide: number): string {
   return `scale=w='if(gt(iw,ih),-2,${shortSide})':h='if(gt(iw,ih),${shortSide},-2)',format=yuv420p`
 }
 
-/**
- * Output options that drop the source's container and stream metadata (such
- * as a recording location or device) and chapters, so nothing an uploader's
- * phone embedded is republished in renditions or the poster.
- */
+/** Drops metadata (location, device) and chapters so nothing a phone embedded is republished. */
 export const STRIP_METADATA = ['-map_metadata', '-1', '-map_chapters', '-1'] as const
 
-/** The single ffmpeg invocation that encodes every rendition and writes the HLS tree. */
 export function hlsArgs(
   input: string,
   outDir: string,
@@ -141,11 +132,17 @@ export function hlsArgs(
   const n = renditions.length
   const split = `[0:v]split=${n}${renditions.map((_, i) => `[s${i}]`).join('')}`
   const scales = renditions.map((r, i) => `[s${i}]${scale(r.shortSide)}[v${i}]`)
-  const args = ['-v', 'error', '-y', ...INPUT_GUARD, '-i', input]
-  // Copy none of the upload's metadata (recording place, device, dates) or
-  // chapters into the renditions.
-  args.push(...STRIP_METADATA)
-  args.push('-filter_complex', [split, ...scales].join(';'))
+  const args = [
+    '-v',
+    'error',
+    '-y',
+    ...INPUT_GUARD,
+    '-i',
+    input,
+    ...STRIP_METADATA,
+    '-filter_complex',
+    [split, ...scales].join(';'),
+  ]
   for (let i = 0; i < n; i++) args.push('-map', `[v${i}]`)
   if (hasAudio) for (let i = 0; i < n; i++) args.push('-map', '0:a:0')
 
@@ -218,10 +215,7 @@ export interface TranscodeResult {
   durationMs: number
 }
 
-/**
- * Writes `playlist.m3u8` (multivariant), one directory per rendition, and
- * `poster.jpg` into `outDir`.
- */
+/** Writes `playlist.m3u8` (multivariant), one directory per rendition, and `poster.jpg`. */
 export async function transcode(input: string, outDir: string): Promise<TranscodeResult> {
   const source = await probe(input)
   const renditions = planRenditions(source)
@@ -254,8 +248,7 @@ export async function transcode(input: string, outDir: string): Promise<Transcod
     60_000,
   )
 
-  const largest = renditions.reduce((a, b) => (b.shortSide > a.shortSide ? b : a))
-  const shortSide = largest.shortSide
+  const { shortSide } = renditions.reduce((a, b) => (b.shortSide > a.shortSide ? b : a))
   const portrait = source.height >= source.width
   const longSide =
     Math.round(

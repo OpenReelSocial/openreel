@@ -1,3 +1,5 @@
+import { isRecord } from '../is-record.ts'
+
 /**
  * What the AppView needs from a labeler's DID document: where it serves
  * `com.atproto.label.subscribeLabels`, and the key its labels are signed with.
@@ -17,10 +19,6 @@ export interface LabelerResolver {
 const PLC_DID = /^did:plc:[a-z2-7]{24}$/
 // did:web with an optional percent-encoded port; no paths (atproto allows host-level only).
 const WEB_DID = /^did:web:([a-z0-9.-]+(?:%3a\d{1,5})?)$/i
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function hasId(entry: Record<string, unknown>, did: string, fragment: string): boolean {
   return entry['id'] === fragment || entry['id'] === `${did}${fragment}`

@@ -56,20 +56,21 @@ export async function getComments(
     if (hidden.has(video.uri)) throw new CommentsNotFoundError('video not found')
   }
 
-  if (params.parent !== undefined) {
-    const parent = await purpose('Look up parent comment', () =>
+  const { parent } = params
+  if (parent !== undefined) {
+    const found = await purpose('Look up parent comment', () =>
       db
         .selectFrom('video_comment')
         .select('uri')
-        .where('uri', '=', params.parent ?? '')
+        .where('uri', '=', parent)
         .where('subject_uri', '=', params.uri)
         .where('parent_uri', 'is', null)
         .executeTakeFirst(),
     )
-    if (parent === undefined) throw new CommentsNotFoundError('comment not found')
+    if (found === undefined) throw new CommentsNotFoundError('comment not found')
   }
 
-  const replies = params.parent !== undefined
+  const replies = parent !== undefined
   const direction = replies ? 'asc' : 'desc'
   let query = db
     .selectFrom('video_comment as c')
@@ -92,9 +93,10 @@ export async function getComments(
     .orderBy('c.sort_at', direction)
     .orderBy('c.uri', direction)
     .limit(params.limit)
-  query = replies
-    ? query.where('c.parent_uri', '=', params.parent ?? '')
-    : query.where('c.subject_uri', '=', params.uri).where('c.parent_uri', 'is', null)
+  query =
+    parent !== undefined
+      ? query.where('c.parent_uri', '=', parent)
+      : query.where('c.subject_uri', '=', params.uri).where('c.parent_uri', 'is', null)
   if (after !== undefined) {
     const op = replies ? '>' : '<'
     query = query.where((eb) =>

@@ -1,15 +1,14 @@
-"""Process entrypoint: `python -m classifier`."""
-
 from __future__ import annotations
 
 import logging
 import signal
 import sys
+import threading
 from types import FrameType
 
 import httpx
 
-from .app import create_server, serve_in_background
+from .app import create_server
 from .audio import AudioScreen, Lexicon, WhisperTranscriber
 from .audio_assets import (
     DEFAULT_LEXICON_NAME,
@@ -30,7 +29,6 @@ log = logging.getLogger("classifier")
 
 
 def load_audio_screen(config: Config) -> AudioScreen:
-    """Fetches (first start) and loads the speech model and lexicon."""
     with httpx.Client(
         follow_redirects=True, timeout=120, headers={"user-agent": "openreel-classifier"}
     ) as client:
@@ -101,7 +99,7 @@ def main() -> int:
     )
 
     server = create_server("0.0.0.0", config.port, worker.status)  # noqa: S104
-    serve_in_background(server)
+    threading.Thread(target=server.serve_forever, name="http", daemon=True).start()
 
     def shutdown(signum: int, _frame: FrameType | None) -> None:
         log.info("shutting down", extra={"signal": signum})

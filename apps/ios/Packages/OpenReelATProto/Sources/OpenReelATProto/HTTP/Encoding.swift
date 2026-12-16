@@ -26,6 +26,13 @@ extension Data {
     }
 }
 
+extension String {
+    var trimmedNonEmpty: String? {
+        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
 enum FormEncoding {
     /// `application/x-www-form-urlencoded` body with stable key order so tests
     /// can assert on exact bodies.

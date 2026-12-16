@@ -12,10 +12,7 @@ public struct XRPCErrorBody: Decodable, Sendable, Equatable {
 /// DPoP material per request.
 public enum XRPC {
     public static func queryRequest(service: URL, nsid: String, parameters: [String: String] = [:]) -> URLRequest {
-        var request = URLRequest(url: endpoint(service: service, nsid: nsid).appendingQueryItems(parameters))
-        request.httpMethod = "GET"
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        return request
+        request(url: endpoint(service: service, nsid: nsid).appendingQueryItems(parameters), method: "GET")
     }
 
     /// A query whose parameters are given in order, so a name can repeat
@@ -26,16 +23,11 @@ public enum XRPC {
             components.queryItems = (components.queryItems ?? []) + queryItems
             url = components.url ?? url
         }
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        return request
+        return request(url: url, method: "GET")
     }
 
     public static func procedureRequest<Input: Encodable>(service: URL, nsid: String, input: Input?) throws -> URLRequest {
-        var request = URLRequest(url: endpoint(service: service, nsid: nsid))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        var request = procedureRequest(service: service, nsid: nsid)
         if let input {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(input)
@@ -44,8 +36,12 @@ public enum XRPC {
     }
 
     public static func procedureRequest(service: URL, nsid: String) -> URLRequest {
-        var request = URLRequest(url: endpoint(service: service, nsid: nsid))
-        request.httpMethod = "POST"
+        request(url: endpoint(service: service, nsid: nsid), method: "POST")
+    }
+
+    private static func request(url: URL, method: String) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request
     }
@@ -85,27 +81,25 @@ public struct XRPCClient: Sendable {
 
     public func query<Output: Decodable>(_ nsid: String, parameters: [String: String] = [:], headers: [String: String] = [:],
                                          as type: Output.Type) async throws -> Output {
-        var request = XRPC.queryRequest(service: serviceURL, nsid: nsid, parameters: parameters)
-        for (name, value) in headers {
-            request.setValue(value, forHTTPHeaderField: name)
-        }
-        let response = try await http.send(request)
-        return try XRPC.decode(response, as: type)
+        try await send(XRPC.queryRequest(service: serviceURL, nsid: nsid, parameters: parameters), headers: headers, as: type)
     }
 
     public func query<Output: Decodable>(_ nsid: String, queryItems: [URLQueryItem], headers: [String: String] = [:],
                                          as type: Output.Type) async throws -> Output {
-        var request = XRPC.queryRequest(service: serviceURL, nsid: nsid, queryItems: queryItems)
-        for (name, value) in headers {
-            request.setValue(value, forHTTPHeaderField: name)
-        }
-        let response = try await http.send(request)
-        return try XRPC.decode(response, as: type)
+        try await send(XRPC.queryRequest(service: serviceURL, nsid: nsid, queryItems: queryItems), headers: headers, as: type)
     }
 
     public func procedure<Input: Encodable, Output: Decodable>(_ nsid: String, input: Input?, as type: Output.Type) async throws -> Output {
-        let response = try await http.send(try XRPC.procedureRequest(service: serviceURL, nsid: nsid, input: input))
-        return try XRPC.decode(response, as: type)
+        try await send(try XRPC.procedureRequest(service: serviceURL, nsid: nsid, input: input), as: type)
+    }
+
+    private func send<Output: Decodable>(_ request: URLRequest, headers: [String: String] = [:],
+                                         as type: Output.Type) async throws -> Output {
+        var request = request
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        return try XRPC.decode(try await http.send(request), as: type)
     }
 }
 

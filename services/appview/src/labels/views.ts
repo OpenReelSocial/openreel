@@ -4,9 +4,9 @@ import type { Request, Response } from 'express'
 import { sql, type Kysely } from 'kysely'
 
 /** Request header naming the labelers whose labels a client wants. */
-export const ACCEPT_LABELERS_HEADER = 'atproto-accept-labelers'
+const ACCEPT_LABELERS_HEADER = 'atproto-accept-labelers'
 /** Response header naming the labelers whose labels were applied. */
-export const CONTENT_LABELERS_HEADER = 'atproto-content-labelers'
+const CONTENT_LABELERS_HEADER = 'atproto-content-labelers'
 
 /** Labels that, from a redacting labeler, remove the subject from the response. */
 const REDACTING_VALUES = new Set(['!hide', '!takedown'])

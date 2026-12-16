@@ -11,15 +11,38 @@ public struct KeychainSessionStore: SessionStore {
         case corruptItem
     }
 
-    private let service: String
-    private let account: String
+    private let item: KeychainItem
 
     public init(service: String = "social.openreel.ios.atproto-session", account: String = "current") {
-        self.service = service
-        self.account = account
+        item = KeychainItem(service: service, account: account)
     }
 
     public func load() throws -> OAuthSession? {
+        guard let data = try item.read() else { return nil }
+        do {
+            return try JSONDecoder().decode(OAuthSession.self, from: data)
+        } catch {
+            // A session written by an older build is useless; drop it
+            // rather than failing every launch.
+            try? clear()
+            return nil
+        }
+    }
+
+    public func save(_ session: OAuthSession) throws {
+        try item.write(try JSONEncoder().encode(session))
+    }
+
+    public func clear() throws {
+        try item.delete()
+    }
+}
+
+struct KeychainItem: Sendable {
+    let service: String
+    let account: String
+
+    func read() throws -> Data? {
         var query = baseQuery
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -27,24 +50,16 @@ public struct KeychainSessionStore: SessionStore {
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         switch status {
         case errSecSuccess:
-            guard let data = item as? Data else { throw KeychainError.corruptItem }
-            do {
-                return try JSONDecoder().decode(OAuthSession.self, from: data)
-            } catch {
-                // A session written by an older build is useless; drop it
-                // rather than failing every launch.
-                try? clear()
-                return nil
-            }
+            guard let data = item as? Data else { throw KeychainSessionStore.KeychainError.corruptItem }
+            return data
         case errSecItemNotFound:
             return nil
         default:
-            throw KeychainError.unexpectedStatus(status)
+            throw KeychainSessionStore.KeychainError.unexpectedStatus(status)
         }
     }
 
-    public func save(_ session: OAuthSession) throws {
-        let data = try JSONEncoder().encode(session)
+    func write(_ data: Data) throws {
         let attributes: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
@@ -54,19 +69,18 @@ public struct KeychainSessionStore: SessionStore {
         case errSecSuccess:
             return
         case errSecItemNotFound:
-            var insert = baseQuery
-            for (key, value) in attributes { insert[key] = value }
+            let insert = baseQuery.merging(attributes) { _, new in new }
             let addStatus = SecItemAdd(insert as CFDictionary, nil)
-            guard addStatus == errSecSuccess else { throw KeychainError.unexpectedStatus(addStatus) }
+            guard addStatus == errSecSuccess else { throw KeychainSessionStore.KeychainError.unexpectedStatus(addStatus) }
         default:
-            throw KeychainError.unexpectedStatus(updateStatus)
+            throw KeychainSessionStore.KeychainError.unexpectedStatus(updateStatus)
         }
     }
 
-    public func clear() throws {
+    func delete() throws {
         let status = SecItemDelete(baseQuery as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw KeychainError.unexpectedStatus(status)
+            throw KeychainSessionStore.KeychainError.unexpectedStatus(status)
         }
     }
 

@@ -3,9 +3,9 @@
 // getFeed lists it with a playlist, which happens only after it was indexed
 // from the firehose and its media was transcoded to HLS.
 
-import { getFeed, jsonRequest } from './atproto.mjs'
+import { setTimeout as sleep } from 'node:timers/promises'
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+import { getFeed, jsonRequest } from './atproto.mjs'
 
 /**
  * Polls getFeed until it lists `uri` with a playlist; returns the post view, or

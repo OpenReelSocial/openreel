@@ -1,24 +1,18 @@
 import AVFoundation
 
-/// The AVFoundation side of in-app recording: one `AVCaptureSession` with a
-/// camera, the microphone when allowed, and an `AVCaptureMovieFileOutput`.
-/// Starting, stopping, and reconfiguring a session block, so every call runs
-/// on a private serial queue; `CameraRecorder` drives it from the main actor
-/// and keeps the state the UI reads.
+/// Starting, stopping, and reconfiguring a capture session block, so every
+/// call runs on a private serial queue.
 ///
 /// It also owns the app's `AVAudioSession` while the camera is open:
-/// recording needs `.playAndRecord`, while the feed plays under `.playback`.
-/// `takeAudioSession()` saves the category it finds and `releaseAudioSession()`
-/// puts it back, so the feed's audio behaves as before once the camera closes.
+/// recording needs `.playAndRecord`, while the feed plays under `.playback`,
+/// so the feed's category is saved and restored.
 final class CaptureEngine: @unchecked Sendable {
     enum SetupError: Error {
-        /// No camera at all, e.g. in the Simulator.
         case noCamera
         case cannotAddInput
         case cannotAddOutput
     }
 
-    /// What `configure` found, for the controls the UI shows.
     struct Configuration {
         let position: AVCaptureDevice.Position
         let hasMicrophone: Bool
@@ -40,15 +34,13 @@ final class CaptureEngine: @unchecked Sendable {
         let options: AVAudioSession.CategoryOptions
     }
 
-    /// Portrait, the only orientation the app runs in (see `project.yml`).
-    /// Written to the movie as its track transform, which `PickedVideo` reads
-    /// back as a 9:16 aspect ratio.
+    /// Portrait, the only orientation the app runs in. Written to the movie as
+    /// its track transform, which `PickedVideo` reads back as 9:16.
     static let portraitRotationAngle: CGFloat = 90
 
     // MARK: - Setup
 
-    /// Adds the inputs and the movie output. Safe to call again: a session
-    /// that is already configured is left as it is.
+    /// A session that is already configured is left as it is.
     func configure(
         position: AVCaptureDevice.Position,
         withMicrophone: Bool,
@@ -81,8 +73,6 @@ final class CaptureEngine: @unchecked Sendable {
             session.addInput(input)
             videoInput = input
 
-            // Without the microphone the clip is recorded silent rather than
-            // not at all.
             if withMicrophone, let microphone = AVCaptureDevice.default(for: .audio),
                let microphoneInput = try? AVCaptureDeviceInput(device: microphone),
                session.canAddInput(microphoneInput) {
@@ -104,8 +94,7 @@ final class CaptureEngine: @unchecked Sendable {
         }
     }
 
-    /// Swaps front and back cameras. Not while recording: replacing the input
-    /// would end the movie.
+    /// Not while recording: replacing the input would end the movie.
     func switchCamera() async throws -> AVCaptureDevice.Position {
         try await perform { [self] in
             guard let current = videoInput, !movieOutput.isRecording else {
@@ -138,9 +127,7 @@ final class CaptureEngine: @unchecked Sendable {
         if connection.isVideoStabilizationSupported {
             connection.preferredVideoStabilizationMode = .auto
         }
-        // HEVC is about half the size of H.264 at the same quality, which
-        // keeps a full-length take well under the upload limit. The media
-        // pipeline transcodes either.
+        // HEVC keeps a full-length take well under the upload limit.
         if movieOutput.availableVideoCodecTypes.contains(.hevc) {
             movieOutput.setOutputSettings([AVVideoCodecKey: AVVideoCodecType.hevc], for: connection)
         }
@@ -170,10 +157,8 @@ final class CaptureEngine: @unchecked Sendable {
 
     // MARK: - Recording
 
-    /// Records to `url` until `stopRecording()`, the duration or size limit,
-    /// or an interruption. Both callbacks arrive on the main queue. A movie
-    /// cut short by a limit or an interruption is still a usable take, so
-    /// `finished` reports it as a success.
+    /// A movie cut short by a limit or an interruption is still a usable take,
+    /// so `finished` reports it as a success.
     func startRecording(
         to url: URL,
         started: @escaping @MainActor () -> Void,
@@ -198,8 +183,7 @@ final class CaptureEngine: @unchecked Sendable {
 
     // MARK: - Audio session
 
-    /// Switches the app's audio session to recording, remembering what it
-    /// was. `.defaultToSpeaker` keeps the take's review playback on the
+    /// `.defaultToSpeaker` keeps the take's review playback on the
     /// loudspeaker rather than the earpiece.
     func takeAudioSession() {
         queue.async { [self] in
@@ -216,9 +200,7 @@ final class CaptureEngine: @unchecked Sendable {
         }
     }
 
-    /// Stops the camera and gives the audio session back: the saved category
-    /// for the feed, then inactive so other apps' audio can resume. The feed
-    /// reactivates it when it next plays.
+    /// Also stops the camera. The feed reactivates the session when it next plays.
     func releaseAudioSession() {
         queue.async { [self] in
             if movieOutput.isRecording { movieOutput.stopRecording() }
@@ -234,8 +216,6 @@ final class CaptureEngine: @unchecked Sendable {
             }
         }
     }
-
-    // MARK: - Queue
 
     private func perform<T>(_ work: @escaping () throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in

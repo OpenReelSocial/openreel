@@ -1,11 +1,8 @@
 import Foundation
 import OpenReelATProto
 
-/// Proves to the AppView that the signed-in account is asking, so it shows
-/// the account's own posts with their screening state (`moderationState`).
-/// Service-auth tokens come from the account's PDS, addressed to the AppView's
-/// DID, one per method, reused until shortly before they expire. Signed out,
-/// or when the PDS will not issue one, reads go out anonymously and simply
+/// Service-auth tokens that let the AppView show the signed-in account its
+/// own posts' screening states. Without a token, reads go out anonymously and
 /// carry no states.
 struct AuthorTokens: Sendable {
     private let manager: ATProtoSessionManager
@@ -20,7 +17,6 @@ struct AuthorTokens: Sendable {
         }
     }
 
-    /// A token for `lxm`, or `nil` to ask anonymously.
     func token(for lxm: String) async -> String? {
         guard let audience, let account = await manager.session?.did.rawValue else { return nil }
         do {
@@ -31,9 +27,8 @@ struct AuthorTokens: Sendable {
         }
     }
 
-    /// The account's own author feed, with screening states when the AppView
-    /// accepts the token. A refused token (an AppView with another DID, say)
-    /// falls back to the anonymous feed rather than failing the profile.
+    /// A refused token falls back to the anonymous feed rather than failing
+    /// the profile.
     func authorFeed(_ appView: AppViewClient, actor: String, limit: Int, cursor: String? = nil) async throws -> VideoFeedPage {
         guard let token = await token(for: AppViewClient.getAuthorFeedNSID) else {
             return try await appView.getAuthorFeed(actor: actor, limit: limit, cursor: cursor)
@@ -46,9 +41,6 @@ struct AuthorTokens: Sendable {
         }
     }
 
-    /// Screening states of the account's own posts, or `nil` when they are
-    /// not available (signed out, no token, an AppView that does not screen,
-    /// or the request failed).
     func states(_ appView: AppViewClient, uris: [String]) async -> [String: ModerationState]? {
         guard let token = await token(for: AppViewClient.getModerationStatesNSID) else { return nil }
         do {

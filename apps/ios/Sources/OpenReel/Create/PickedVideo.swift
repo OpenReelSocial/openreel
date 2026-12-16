@@ -3,12 +3,9 @@ import CoreTransferable
 import OpenReelATProto
 import UniformTypeIdentifiers
 
-/// A video chosen in the Photos picker or recorded in the app, in the app's
-/// temporary directory, with what the `social.openreel.video.post` record
-/// needs to know about it read by AVFoundation.
+/// A picked or recorded video in the app's temporary directory.
 struct PickedVideo: Equatable {
     enum LoadError: Error {
-        /// The file has no video track AVFoundation can read.
         case notAVideo
     }
 
@@ -17,13 +14,11 @@ struct PickedVideo: Equatable {
     let byteCount: Int
     let durationMs: Int
     let aspectRatio: VideoAspectRatio?
-    /// First frame, upright, for the confirmation preview.
+    /// First frame, upright.
     let preview: CGImage?
 
-    /// Reads size, type, duration, and display aspect ratio. Validates
-    /// against the Lexicon's limits and the types the media pipeline
-    /// transcodes before anything else, so an oversized or unplayable file is
-    /// rejected without decoding it.
+    /// Validates before decoding, so an oversized or unplayable file is
+    /// rejected cheaply.
     static func load(from fileURL: URL) async throws -> PickedVideo {
         let (mimeType, byteCount) = try validateFile(at: fileURL)
 
@@ -51,9 +46,8 @@ struct PickedVideo: Equatable {
         )
     }
 
-    /// The file's MIME type and size, after the checks that need no
-    /// decoding: the Lexicon's size limit and the types the media pipeline
-    /// transcodes. Cheap enough to run before rewriting the file.
+    /// The checks that need no decoding: the Lexicon's size limit and the
+    /// types the media pipeline transcodes.
     @discardableResult
     static func validateFile(at fileURL: URL) throws -> (mimeType: String, byteCount: Int) {
         let mimeType = UTType(filenameExtension: fileURL.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
@@ -64,13 +58,10 @@ struct PickedVideo: Equatable {
         return (mimeType, byteCount)
     }
 
-    /// Removes the temporary copy.
     func discard() {
         try? FileManager.default.removeItem(at: fileURL)
     }
 
-    /// Where picked and recorded videos wait until they are posted or
-    /// discarded.
     static func uploadsDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appending(path: "uploads", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -78,8 +69,8 @@ struct PickedVideo: Equatable {
     }
 }
 
-/// The Photos picker's movie as a file of our own. Photos hands over a file
-/// it deletes after the import closure returns, so it is copied out.
+/// Photos deletes the file it hands over after the import closure returns,
+/// so it is copied out.
 struct PickedMovieFile: Transferable {
     let url: URL
 

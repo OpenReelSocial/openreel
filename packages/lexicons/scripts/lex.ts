@@ -1,5 +1,4 @@
-// Lexicon toolchain entrypoint, run through the package scripts (`pnpm run lex`,
-// `pnpm run lex:check`, `pnpm run lex:validate`) and from the root Makefile.
+// lex.ts <command>:
 //
 //   validate  load every lexicons/**/*.json into an @atproto/lexicon collection,
 //             check that each NSID matches its file path and every ref resolves
@@ -15,9 +14,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { Lexicons, type LexiconDoc, parseLexiconDoc } from '@atproto/lexicon'
 
-export const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-export const lexiconsDir = path.join(packageDir, 'lexicons')
-export const generatedDir = path.join(packageDir, 'src', 'generated')
+const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const lexiconsDir = path.join(packageDir, 'lexicons')
+const generatedDir = path.join(packageDir, 'src', 'generated')
 
 /** Namespaces OpenReel authors. Anything else under lexicons/ is vendored upstream. */
 export const ownedPrefix = 'social.openreel.'
@@ -28,13 +27,11 @@ export interface LoadedLexicon {
   doc: LexiconDoc
 }
 
-/** Every Lexicon JSON file, sorted by path so generation is deterministic. */
-export function listLexiconFiles(dir: string = lexiconsDir): string[] {
+/** Sorted by path so generation is deterministic. */
+function listLexiconFiles(dir: string = lexiconsDir): string[] {
   const out: string[] = []
   const walk = (current: string) => {
-    for (const entry of readdirSync(current, { withFileTypes: true }).sort((a, b) =>
-      a.name.localeCompare(b.name),
-    )) {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
       const full = path.join(current, entry.name)
       if (entry.isDirectory()) walk(full)
       else if (entry.isFile() && entry.name.endsWith('.json')) out.push(full)
@@ -51,10 +48,7 @@ export function loadLexicons(dir: string = lexiconsDir): LoadedLexicon[] {
   }))
 }
 
-/**
- * Validates a set of Lexicon documents. Returns a list of human-readable
- * problems; an empty list means the set is valid.
- */
+/** Human-readable problems; empty when the set is valid. */
 export function validateLexicons(loaded: LoadedLexicon[]): string[] {
   const problems: string[] = []
 
@@ -147,7 +141,7 @@ function runLexCli(outDir: string): void {
   })
 }
 
-function listFilesRelative(dir: string): Map<string, Buffer> {
+function readFilesRelative(dir: string): Map<string, Buffer> {
   const out = new Map<string, Buffer>()
   if (!existsSync(dir)) return out
   const walk = (current: string) => {
@@ -172,8 +166,8 @@ function runCheck(): void {
   const tmp = mkdtempSync(path.join(tmpdir(), 'openreel-lex-'))
   try {
     runLexCli(tmp)
-    const expected = listFilesRelative(tmp)
-    const actual = listFilesRelative(generatedDir)
+    const expected = readFilesRelative(tmp)
+    const actual = readFilesRelative(generatedDir)
     const stale: string[] = []
     for (const [file, contents] of expected) {
       const current = actual.get(file)
@@ -200,8 +194,7 @@ const invokedDirectly =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href
 
 if (invokedDirectly) {
-  const command = process.argv[2]
-  switch (command) {
+  switch (process.argv[2]) {
     case 'validate':
       runValidate()
       break

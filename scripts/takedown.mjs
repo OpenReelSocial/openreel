@@ -17,9 +17,7 @@
 //   AWS_PROFILE=openreel-dev PUBLIC_URL=https://dev.openreel.social SUBJECT=... make takedown
 // or pass PDS_ADMIN_PASSWORD yourself. Locally it is in .env.
 
-import { Buffer } from 'node:buffer'
-
-import { adminPassword, endpoints, jsonRequest } from './lib/atproto.mjs'
+import { adminPassword, basicAuth, endpoints, jsonRequest } from './lib/atproto.mjs'
 
 const subject = (process.env.SUBJECT ?? '').trim()
 const applied = !['1', 'true', 'yes'].includes((process.env.REVERSE ?? '').toLowerCase())
@@ -34,7 +32,7 @@ if (!isDid && !isUri) {
   throw new Error('set SUBJECT to an account DID (did:plc:...) or a record AT-URI (at://...)')
 }
 
-const authorization = `Basic ${Buffer.from(`admin:${adminPassword()}`).toString('base64')}`
+const authorization = basicAuth(adminPassword())
 
 /** The PDS wants a strongRef for a record; its admin view has the CID even once taken down. */
 async function subjectRef() {

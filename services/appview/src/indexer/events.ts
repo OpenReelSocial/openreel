@@ -1,3 +1,5 @@
+import { isRecord } from '../is-record.ts'
+
 /**
  * The subset of Jetstream's JSON event stream the indexer consumes
  * (https://github.com/bluesky-social/jetstream). Anything else is ignored.
@@ -21,6 +23,10 @@ export interface CommitEvent extends BaseEvent {
   }
 }
 
+export function commitUri({ did, commit }: CommitEvent): string {
+  return `at://${did}/${commit.collection}/${commit.rkey}`
+}
+
 export interface IdentityEvent extends BaseEvent {
   kind: 'identity'
   identity: { did: string; handle?: string }
@@ -29,10 +35,6 @@ export interface IdentityEvent extends BaseEvent {
 export interface AccountEvent extends BaseEvent {
   kind: 'account'
   account: { did: string; active: boolean; status?: string }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function parseEvent(payload: string): JetstreamEvent | undefined {

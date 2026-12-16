@@ -84,7 +84,7 @@ public enum ModerationPolicy {
             if label.neg == true {
                 active[key] = nil
             } else {
-                if active[key] == nil, !order.contains(key) { order.append(key) }
+                if !order.contains(key) { order.append(key) }
                 active[key] = label
             }
         }

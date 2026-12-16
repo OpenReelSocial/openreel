@@ -9,7 +9,7 @@ function gcd(a: number, b: number): number {
 }
 
 /** Public URLs of a blob's renditions; layout matches the media service's store. */
-export function mediaUrls(
+function mediaUrls(
   mediaPublicUrl: string,
   did: string,
   videoCid: string,
@@ -101,14 +101,10 @@ export async function hydratePosts(
       's.comment_count',
     ])
     .where('p.uri', 'in', uris)
-    .where((eb) =>
-      bluesky === undefined
-        ? eb.and([eb('p.source', '=', 'openreel'), eb('m.status', '=', 'ready')])
-        : eb.or([
-            eb.and([eb('p.source', '=', 'openreel'), eb('m.status', '=', 'ready')]),
-            eb('p.source', '=', 'bluesky'),
-          ]),
-    )
+    .where((eb) => {
+      const ready = eb.and([eb('p.source', '=', 'openreel'), eb('m.status', '=', 'ready')])
+      return bluesky === undefined ? ready : eb.or([ready, eb('p.source', '=', 'bluesky')])
+    })
     .$if(listedOnly, (qb) => qb.where('p.visibility', '=', 'public'))
   const rows = await purpose('Hydrate post views for skeleton', () => query.execute())
 

@@ -45,7 +45,6 @@ public protocol HTTPTransport: Sendable {
 }
 
 extension HTTPTransport {
-    /// Transports that cannot report progress just send.
     public func send(_ request: URLRequest, uploadProgress: UploadProgressHandler?) async throws -> HTTPResponse {
         try await send(request)
     }
@@ -91,7 +90,6 @@ public struct URLSessionTransport: HTTPTransport {
     }
 }
 
-/// Per-task delegate forwarding `didSendBodyData` to a progress handler.
 private final class UploadProgressDelegate: NSObject, URLSessionTaskDelegate, Sendable {
     let handler: UploadProgressHandler
 

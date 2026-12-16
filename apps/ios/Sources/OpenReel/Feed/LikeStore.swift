@@ -2,29 +2,23 @@ import Foundation
 import Observation
 import OpenReelATProto
 
-/// The signed-in viewer's likes, kept as `social.openreel.engagement.like`
-/// records in their own repository. Which posts the viewer likes is read from
-/// that repository, not the AppView; the counts come from the AppView, which
-/// learns of a like a moment after it is written, so this adds the viewer's
-/// own change on top until the count it was applied to moves.
+/// Which posts the viewer likes is read from their own repository, not the
+/// AppView. The AppView's counts lag a new like, so the viewer's own change is
+/// added on top until the count it was applied to moves.
 @MainActor
 @Observable
 final class LikeStore {
     /// Like record URIs by liked post URI. An empty list is a like still
-    /// being written. Usually one record per post, but another client could
-    /// have written more; unliking deletes them all.
+    /// being written. Another client could have written several; unliking
+    /// deletes them all.
     private(set) var likes: [String: [String]] = [:]
-    /// The viewer's change to a post's count, and the AppView count it was
-    /// made against.
     private var adjustments: [String: Adjustment] = [:]
 
-    /// Posts with a write in flight; taps on them wait for it to land.
     @ObservationIgnored private var pending: Set<String> = []
-    /// The account whose likes are loaded.
     @ObservationIgnored private var loadedDID: String?
 
     private let auth: AuthController
-    /// Stop reading after this many pages of 100.
+    /// Pages of 100.
     private static let maxPages = 20
 
     private struct Adjustment {
@@ -47,8 +41,7 @@ final class LikeStore {
         return max(0, reel.likeCount + adjustment.delta)
     }
 
-    /// Loads the signed-in account's likes from its repository, and forgets
-    /// those of an account that signed out. Call whenever the account changes.
+    /// Call whenever the account changes.
     func sync() async {
         let did = auth.session?.did.rawValue
         guard did != loadedDID else { return }
@@ -95,9 +88,6 @@ final class LikeStore {
         }
     }
 
-    /// The write is tied to `account`: it is not sent once that account signs
-    /// out, and a result arriving after the likes shown became another
-    /// account's is dropped.
     private func like(_ reel: Reel, as account: DID) {
         likes[reel.id] = []
         adjust(reel, by: 1)
@@ -131,7 +121,6 @@ final class LikeStore {
             do {
                 try await ATProtoSessionManager.withAccount(account) {
                     for uri in uris {
-                        // at://<did>/<collection>/<rkey>
                         guard let rkey = uri.split(separator: "/").last else { continue }
                         try await manager.deleteRecord(collection: LikeRecord.collection, rkey: String(rkey))
                     }

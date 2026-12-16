@@ -1,9 +1,7 @@
-"""Frame sampling from a published HLS rendition with ffmpeg.
+"""Frame sampling with ffmpeg from the lowest-bandwidth published HLS variant.
 
-The classifier reads what viewers would watch, over HTTP from the media CDN,
-so it works the same against local nginx and CloudFront and never touches the
-media store. It picks the lowest-bandwidth variant (the 360p H.264 rendition
-when the source was that large) to keep download and decode cheap.
+It reads what viewers would watch, over HTTP from the media CDN, so it works
+the same against local nginx and CloudFront and never touches the media store.
 """
 
 from __future__ import annotations
@@ -38,7 +36,6 @@ def playlist_url(media_url: str, author_did: str, video_cid: str) -> str:
 
 
 def parse_variants(playlist: str) -> list[Variant]:
-    """Variants of a multivariant playlist, in file order."""
     variants: list[Variant] = []
     pending: int | None = None
     for raw in playlist.splitlines():
@@ -88,10 +85,7 @@ def sample_frames(
     duration_ms: int | None,
     timeout_s: float,
 ) -> list[Image.Image]:
-    """Decodes `count` frames spread evenly over the video, as RGB images.
-
-    One single-threaded ffmpeg pass: the shared host's CPUs also transcode.
-    """
+    # One single-threaded ffmpeg pass: the shared host's CPUs also transcode.
     duration_s = (duration_ms or 0) / 1000
     rate = count / duration_s if duration_s > 0 else 1.0
     with tempfile.TemporaryDirectory(prefix="classifier-") as work:

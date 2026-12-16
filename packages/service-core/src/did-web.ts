@@ -11,7 +11,6 @@ const WEB_DID =
 /** DID documents are small; anything larger is refused unread. */
 const MAX_DOCUMENT_BYTES = 64 * 1024
 
-/** The hostname a supported `did:web` names, or `undefined` if it is not one. */
 export function didWebHost(did: string): string | undefined {
   const host = WEB_DID.exec(did)?.[1]
   return host !== undefined && host.length <= 253 ? host : undefined
@@ -87,7 +86,6 @@ interface Resolver {
   resolve(did: string): Promise<AtprotoIdentity>
 }
 
-/** Resolves `did:plc` through the PLC directory and `did:web` through `web`, if given. */
 export class DidResolver implements Resolver {
   readonly #plc: Resolver
   readonly #web: Resolver | undefined

@@ -29,7 +29,15 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { endpoints, jsonRequest, session, uploadBlob, xrpcPost } from './lib/atproto.mjs'
+import {
+  createRecord,
+  endpoints,
+  getFeed,
+  jsonRequest,
+  session,
+  trim,
+  uploadBlob,
+} from './lib/atproto.mjs'
 import { authorFeed, waitForPlayable } from './lib/pipeline.mjs'
 import { checkPlayback } from './lib/playback.mjs'
 import { createReport } from './lib/report.mjs'
@@ -37,7 +45,6 @@ import { generateClip, probe } from './lib/video.mjs'
 
 const { pdsUrl, appviewUrl, plcUrl } = endpoints()
 const timeoutMs = Number(process.env.INTEROP_TIMEOUT_SECONDS ?? 300) * 1000
-const trim = (url) => url?.replace(/\/+$/, '')
 const pds2Url = trim(process.env.PDS2_URL)
 const pds2Endpoint = trim(process.env.PDS2_ENDPOINT) ?? pds2Url
 const report = createReport()
@@ -67,15 +74,6 @@ function fullRecord(blob, { durationMs, aspectRatio }, caption) {
   }
 }
 
-function createRecord(baseUrl, account, record) {
-  return xrpcPost(
-    baseUrl,
-    'com.atproto.repo.createRecord',
-    { repo: account.did, collection: COLLECTION, record },
-    account.accessJwt,
-  )
-}
-
 console.log(`PDS ${pdsUrl}\nAppView ${appviewUrl}\nPLC ${plcUrl}`)
 if (pds2Url) console.log(`Second PDS ${pds2Url} (DID documents should name ${pds2Endpoint})`)
 console.log('')
@@ -88,7 +86,7 @@ let invalidUri
 await report.check('PDS stores a video.post missing its video blob', async () => {
   // The PDS does not know OpenReel's Lexicon, so it stores the record as-is
   // and puts it on the firehose; rejecting it is the AppView's job.
-  const { uri } = await createRecord(pdsUrl, account, {
+  const { uri } = await createRecord(pdsUrl, account, COLLECTION, {
     $type: COLLECTION,
     caption: 'interop: this record has no video and must not be indexed',
     durationMs: 3000,
@@ -108,7 +106,12 @@ const caption = `interop valid post ${new Date().toISOString()}`
 let validUri
 await report.check('PDS stores a valid video.post written with plain XRPC', async () => {
   const blob = await uploadBlob(pdsUrl, account, valid.bytes, 'video/mp4')
-  const { uri } = await createRecord(pdsUrl, account, fullRecord(blob, valid.probe, caption))
+  const { uri } = await createRecord(
+    pdsUrl,
+    account,
+    COLLECTION,
+    fullRecord(blob, valid.probe, caption),
+  )
   validUri = uri
   return uri
 })
@@ -139,8 +142,7 @@ if (item) {
 if (invalidUri) {
   await report.check('invalid post is in neither getFeed nor getAuthorFeed', async () => {
     // The valid post was written after it, so by now the indexer has passed it.
-    const feed = (await jsonRequest(`${appviewUrl}/xrpc/social.openreel.feed.getFeed?limit=100`))
-      .feed
+    const { feed } = await getFeed(appviewUrl, 100)
     const author = await authorFeed(appviewUrl, account.did)
     if (feed.some((p) => p.uri === invalidUri)) throw new Error('getFeed serves it')
     if (author.some((p) => p.uri === invalidUri)) throw new Error('getAuthorFeed serves it')
@@ -219,7 +221,12 @@ if (!pds2Url) {
       await report.check('second PDS: post a video', async () => {
         const blob = await uploadBlob(pds2Url, account2, other.bytes, 'video/mp4')
         uri2 = (
-          await createRecord(pds2Url, account2, fullRecord(blob, other.probe, 'interop pds2'))
+          await createRecord(
+            pds2Url,
+            account2,
+            COLLECTION,
+            fullRecord(blob, other.probe, 'interop pds2'),
+          )
         ).uri
         return uri2
       })

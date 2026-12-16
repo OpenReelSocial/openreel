@@ -266,24 +266,9 @@ public struct VideoFeedPage: Decodable, Sendable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        // Decode posts one at a time so one malformed view drops that post,
-        // not the page.
-        var items = try container.nestedUnkeyedContainer(forKey: .feed)
-        var posts: [VideoPostView] = []
-        while !items.isAtEnd {
-            if let post = try? items.decode(VideoPostView.self) {
-                posts.append(post)
-            } else {
-                _ = try items.decode(Skip.self)
-            }
-        }
-        feed = posts
+        // One malformed view drops that post, not the page.
+        feed = try container.decode([Lenient<VideoPostView>].self, forKey: .feed).compactMap(\.value)
         cursor = try container.decodeIfPresent(String.self, forKey: .cursor)
-    }
-
-    /// Consumes one array element of any shape.
-    private struct Skip: Decodable {
-        init(from decoder: Decoder) throws {}
     }
 }
 
@@ -313,18 +298,22 @@ public struct AppViewClient: Sendable {
     /// the subscribed labelers' labels.
     func query<Output: Decodable>(_ nsid: String, parameters: [String: String], extraHeaders: [String: String] = [:],
                                   as type: Output.Type) async throws -> Output {
-        try await xrpc.query(nsid, parameters: parameters, headers: headers.merging(extraHeaders) { _, extra in extra }, as: type)
+        try await xrpc.query(nsid, parameters: parameters, headers: headers(adding: extraHeaders), as: type)
     }
 
     /// A read whose parameters repeat a name, such as an array parameter.
     func query<Output: Decodable>(_ nsid: String, queryItems: [URLQueryItem], extraHeaders: [String: String] = [:],
                                   as type: Output.Type) async throws -> Output {
-        try await xrpc.query(nsid, queryItems: queryItems, headers: headers.merging(extraHeaders) { _, extra in extra },
-                             as: type)
+        try await xrpc.query(nsid, queryItems: queryItems, headers: headers(adding: extraHeaders), as: type)
     }
 
-    private var headers: [String: String] {
-        LabelerSubscription.headerValue(labelers).map { [LabelerSubscription.acceptLabelersHeader: $0] } ?? [:]
+    private func headers(adding extra: [String: String]) -> [String: String] {
+        let labelerHeaders = LabelerSubscription.headerValue(labelers).map { [LabelerSubscription.acceptLabelersHeader: $0] } ?? [:]
+        return labelerHeaders.merging(extra) { _, extra in extra }
+    }
+
+    static func bearer(_ token: String?) -> [String: String] {
+        token.map { ["Authorization": "Bearer \($0)"] } ?? [:]
     }
 
     public var serviceURL: URL { xrpc.serviceURL }
@@ -344,8 +333,7 @@ public struct AppViewClient: Sendable {
         if let feed { parameters["feed"] = feed }
         if let limit { parameters["limit"] = String(limit) }
         if let cursor { parameters["cursor"] = cursor }
-        let headers = serviceAuth.map { ["Authorization": "Bearer \($0)"] } ?? [:]
-        return try await query(Self.getFeedNSID, parameters: parameters, extraHeaders: headers, as: VideoFeedPage.self)
+        return try await query(Self.getFeedNSID, parameters: parameters, extraHeaders: Self.bearer(serviceAuth), as: VideoFeedPage.self)
     }
 
     /// The feeds this AppView offers, default first, with how each ranks.

@@ -89,7 +89,7 @@ const STYLES = `
   a { color: inherit; }
 `
 
-/** Renders the status page. Self-contained: no build step, no assets, no client JS. */
+/** Self-contained: no build step, no assets, no client JS. */
 export function renderStatusPage(report: StatusReport, refreshSeconds: number): string {
   const down = report.results.filter((r) => r.status === 'down')
   const banner = report.allUp

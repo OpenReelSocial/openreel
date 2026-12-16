@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The app's top-level sections, in tab bar order.
 enum AppTab: CaseIterable, Identifiable {
     case home
     case discover
@@ -32,13 +31,8 @@ enum AppTab: CaseIterable, Identifiable {
     }
 }
 
-/// The sections side by side as full-screen pages: swipe sideways anywhere
-/// to move between neighbors, or tap the tab bar to jump. Pages stay alive
-/// off screen, so the feed keeps its place.
-///
 /// A horizontal paging scroll view rather than `TabView`, which only swipes
-/// in its page style and then has no tab bar. Vertical swipes still reach
-/// the feed's own scroll view.
+/// in its page style and then has no tab bar. Pages stay alive off screen.
 struct MainTabView<Page: View>: View {
     @Binding var selection: AppTab
     /// Holds the pages still while a gesture inside one needs the finger.
@@ -46,7 +40,6 @@ struct MainTabView<Page: View>: View {
     var badgedTab: AppTab?
     @ViewBuilder let page: (AppTab) -> Page
 
-    /// The page scrolled into view; drives and follows `selection`.
     @State private var scrolledTab: AppTab?
 
     var body: some View {
@@ -78,11 +71,9 @@ struct MainTabView<Page: View>: View {
         .onChange(of: scrolledTab) { _, tab in
             if let tab, tab != selection { selection = tab }
         }
-        // A tab-bar tap jumps straight to its page. An animated slide across
-        // several pages could be stopped by a touch on the moving pages,
-        // which then snapped back to where they started while `selection`
-        // and `scrolledTab` already named the new tab, leaving the tab bar
-        // on one section and the screen on another.
+        // Not animated: a touch could stop a slide across several pages and
+        // snap it back, leaving the tab bar on one section and the screen on
+        // another.
         .onChange(of: selection) { _, tab in
             if tab != scrolledTab {
                 scrolledTab = tab
@@ -91,11 +82,9 @@ struct MainTabView<Page: View>: View {
     }
 }
 
-/// Black tab bar matching the Mono theme: white for the selected tab, gray
-/// for the rest.
 struct MonoTabBar: View {
     @Binding var selection: AppTab
-    /// Marked with a dot, e.g. Profile when the server is unreachable.
+    /// Marked with a dot.
     var badgedTab: AppTab?
 
     var body: some View {
@@ -140,7 +129,6 @@ struct MonoTabBar: View {
     }
 }
 
-/// Stand-in for sections that don't exist yet.
 struct PlaceholderTabView: View {
     let tab: AppTab
 

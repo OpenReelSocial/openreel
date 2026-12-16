@@ -84,7 +84,6 @@ public actor AccountMigrator {
         self.now = now
     }
 
-    /// Reads a saved move, if any.
     @discardableResult
     public func load() throws -> AccountMigrationState? {
         state = try store.load()
@@ -156,7 +155,6 @@ public actor AccountMigrator {
                 parameters: ["aud": destination.serviceDID, "lxm": Self.createAccountNSID],
                 as: ServiceAuthOutput.self
             )
-            let invite = inviteCode?.trimmingCharacters(in: .whitespacesAndNewlines)
             var request = try XRPC.procedureRequest(
                 service: destination.url,
                 nsid: Self.createAccountNSID,
@@ -165,7 +163,7 @@ public actor AccountMigrator {
                     handle: handle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
                     email: email.trimmingCharacters(in: .whitespacesAndNewlines),
                     password: password,
-                    inviteCode: invite?.isEmpty == false ? invite : nil
+                    inviteCode: inviteCode?.trimmedNonEmpty
                 )
             )
             request.setValue("Bearer \(serviceAuth.token)", forHTTPHeaderField: "Authorization")
@@ -234,8 +232,8 @@ public actor AccountMigrator {
     public func verify() async throws -> MigrationVerification {
         let current = try requireState()
         let latest = try XRPC.decode(
-            try await http.get(XRPC.queryRequest(service: current.sourcePDS, nsid: Self.getLatestCommitNSID,
-                                                 parameters: ["did": current.did.rawValue]).url!),
+            try await http.send(XRPC.queryRequest(service: current.sourcePDS, nsid: Self.getLatestCommitNSID,
+                                                  parameters: ["did": current.did.rawValue])),
             as: LatestCommitOutput.self
         )
         let status = try await destinationStatus()
@@ -390,8 +388,8 @@ public actor AccountMigrator {
     private func copyRound(progress: @Sendable (MigrationCopyStage) -> Void) async throws {
         let current = try requireState()
         progress(.repository)
-        let repoURL = XRPC.queryRequest(service: current.sourcePDS, nsid: Self.getRepoNSID,
-                                        parameters: ["did": current.did.rawValue]).url!
+        let repoURL = XRPC.endpoint(service: current.sourcePDS, nsid: Self.getRepoNSID)
+            .appendingQueryItems(["did": current.did.rawValue])
         let repo = try await http.get(repoURL, accept: "application/vnd.ipld.car")
         try XRPC.ensureSuccess(repo)
         var importRequest = XRPC.procedureRequest(service: current.destination.url, nsid: Self.importRepoNSID)
@@ -414,8 +412,8 @@ public actor AccountMigrator {
             )
             for blob in page.blobs {
                 try Task.checkCancellation()
-                let blobURL = XRPC.queryRequest(service: current.sourcePDS, nsid: Self.getBlobNSID,
-                                                parameters: ["did": current.did.rawValue, "cid": blob.cid]).url!
+                let blobURL = XRPC.endpoint(service: current.sourcePDS, nsid: Self.getBlobNSID)
+                    .appendingQueryItems(["did": current.did.rawValue, "cid": blob.cid])
                 let source = try await http.get(blobURL, accept: "*/*")
                 try XRPC.ensureSuccess(source)
                 var upload = XRPC.procedureRequest(service: current.destination.url, nsid: ATProtoSessionManager.uploadBlobNSID)

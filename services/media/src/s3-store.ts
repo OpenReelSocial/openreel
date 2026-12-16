@@ -26,25 +26,20 @@ const CONTENT_TYPES: Record<string, string> = {
 /** Keys are (author DID, blob CID), so an object never changes once written. */
 const CACHE_CONTROL = 'public, max-age=31536000, immutable'
 
-/** Entry point readers fetch first; uploaded only once everything it references exists. */
 const PLAYLIST = 'playlist.m3u8'
 
 const UPLOAD_CONCURRENCY = 8
 
-export function contentTypeFor(path: string): string {
+function contentTypeFor(path: string): string {
   const type = CONTENT_TYPES[extname(path)]
   if (type === undefined) throw new Error(`no content type for media file ${path}`)
   return type
 }
 
 /**
- * Publishes renditions to `s3://<bucket>/<did>/<cid>/...`, served by CloudFront
- * on AWS (ADR-0007). Keys use the raw DID (`did:plc:...`): the AppView
- * percent-encodes it in URLs and S3 decodes the path before lookup.
- *
- * Re-publishing a key overwrites its objects one by one. Files an older
- * rendition set had and the new one lacks are left behind, unreferenced by
- * the new playlist.
+ * Keys use the raw DID (`did:plc:...`): the AppView percent-encodes it in URLs
+ * and S3 decodes the path before lookup. Re-publishing overwrites objects one
+ * by one; files only the older rendition set had are left behind, unreferenced.
  */
 export class S3MediaStore implements MediaStore {
   readonly name = 's3'
@@ -102,7 +97,6 @@ export class S3MediaStore implements MediaStore {
     await rm(workDir, { recursive: true, force: true })
   }
 
-  /** Lists the key's objects a page (up to 1000) at a time and deletes each page. */
   async remove(did: string, cid: string): Promise<void> {
     assertSafeKey(did, cid)
     for (;;) {

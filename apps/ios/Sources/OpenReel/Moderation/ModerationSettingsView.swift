@@ -1,8 +1,6 @@
 import OpenReelATProto
 import SwiftUI
 
-/// Content filters for each label category, and the moderation services the
-/// app listens to. Opened from Account.
 struct ModerationSettingsView: View {
     let moderation: ModerationController
 

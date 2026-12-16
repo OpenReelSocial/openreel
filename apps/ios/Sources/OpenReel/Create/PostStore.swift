@@ -5,27 +5,19 @@ import PhotosUI
 import SwiftUI
 import UIKit
 
-/// Posting a video from the Create tab: loading the picked or recorded video,
-/// uploading it with a `social.openreel.video.post` record, then waiting
-/// until the AppView serves it (the media pipeline transcodes it to HLS
-/// first), and following its screening (`screening`) where the AppView
-/// screens. Lives as long as the tab view, so an upload continues while the
-/// user watches the feed.
+/// Lives as long as the tab view, so an upload continues while the user
+/// watches the feed.
 @MainActor
 @Observable
 final class PostStore {
     enum Phase: Equatable {
         case idle
-        /// Copying the video out of Photos (or taking the recorded file) and
-        /// reading its metadata.
         case loading
-        /// A video is picked or recorded; the user is writing the caption.
         case ready
         /// Fraction of the video sent.
         case uploading(Double)
-        /// The record is written; waiting for the post to show up in the feed.
+        /// Waiting for the post to show up in the feed.
         case processing(uri: String)
-        /// The post plays in the feed.
         case posted(uri: String)
         /// Not in the feed after `processingTimeout`; it may still appear.
         case slowProcessing(uri: String)
@@ -36,20 +28,17 @@ final class PostStore {
 
     private(set) var phase: Phase = .idle
     private(set) var video: PickedVideo?
-    /// Shown under the form; the picked video and caption are kept to retry.
+    /// The picked video and caption are kept to retry.
     private(set) var errorMessage: String?
-    /// The session expired; posting needs a new sign-in.
     private(set) var needsSignIn = false
     var caption = ""
     var tagsText = ""
-    /// Content warnings the author puts on the post, written as self-labels.
+    /// Written as self-labels.
     var contentWarnings: Set<ContentCategory> = []
-    /// Whether feeds may show the post. Unlisted posts are still public.
+    /// Unlisted posts are still public.
     var visibility: PostVisibility = .public
-    /// The visibility of the post being processed or just posted, for the
-    /// confirmation (the form's own value resets once the record is written).
+    /// The form's own value resets once the record is written.
     private(set) var postedVisibility: PostVisibility = .public
-    /// Where the post being processed or just posted stands in screening;
     /// `nil` until known, and always from an AppView that does not screen.
     private(set) var screening: ModerationState?
 
@@ -60,10 +49,8 @@ final class PostStore {
     private let appView: AppViewClient
     private let authorTokens: AuthorTokens
 
-    /// Transcoding a short clip takes seconds; give up waiting after this.
     private static let processingTimeout: TimeInterval = 180
     private static let pollInterval: Duration = .seconds(2)
-    /// Once it plays, how long to keep asking whether screening finished.
     private static let screeningTimeout: TimeInterval = 300
     private static let screeningPollInterval: Duration = .seconds(5)
 
@@ -97,15 +84,11 @@ final class PostStore {
         }
     }
 
-    /// A take from the in-app camera. The store owns the file from here on,
-    /// as it does a copy from Photos, and deletes it when it is posted or
-    /// discarded.
+    /// The store owns the file from here on.
     func load(recordingAt url: URL) {
         beginLoading { url }
     }
 
-    /// Validates and reads the file `source` provides, the same way whether
-    /// it came from Photos or the camera.
     private func beginLoading(_ source: @escaping () async throws -> URL) {
         loadTask?.cancel()
         postTask?.cancel()
@@ -117,9 +100,7 @@ final class PostStore {
         loadTask = Task {
             do {
                 let original = try await source()
-                // Posted videos are public files, so what the camera or Photos
-                // embedded (where, when, which device) is removed first. The
-                // cheap checks run before the rewrite, which is a full copy.
+                // The cheap checks run before the rewrite, which is a full copy.
                 let fileURL: URL
                 do {
                     try PickedVideo.validateFile(at: original)
@@ -146,7 +127,6 @@ final class PostStore {
         }
     }
 
-    /// Back to an empty form, e.g. to post another video.
     func reset() {
         loadTask?.cancel()
         postTask?.cancel()
@@ -201,9 +181,6 @@ final class PostStore {
             let output: CreateRecordOutput
             do {
                 let data = try Data(contentsOf: video.fileURL, options: .alwaysMapped)
-                // The upload and the record are sent only while the account
-                // that wrote the draft is signed in (ContentView also resets
-                // the draft when the account changes).
                 output = try await ATProtoSessionManager.withAccount(account) {
                     try await manager.postVideo(
                         data,
@@ -248,19 +225,15 @@ final class PostStore {
         phase = .uploading(fraction)
     }
 
-    /// Polls the author's own feed until the AppView hydrates the post,
-    /// which it does only once its HLS renditions exist, public or unlisted.
-    /// Read with service auth, the post carries its screening state. Until it
-    /// plays, also asks for the state directly, since moderation can stop a
-    /// post that never plays (a known-bad match, a failed transcode).
+    /// The AppView hydrates the post only once its HLS renditions exist. Until
+    /// it plays, also asks for the screening state directly, since moderation
+    /// can stop a post that never plays.
     private func waitUntilPlayable(_ uri: String, since started: Date) async {
-        // at://<did>/<collection>/<rkey>
         let author = uri.dropFirst("at://".count).split(separator: "/").first.map(String.init) ?? ""
         var asksForStates = true
         while Date().timeIntervalSince(started) < Self.processingTimeout {
             try? await Task.sleep(for: Self.pollInterval)
             guard !Task.isCancelled, phase == .processing(uri: uri) else { return }
-            // A failed poll (offline for a moment) just waits for the next.
             let page = try? await authorTokens.authorFeed(appView, actor: author, limit: 30)
             if let post = page?.feed.first(where: { $0.uri == uri }) {
                 guard phase == .processing(uri: uri) else { return }
@@ -287,8 +260,6 @@ final class PostStore {
         if phase == .processing(uri: uri) { phase = .slowProcessing(uri: uri) }
     }
 
-    /// After the post plays, keeps asking while screening is pending, so the
-    /// confirmation can say how it came out.
     private func followScreening(_ uri: String) async {
         let started = Date()
         while screening == .pending, Date().timeIntervalSince(started) < Self.screeningTimeout {
@@ -300,8 +271,6 @@ final class PostStore {
             }
         }
     }
-
-    // MARK: - Errors
 
     static func message(for error: Error) -> String {
         switch error {

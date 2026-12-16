@@ -1,13 +1,8 @@
 /**
- * The debug system map: OpenReel's servers, drawn by who owns the data, with
- * each request, firehose event, and transcode job replayed step by step. For
- * local development and demos. Static HTML; the script reads two endpoints:
- *
- * - `/debug/api/stream`: assembled traces, as
- *   server-sent events (services must run with DEBUG_QUERY_TAP=1);
- * - `/debug/api/snapshot`: row counts for the tables on the map, polled.
- *
- * Everything from the server is inserted with textContent, never as HTML.
+ * The debug system map. Static HTML; the script reads `/debug/api/stream`
+ * (needs services running with DEBUG_QUERY_TAP=1) and polls
+ * `/debug/api/snapshot`. Everything from the server is inserted with
+ * textContent, never as HTML.
  */
 export function renderDebugPage(databaseConfigured: boolean): string {
   return `<!doctype html>

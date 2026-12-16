@@ -1,18 +1,4 @@
-"""Acting on verdicts: Ozone moderation events and AppView takedowns.
-
-Every outcome is a `tools.ozone.moderation.emitEvent` on the baseline
-labeler (ADR-0009), authenticated with Ozone's admin password:
-
-- safe   → `modEventLabel` creating `safe`, which Ozone signs and publishes
-           on `subscribeLabels` like any moderator label.
-- review → `modEventReport`, which opens the subject in Ozone's review queue
-           with the candidate label and score in the comment (`reasonSexual`),
-           or, when only the speech screen flagged it, the matched terms and
-           a transcript excerpt (`reasonRude`).
-- block  → `modEventTakedown` with the video blob (Ozone also applies
-           `!takedown` and pushes the blob takedown to the PDS), and, when
-           configured, `com.atproto.admin.updateSubjectStatus` on the AppView
-           so the post leaves feeds and its renditions are deleted at once.
+"""Acting on verdicts: Ozone moderation events (ADR-0009) and AppView takedowns.
 
 Each event carries an `externalId` derived from the model and blob, so a
 retried or replayed event is refused as `DuplicateExternalId` instead of
@@ -50,6 +36,10 @@ class Moderator(Protocol):
 
 def basic_auth(password: str) -> str:
     return "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
+
+
+def _strong_ref(post: Post) -> dict[str, str]:
+    return {"$type": "com.atproto.repo.strongRef", "uri": post.uri, "cid": post.cid}
 
 
 def _post(client: httpx.Client, url: str, auth: str, body: dict[str, Any]) -> None:
@@ -101,7 +91,7 @@ class OzoneModerator:
     ) -> None:
         body: dict[str, Any] = {
             "event": event,
-            "subject": {"$type": "com.atproto.repo.strongRef", "uri": post.uri, "cid": post.cid},
+            "subject": _strong_ref(post),
             "createdBy": self._created_by,
             "modTool": {"name": TOOL_NAME, "meta": meta},
             "externalId": external_id,
@@ -174,6 +164,7 @@ class OzoneModerator:
 
     def block(self, post: Post, video_cid: str, verdict: Verdict) -> None:
         match = verdict.hash_match
+        ref = f"{TOOL_NAME}:block:{video_cid}"
         self._emit(
             post,
             video_cid,
@@ -182,7 +173,7 @@ class OzoneModerator:
                 "comment": f"Automated block: {verdict.summary()}",
                 "policies": ["known-bad-hash"],
             },
-            f"{TOOL_NAME}:block:{video_cid}",
+            ref,
             {
                 "frames": verdict.frames,
                 "listedHash": match.listed_hash if match else None,
@@ -195,14 +186,7 @@ class OzoneModerator:
                 self._client,
                 f"{self._appview_url}/xrpc/com.atproto.admin.updateSubjectStatus",
                 self._appview_auth,
-                {
-                    "subject": {
-                        "$type": "com.atproto.repo.strongRef",
-                        "uri": post.uri,
-                        "cid": post.cid,
-                    },
-                    "takedown": {"applied": True, "ref": f"{TOOL_NAME}:block:{video_cid}"},
-                },
+                {"subject": _strong_ref(post), "takedown": {"applied": True, "ref": ref}},
             )
 
     def report_unclassifiable(self, post: Post, video_cid: str, error: str) -> None:

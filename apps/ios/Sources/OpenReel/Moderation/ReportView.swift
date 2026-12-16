@@ -1,7 +1,6 @@
 import OpenReelATProto
 import SwiftUI
 
-/// Something the viewer can report, with how to describe it.
 struct ReportTarget: Hashable {
     let title: String
     let subject: ReportSubject
@@ -15,13 +14,9 @@ struct ReportTarget: Hashable {
     }
 }
 
-/// Reports a reel, a comment, or an author
-/// (`com.atproto.moderation.createReport`). Opened from the reel's action fan
-/// and from a comment's menu.
 struct ReportView: View {
-    /// What the viewer can choose to report, the first selected.
+    /// The first is selected.
     let targets: [ReportTarget]
-    /// Who is reported, for the confirmation.
     let authorHandle: String
     let moderation: ModerationController
 

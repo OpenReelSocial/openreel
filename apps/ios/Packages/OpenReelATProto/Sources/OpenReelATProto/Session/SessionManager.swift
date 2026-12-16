@@ -153,12 +153,7 @@ public actor ATProtoSessionManager {
 
         let expectedIdentity: ResolvedIdentity?
         let server: AuthorizationServerMetadata
-        var parameters: [String: String] = [
-            "response_type": "code",
-            "redirect_uri": redirectURI,
-            "scope": scope,
-            "code_challenge_method": PKCE.codeChallengeMethod,
-        ]
+        var parameters: [String: String] = [:]
         switch input {
         case let .identity(identifier):
             let identity = try await identityResolver.resolveIdentity(identifier)
@@ -193,28 +188,25 @@ public actor ATProtoSessionManager {
         guard server.supportsAccountCreation else {
             throw ATProtoError.accountCreationUnsupported(server: host.hostName ?? host.absoluteString)
         }
-        let redirectURI = redirectURI ?? client.redirectURI
-        let scope = client.scope
         return try await pushAuthorization(
-            [
-                "response_type": "code",
-                "redirect_uri": redirectURI,
-                "scope": scope,
-                "code_challenge_method": PKCE.codeChallengeMethod,
-                "prompt": "create",
-            ],
-            server: server, expectedIdentity: nil, redirectURI: redirectURI, scope: scope
+            ["prompt": "create"],
+            server: server, expectedIdentity: nil, redirectURI: redirectURI ?? client.redirectURI, scope: client.scope
         )
     }
 
-    /// Adds PKCE and `state`, pushes the request, and builds the URL to open.
-    private func pushAuthorization(_ parameters: [String: String], server: AuthorizationServerMetadata,
+    /// Adds the common parameters, PKCE, and `state`, pushes the request, and
+    /// builds the URL to open.
+    private func pushAuthorization(_ extraParameters: [String: String], server: AuthorizationServerMetadata,
                                    expectedIdentity: ResolvedIdentity?, redirectURI: String,
                                    scope: String) async throws -> PendingAuthorization {
-        var parameters = parameters
         let key = keyFactory.makeKey()
         let pkce = PKCE.generate()
         let state = Data.random(count: 32).base64URLEncodedString()
+        var parameters = extraParameters
+        parameters["response_type"] = "code"
+        parameters["redirect_uri"] = redirectURI
+        parameters["scope"] = scope
+        parameters["code_challenge_method"] = PKCE.codeChallengeMethod
         parameters["state"] = state
         parameters["code_challenge"] = pkce.codeChallenge
 
@@ -402,7 +394,6 @@ public actor ATProtoSessionManager {
         }
     }
 
-    /// Throws unless the request's bound account, if any, is signed in.
     private func checkBoundAccount() throws {
         guard let expected = BoundAccount.did else { return }
         guard let current = session?.did, current == expected else {
@@ -410,8 +401,6 @@ public actor ATProtoSessionManager {
         }
     }
 
-    /// Sends, then sends again while the server asks for a new nonce, at
-    /// most `maxNonceRetries` more times.
     private func sendAnsweringNonces(_ request: URLRequest, session: OAuthSession,
                                      uploadProgress: UploadProgressHandler?) async throws -> HTTPResponse {
         try checkBoundAccount()

@@ -12,9 +12,7 @@ struct ContentView: View {
     @State private var playback = FeedPlaybackController()
     @State private var selectedTab = AppTab.home
     @State private var watchEvents: WatchEventRecorder
-    /// The signed-in account's profile, for the Profile tab.
     @State private var ownProfile: ProfileStore?
-    /// Another account's profile, open over the tabs.
     @State private var openProfile: ProfileStore?
 
     init() {
@@ -33,9 +31,8 @@ struct ContentView: View {
         ))
     }
 
-    /// Service-auth tokens that tell a feed generator who is asking, for
-    /// feeds such as Following. Signed out, or if the PDS will not issue one,
-    /// feeds are requested anonymously.
+    /// Tells a feed generator who is asking, for feeds such as Following.
+    /// Without a token, feeds are requested anonymously.
     private static func viewerToken(manager: ATProtoSessionManager) -> FeedStore.ViewerToken {
         let tokens = ServiceAuthTokens { audience, lxm, expiresAt in
             try await manager.getServiceAuth(audience: audience, lxm: lxm, expiresAt: expiresAt)
@@ -72,12 +69,9 @@ struct ContentView: View {
             playback.onWatchFinished = { recorder.record($0) }
             await auth.restore()
         }
-        // Hearts show the signed-in account's own likes.
         .task(id: auth.session?.did.rawValue) { await likes.sync() }
-        // Follow buttons and profile counts are the signed-in account's.
         .task(id: auth.session?.did.rawValue) { await follows.sync() }
-        // Nothing one account started carries over to the next: a draft,
-        // an upload in progress, or a feed built for the viewer.
+        // Nothing one account started carries over to the next.
         .onChange(of: auth.session?.did.rawValue) { _, _ in
             posts.reset()
             Task { await feed.accountDidChange() }
@@ -89,7 +83,6 @@ struct ContentView: View {
                                           displayHandle: session.handle.map { "@\($0.rawValue)" } ?? session.did.rawValue),
                     appView: Backend.current.appViewClient(),
                     moderation: moderation,
-                    // Your own videos show where they stand in screening.
                     authorTokens: AuthorTokens(manager: auth.manager, appView: Backend.current.appViewClient())
                 )
             }
@@ -126,15 +119,9 @@ struct ContentView: View {
                 PlaceholderTabView(tab: tab)
             }
         }
-        // Every page stays alive, so the feed plays only while it is the
-        // page on screen.
+        // Pages stay alive, so the feed pauses and the profile reloads here.
         .onChange(of: selectedTab, initial: true) { _, tab in
-            if tab == .home {
-                playback.resume(.hidden)
-            } else {
-                playback.suspend(.hidden)
-            }
-            // Pages stay alive, so the profile picks up new posts and counts here.
+            playback.setSuspended(.hidden, tab != .home)
             if tab == .profile, let ownProfile {
                 Task {
                     await follows.refreshProfile()
@@ -154,14 +141,7 @@ struct ContentView: View {
             )
             .preferredColorScheme(.dark)
         }
-        // The feed keeps its players and place underneath, paused.
-        .onChange(of: openProfile != nil) { _, isOpen in
-            if isOpen {
-                playback.suspend(.profile)
-            } else {
-                playback.resume(.profile)
-            }
-        }
+        .onChange(of: openProfile != nil) { _, isOpen in playback.setSuspended(.profile, isOpen) }
     }
 
     private var comments: CommentsFactory {
@@ -173,8 +153,7 @@ struct ContentView: View {
         return { recorder.record($0, context: "profile") }
     }
 
-    /// Opens an author's profile over the feed; the viewer's own goes to the
-    /// Profile tab instead.
+    /// The viewer's own profile goes to the Profile tab instead.
     private func showProfile(_ target: ProfileTarget) {
         if target.did == auth.session?.did.rawValue {
             selectedTab = .profile

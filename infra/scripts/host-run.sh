@@ -52,7 +52,6 @@ command_id="$(aws ssm send-command --region "$region" \
   --parameters "$(jq -n --arg c "$command" '{commands: [$c], executionTimeout: ["3600"]}')" \
   --query Command.CommandId --output text)"
 
-status=Pending
 while :; do
   sleep 5
   status="$(aws ssm get-command-invocation --region "$region" --command-id "$command_id" \

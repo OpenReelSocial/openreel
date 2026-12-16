@@ -88,7 +88,7 @@ public struct AuthorizationServerMetadata: Codable, Sendable, Equatable {
         if let supported = scopesSupported, !supported.contains("atproto") {
             throw ATProtoError.invalidServerMetadata("server does not offer the atproto scope")
         }
-        if client.isLoopbackClient == false, clientIdMetadataDocumentSupported != true {
+        if !client.isLoopbackClient, clientIdMetadataDocumentSupported != true {
             throw ATProtoError.invalidServerMetadata("server does not support client metadata documents")
         }
     }
@@ -126,25 +126,24 @@ public struct OAuthServerDiscovery: Sendable {
     }
 
     public func protectedResourceMetadata(at pdsURL: URL) async throws -> ProtectedResourceMetadata {
-        let url = pdsURL.appending(path: ".well-known/oauth-protected-resource")
-        let response = try await http.get(url)
-        guard response.statusCode == 200 else {
-            throw ATProtoError.invalidServerMetadata("HTTP \(response.statusCode) for \(url)")
-        }
-        return try response.decodeJSON(ProtectedResourceMetadata.self)
+        try await fetch(pdsURL.appending(path: ".well-known/oauth-protected-resource"), as: ProtectedResourceMetadata.self)
     }
 
     public func authorizationServerMetadata(issuer: URL) async throws -> AuthorizationServerMetadata {
         guard let origin = issuer.origin, let base = URL(string: origin) else {
             throw ATProtoError.invalidServerMetadata("authorization server URL has no origin: \(issuer)")
         }
-        let url = base.appending(path: ".well-known/oauth-authorization-server")
+        let metadata = try await fetch(base.appending(path: ".well-known/oauth-authorization-server"),
+                                       as: AuthorizationServerMetadata.self)
+        try metadata.validate(fetchedFrom: origin, client: client)
+        return metadata
+    }
+
+    private func fetch<T: Decodable>(_ url: URL, as type: T.Type) async throws -> T {
         let response = try await http.get(url)
         guard response.statusCode == 200 else {
             throw ATProtoError.invalidServerMetadata("HTTP \(response.statusCode) for \(url)")
         }
-        let metadata = try response.decodeJSON(AuthorizationServerMetadata.self)
-        try metadata.validate(fetchedFrom: origin, client: client)
-        return metadata
+        return try response.decodeJSON(type)
     }
 }

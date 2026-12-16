@@ -1,8 +1,7 @@
 import OpenReelATProto
 import SwiftUI
 
-/// The policies bundled with the app from `docs/policies/` (see
-/// `project.yml`), so they read offline and match the repository's copy.
+/// Bundled from `docs/policies/` so they read offline.
 enum Policy: String, CaseIterable, Identifiable {
     case privacy
     case moderation
@@ -30,7 +29,6 @@ enum Policy: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The parsed document, or `nil` if this build doesn't bundle it.
     func load(bundle: Bundle = .main) -> PolicyDocument? {
         guard let url = bundle.url(forResource: resourceName, withExtension: "md"),
               let markdown = try? String(contentsOf: url, encoding: .utf8)
@@ -39,7 +37,6 @@ enum Policy: String, CaseIterable, Identifiable {
     }
 }
 
-/// Shows one bundled policy as plain text: headings, paragraphs, and bullets.
 struct PolicyView: View {
     let policy: Policy
 
@@ -99,8 +96,8 @@ struct PolicyView: View {
         }
     }
 
-    /// Bold, italics, and code from the Markdown. Links to other repository
-    /// files mean nothing in the app, so only web links stay tappable.
+    /// Links to other repository files mean nothing in the app, so only web
+    /// links stay tappable.
     static func inline(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         guard var attributed = try? AttributedString(markdown: text, options: options) else {

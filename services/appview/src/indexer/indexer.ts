@@ -4,7 +4,13 @@ import { sql, type Kysely } from 'kysely'
 
 import { BLUESKY_POST_COLLECTION, readBlueskyVideoPost } from './bluesky-post.ts'
 import { readComment } from './comment.ts'
-import type { AccountEvent, CommitEvent, IdentityEvent, JetstreamEvent } from './events.ts'
+import {
+  commitUri,
+  type AccountEvent,
+  type CommitEvent,
+  type IdentityEvent,
+  type JetstreamEvent,
+} from './events.ts'
 import { readFollow } from './follow.ts'
 import { readLike } from './like.ts'
 import { readVideoPost } from './video-post.ts'
@@ -86,7 +92,7 @@ export class Indexer {
   }
 
   async #videoPost(event: CommitEvent): Promise<void> {
-    const uri = `at://${event.did}/${event.commit.collection}/${event.commit.rkey}`
+    const uri = commitUri(event)
 
     if (event.commit.operation === 'delete') {
       await this.#deleteVideoPost(event.did, uri)
@@ -100,8 +106,6 @@ export class Indexer {
     }
 
     await this.#ensureActor(event.did)
-    const now = new Date()
-    const sortAt = fields.createdAt < now ? fields.createdAt : now
     const columns = {
       cid: event.commit.cid,
       caption: fields.caption,
@@ -120,7 +124,7 @@ export class Indexer {
       await purpose('Upsert video post', () =>
         tx
           .insertInto('video_post')
-          .values({ uri, author_did: event.did, sort_at: sortAt, ...columns })
+          .values({ uri, author_did: event.did, sort_at: sortAt(fields.createdAt), ...columns })
           // An edit keeps its original feed position.
           .onConflict((oc) => oc.column('uri').doUpdateSet(columns))
           .execute(),
@@ -157,7 +161,7 @@ export class Indexer {
    * video, so there is no `video_media` row.
    */
   async #blueskyPost(event: CommitEvent): Promise<void> {
-    const uri = `at://${event.did}/${event.commit.collection}/${event.commit.rkey}`
+    const uri = commitUri(event)
     if (event.commit.operation === 'delete') {
       await this.#deleteVideoPost(event.did, uri)
       return
@@ -174,7 +178,6 @@ export class Indexer {
     }
 
     await this.#ensureActor(event.did)
-    const now = new Date()
     const columns = {
       cid: event.commit.cid,
       caption: fields.caption,
@@ -192,12 +195,7 @@ export class Indexer {
       await purpose('Upsert Bluesky video post', () =>
         tx
           .insertInto('video_post')
-          .values({
-            uri,
-            author_did: event.did,
-            sort_at: fields.createdAt < now ? fields.createdAt : now,
-            ...columns,
-          })
+          .values({ uri, author_did: event.did, sort_at: sortAt(fields.createdAt), ...columns })
           .onConflict((oc) => oc.column('uri').doUpdateSet(columns))
           .execute(),
       )
@@ -206,7 +204,7 @@ export class Indexer {
   }
 
   async #watchEvent(event: CommitEvent): Promise<void> {
-    const uri = `at://${event.did}/${event.commit.collection}/${event.commit.rkey}`
+    const uri = commitUri(event)
 
     if (event.commit.operation === 'delete') {
       await this.#db.transaction().execute(async (tx) => {
@@ -260,7 +258,7 @@ export class Indexer {
   }
 
   async #like(event: CommitEvent): Promise<void> {
-    const uri = `at://${event.did}/${event.commit.collection}/${event.commit.rkey}`
+    const uri = commitUri(event)
 
     if (event.commit.operation === 'delete') {
       await this.#db.transaction().execute(async (tx) => {
@@ -306,7 +304,7 @@ export class Indexer {
   }
 
   async #comment(event: CommitEvent): Promise<void> {
-    const uri = `at://${event.did}/${event.commit.collection}/${event.commit.rkey}`
+    const uri = commitUri(event)
     const remove = async (tx: Kysely<Database>): Promise<void> => {
       // Replies go with it (foreign key cascade); they share its video.
       const deleted = await purpose('Delete comment and its replies', () =>
@@ -373,7 +371,6 @@ export class Indexer {
           tx.deleteFrom('video_comment').where('parent_uri', '=', uri).execute(),
         )
       }
-      const now = new Date()
       const columns = {
         cid,
         subject_uri: fields.subjectUri,
@@ -386,12 +383,7 @@ export class Indexer {
       await purpose('Upsert comment', () =>
         tx
           .insertInto('video_comment')
-          .values({
-            uri,
-            author_did: event.did,
-            sort_at: fields.createdAt < now ? fields.createdAt : now,
-            ...columns,
-          })
+          .values({ uri, author_did: event.did, sort_at: sortAt(fields.createdAt), ...columns })
           // An edit keeps its original position.
           .onConflict((oc) => oc.column('uri').doUpdateSet(columns))
           .execute(),
@@ -401,7 +393,7 @@ export class Indexer {
   }
 
   async #follow(event: CommitEvent): Promise<void> {
-    const uri = `at://${event.did}/${event.commit.collection}/${event.commit.rkey}`
+    const uri = commitUri(event)
 
     if (event.commit.operation === 'delete') {
       await purpose('Delete follow', () =>
@@ -493,20 +485,8 @@ export class Indexer {
     )
   }
 
-  /** The takedown ref for a subject, or `undefined` if it is not taken down. */
-  async takedownRef(subject: string): Promise<string | undefined> {
-    const row = await purpose('Look up takedown', () =>
-      this.#db
-        .selectFrom('moderation_takedown')
-        .select('ref')
-        .where('subject', '=', subject)
-        .executeTakeFirst(),
-    )
-    return row?.ref
-  }
-
   async #isTakenDown(event: CommitEvent): Promise<boolean> {
-    const uri = `at://${event.did}/${event.commit.collection}/${event.commit.rkey}`
+    const uri = commitUri(event)
     const row = await purpose('Check takedowns', () =>
       this.#db
         .selectFrom('moderation_takedown')
@@ -597,6 +577,12 @@ export class Indexer {
       return undefined
     }
   }
+}
+
+/** A record dated in the future sorts as if written now. */
+function sortAt(createdAt: Date): Date {
+  const now = new Date()
+  return createdAt < now ? createdAt : now
 }
 
 /**

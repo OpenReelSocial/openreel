@@ -1,5 +1,6 @@
-import { jsonToLex } from '@atproto/lexicon'
-import { ids, lexicons, type SocialOpenreelVideoPost } from '@openreel/lexicons'
+import { ids, type SocialOpenreelVideoPost } from '@openreel/lexicons'
+
+import { parseDate, validRecord } from './validate.ts'
 
 /** The columns the indexer derives from a `social.openreel.video.post` record. */
 export interface VideoPostFields {
@@ -17,22 +18,12 @@ export interface VideoPostFields {
 /**
  * Validates a record from the firehose against the Lexicon and extracts the
  * indexed columns, or returns `undefined` for a record that does not conform.
- * Jetstream delivers records in their JSON form (`$link`, `$bytes`), which is
- * converted to the in-memory form the validator expects.
  */
 export function readVideoPost(json: Record<string, unknown>): VideoPostFields | undefined {
-  let record: SocialOpenreelVideoPost.Record
-  try {
-    record = lexicons.assertValidRecord(
-      ids.SocialOpenreelVideoPost,
-      jsonToLex(json),
-    ) as SocialOpenreelVideoPost.Record
-  } catch {
-    return undefined
-  }
-
-  const createdAt = new Date(record.createdAt)
-  if (Number.isNaN(createdAt.getTime())) return undefined
+  const record = validRecord<SocialOpenreelVideoPost.Record>(ids.SocialOpenreelVideoPost, json)
+  if (record === undefined) return undefined
+  const createdAt = parseDate(record.createdAt)
+  if (createdAt === undefined) return undefined
 
   return {
     caption: record.caption ?? null,

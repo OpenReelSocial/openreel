@@ -63,7 +63,7 @@ function createComment(did: string, rkey: string, subject: string): JetstreamEve
 }
 
 /**
- * Takedowns (#120) through the AppView's com.atproto.admin.updateSubjectStatus,
+ * Takedowns through the AppView's com.atproto.admin.updateSubjectStatus,
  * against a real Postgres: what getFeed and getComments stop serving, which
  * renditions are queued for removal, and that replays cannot bring a
  * taken-down subject back. Runs when TEST_DATABASE_URL is set (see ./db.ts).

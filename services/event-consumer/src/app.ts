@@ -1,7 +1,7 @@
 import { createServiceApp } from '@openreel/service-core'
 import type { Express, Request, Response } from 'express'
 
-import type { EventStore } from './events.ts'
+import type { EventFilter, EventStore } from './events.ts'
 
 export const SERVICE_NAME = 'event-consumer'
 export const DEFAULT_PORT = 3004
@@ -19,16 +19,12 @@ export function createApp(store: EventStore): Express {
   })
 
   app.get('/events', (req: Request, res: Response) => {
-    const did = typeof req.query['did'] === 'string' ? req.query['did'] : undefined
-    const collection =
-      typeof req.query['collection'] === 'string' ? req.query['collection'] : undefined
-    const rkey = typeof req.query['rkey'] === 'string' ? req.query['rkey'] : undefined
-    const events = store.find({
-      ...(did === undefined ? {} : { did }),
-      ...(collection === undefined ? {} : { collection }),
-      ...(rkey === undefined ? {} : { rkey }),
-    })
-    res.status(200).json({ events })
+    const filters: EventFilter = {}
+    for (const key of ['did', 'collection', 'rkey'] as const) {
+      const value = req.query[key]
+      if (typeof value === 'string') filters[key] = value
+    }
+    res.status(200).json({ events: store.find(filters) })
   })
 
   return app

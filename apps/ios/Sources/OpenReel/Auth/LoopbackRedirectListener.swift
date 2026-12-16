@@ -3,9 +3,8 @@ import Foundation
 import Network
 
 /// Catches the OAuth redirect for the loopback development client. The atproto
-/// profile lets a `http://localhost` client redirect to `http://127.0.0.1` on
-/// any port, so this binds an ephemeral one, serves exactly one callback, and
-/// shuts down. Debug builds only; a release build uses the custom URL scheme.
+/// profile allows `http://127.0.0.1` on any port, so this binds an ephemeral
+/// one and serves exactly one callback.
 final class LoopbackRedirectListener: @unchecked Sendable {
     enum ListenerError: Error {
         case failedToStart(Error?)
@@ -30,7 +29,6 @@ final class LoopbackRedirectListener: @unchecked Sendable {
         listener = try NWListener(using: parameters)
     }
 
-    /// Starts listening and returns the port the system picked.
     func start() async throws -> UInt16 {
         try await withCheckedThrowingContinuation { continuation in
             lock.withLock { startContinuation = continuation }
@@ -60,13 +58,9 @@ final class LoopbackRedirectListener: @unchecked Sendable {
         }
     }
 
-    /// Resolves with the full redirect URL once the browser hits `path`.
     func callbackURL() async throws -> URL {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                // Settle immediately if the redirect already arrived or the
-                // listener was already torn down (e.g. the task was cancelled
-                // before we got here); otherwise park until one of those.
                 let settled: Result<URL, Error>? = lock.withLock {
                     if let receivedCallback { return .success(receivedCallback) }
                     if closed || Task.isCancelled { return .failure(ListenerError.closed) }
@@ -89,8 +83,6 @@ final class LoopbackRedirectListener: @unchecked Sendable {
         open.forEach { $0.cancel() }
         resumeCallback(.failure(ListenerError.closed))
     }
-
-    // MARK: - Private
 
     private func accept(_ connection: NWConnection) {
         lock.withLock { connections.append(connection) }

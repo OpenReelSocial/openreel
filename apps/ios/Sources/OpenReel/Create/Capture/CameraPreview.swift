@@ -2,8 +2,8 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// The live camera image, through `AVCaptureVideoPreviewLayer`. The front
-/// camera is shown mirrored, as in the system Camera app; the recording is not.
+/// The front camera is shown mirrored, as in the system Camera app; the
+/// recording is not.
 final class CameraPreviewContainerView: UIView {
     override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 
@@ -34,8 +34,6 @@ struct CameraPreview: UIViewRepresentable {
     }
 }
 
-/// The finished take, looping with sound, sized to fit. Plain playback
-/// without transport controls; the clip is at most a minute long.
 @MainActor
 struct TakePlayer: View {
     let url: URL

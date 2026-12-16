@@ -11,10 +11,7 @@ import { Host, parameterPath } from './host.ts'
 import { Media } from './media.ts'
 import { Monitoring } from './monitoring.ts'
 
-/**
- * Backend images CI builds, one ECR repository each. Keep in step with the
- * build matrix in .github/workflows/deploy-dev-server.yml.
- */
+/** One ECR repository each; keep in step with the build matrix in deploy-aws.yml. */
 export const serviceImages = [
   'appview',
   'feedgen',

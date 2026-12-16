@@ -1,16 +1,10 @@
 import OpenReelATProto
 import SwiftUI
 
-/// Feed tabs drawn over the top of the video as a wheel, plus a button that
-/// opens My feeds, where the viewer arranges and adds feeds.
-///
-/// The selected feed sits in the center. Dragging sideways brings each feed
-/// to the center with a tick, and the one the wheel comes to rest on is
-/// selected; tapping a feed brings it there. Feeds shrink and fade with
-/// distance from the center.
+/// Feed tabs as a wheel over the video. The feed the wheel comes to rest on
+/// in the center is selected.
 struct FeedSwitcherView: View {
     let feeds: [FeedGeneratorView]
-    /// URI of the selected feed.
     let selection: String?
     var onSelect: (FeedGeneratorView) -> Void
     var onChooseFeeds: () -> Void = {}
@@ -18,8 +12,6 @@ struct FeedSwitcherView: View {
     /// viewer declined its confirmation sheet), to turn back to `selection`.
     var recenter = 0
 
-    /// URI of the feed scrolled to the center. Follows `selection`, and
-    /// selects once the wheel rests.
     @State private var centeredURI: String?
 
     /// Every feed gets the same width so the snap lands each one centered.
@@ -78,7 +70,6 @@ struct FeedSwitcherView: View {
     }
 
     private func feedTab(_ feed: FeedGeneratorView) -> some View {
-        // The centered feed reads as selected while the wheel moves.
         let isSelected = feed.uri == (centeredURI ?? selection)
         return Button {
             withAnimation(.snappy) { centeredURI = feed.uri }

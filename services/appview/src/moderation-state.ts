@@ -51,9 +51,7 @@ export async function moderationStates(
 ): Promise<Map<string, ModerationState>> {
   const states = new Map<string, ModerationState>()
   if (uris.length === 0) return states
-  const authors = [
-    ...new Set(uris.map(uriAuthor).filter((did): did is string => did !== undefined)),
-  ]
+  const authors = uris.map(uriAuthor).filter((did): did is string => did !== undefined)
   const subjects = [...new Set([...uris, ...authors])]
 
   const [takedowns, posts, labels] = await Promise.all([

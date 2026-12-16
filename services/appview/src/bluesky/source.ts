@@ -13,7 +13,7 @@ import { backfillLabels, backfillPosts } from './backfill.ts'
 import { loadScope } from './scope.ts'
 
 /** Saved Jetstream cursor of the Bluesky source. */
-export const BLUESKY_CURSOR = 'appview:bluesky:jetstream'
+const BLUESKY_CURSOR = 'appview:bluesky:jetstream'
 /** How often the scope is recomputed from the follow graph. */
 const REFRESH_MS = 60_000
 /** Authors backfilled per refresh, which bounds requests to Bluesky's PDSs. */
@@ -93,11 +93,6 @@ export class BlueskySource {
   /** Whether the Jetstream connection is open (it closes while the scope is empty). */
   get connected(): boolean {
     return this.#jetstream.connected
-  }
-
-  /** The accounts currently in scope. */
-  get scope(): readonly string[] {
-    return this.#scope
   }
 
   /**
@@ -234,7 +229,7 @@ export async function applyScope(
           ),
         )
         .execute()
-      if (labeler !== undefined && removed.length > 0) {
+      if (labeler !== undefined) {
         for (const { did } of removed) {
           await tx
             .deleteFrom('label')

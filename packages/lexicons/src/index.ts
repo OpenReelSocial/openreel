@@ -1,7 +1,3 @@
-// Public surface of @openreel/lexicons. Everything re-exported here comes from
-// src/generated, which `make lex` produces from the JSON documents under
-// lexicons/. Edit the JSON, not the generated code.
-
 export {
   AtpBaseClient,
   ComAtprotoAdminDefs,

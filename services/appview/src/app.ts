@@ -75,6 +75,21 @@ function readParams(req: Request, names: string[], arrays: string[] = []): Recor
   return params
 }
 
+function validParams<T>(
+  req: Request,
+  res: Response,
+  nsid: string,
+  names: string[],
+  arrays: string[] = [],
+): T | undefined {
+  try {
+    return lexicons.assertValidXrpcParams(nsid, readParams(req, names, arrays)) as T
+  } catch (error) {
+    xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
+    return undefined
+  }
+}
+
 /** Builds the AppView application: firehose-indexed reads over XRPC. */
 export function createApp(deps: AppViewDeps): Express {
   const app = createServiceApp(SERVICE_NAME)
@@ -82,20 +97,13 @@ export function createApp(deps: AppViewDeps): Express {
   const labelers = deps.labelers ?? new Set<string>()
 
   app.get(`/xrpc/${ids.SocialOpenreelFeedGetFeed}`, async (req: Request, res: Response) => {
-    let params: { feed?: string; limit?: number; cursor?: string }
-    try {
-      params = lexicons.assertValidXrpcParams(
-        ids.SocialOpenreelFeedGetFeed,
-        readParams(req, ['feed', 'cursor', 'limit']),
-      ) as {
-        feed?: string
-        limit?: number
-        cursor?: string
-      }
-    } catch (error) {
-      xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
-      return
-    }
+    const params = validParams<{ feed?: string; limit?: number; cursor?: string }>(
+      req,
+      res,
+      ids.SocialOpenreelFeedGetFeed,
+      ['feed', 'cursor', 'limit'],
+    )
+    if (params === undefined) return
 
     try {
       const skeleton = await deps.skeleton.getFeedSkeleton(
@@ -183,20 +191,17 @@ export function createApp(deps: AppViewDeps): Express {
   }
 
   app.get(`/xrpc/${ids.SocialOpenreelFeedGetAuthorFeed}`, async (req: Request, res: Response) => {
-    let params: { actor: string; limit?: number; cursor?: string }
-    try {
-      params = lexicons.assertValidXrpcParams(
-        ids.SocialOpenreelFeedGetAuthorFeed,
-        readParams(req, ['actor', 'cursor', 'limit']),
-      ) as { actor: string; limit?: number; cursor?: string }
-    } catch (error) {
-      xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
-      return
-    }
+    const params = validParams<{ actor: string; limit?: number; cursor?: string }>(
+      req,
+      res,
+      ids.SocialOpenreelFeedGetAuthorFeed,
+      ['actor', 'cursor', 'limit'],
+    )
+    if (params === undefined) return
 
     try {
       // Anonymous is the norm; a signed-in author also gets screening states.
-      // Without screening configured the header is ignored, as before.
+      // Without screening configured the header is ignored.
       let viewer: string | undefined
       if (screening !== undefined) {
         const found = await viewerOf(req, res, screening.auth, ids.SocialOpenreelFeedGetAuthorFeed)
@@ -239,16 +244,14 @@ export function createApp(deps: AppViewDeps): Express {
         xrpcError(res, 501, 'MethodNotImplemented', 'this AppView does not screen posts')
         return
       }
-      let params: { uris: string[] }
-      try {
-        params = lexicons.assertValidXrpcParams(
-          ids.SocialOpenreelVideoGetModerationStates,
-          readParams(req, ['uris'], ['uris']),
-        ) as { uris: string[] }
-      } catch (error) {
-        xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
-        return
-      }
+      const params = validParams<{ uris: string[] }>(
+        req,
+        res,
+        ids.SocialOpenreelVideoGetModerationStates,
+        ['uris'],
+        ['uris'],
+      )
+      if (params === undefined) return
 
       try {
         const viewer = await viewerOf(
@@ -279,16 +282,13 @@ export function createApp(deps: AppViewDeps): Express {
   )
 
   app.get(`/xrpc/${ids.SocialOpenreelVideoGetComments}`, async (req: Request, res: Response) => {
-    let params: { uri: string; parent?: string; limit?: number; cursor?: string }
-    try {
-      params = lexicons.assertValidXrpcParams(
-        ids.SocialOpenreelVideoGetComments,
-        readParams(req, ['uri', 'parent', 'cursor', 'limit']),
-      ) as { uri: string; parent?: string; limit?: number; cursor?: string }
-    } catch (error) {
-      xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
-      return
-    }
+    const params = validParams<{ uri: string; parent?: string; limit?: number; cursor?: string }>(
+      req,
+      res,
+      ids.SocialOpenreelVideoGetComments,
+      ['uri', 'parent', 'cursor', 'limit'],
+    )
+    if (params === undefined) return
 
     try {
       const page = await getComments(
@@ -317,16 +317,10 @@ export function createApp(deps: AppViewDeps): Express {
   })
 
   app.get(`/xrpc/${ids.SocialOpenreelActorGetProfile}`, async (req: Request, res: Response) => {
-    let params: { actor: string }
-    try {
-      params = lexicons.assertValidXrpcParams(
-        ids.SocialOpenreelActorGetProfile,
-        readParams(req, ['actor']),
-      ) as { actor: string }
-    } catch (error) {
-      xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
-      return
-    }
+    const params = validParams<{ actor: string }>(req, res, ids.SocialOpenreelActorGetProfile, [
+      'actor',
+    ])
+    if (params === undefined) return
 
     try {
       res.status(200).json(await getProfile(deps.db, params.actor))
@@ -343,16 +337,14 @@ export function createApp(deps: AppViewDeps): Express {
   app.get(
     `/xrpc/${ids.SocialOpenreelGraphGetRelationships}`,
     async (req: Request, res: Response) => {
-      let params: { actor: string; others?: string[] }
-      try {
-        params = lexicons.assertValidXrpcParams(
-          ids.SocialOpenreelGraphGetRelationships,
-          readParams(req, ['actor', 'others'], ['others']),
-        ) as { actor: string; others?: string[] }
-      } catch (error) {
-        xrpcError(res, 400, 'InvalidRequest', (error as Error).message)
-        return
-      }
+      const params = validParams<{ actor: string; others?: string[] }>(
+        req,
+        res,
+        ids.SocialOpenreelGraphGetRelationships,
+        ['actor', 'others'],
+        ['others'],
+      )
+      if (params === undefined) return
 
       try {
         res.status(200).json(await getRelationships(deps.db, params.actor, params.others ?? []))

@@ -1,14 +1,8 @@
 """Reads the AppView's index; writes its resume cursor and its outcomes.
 
-The classifier follows `video_media` rows as they become `ready`, in
-`ready_at` order, and keeps its place in the existing `sync_cursor` table
-under the name `classifier` (microseconds since the epoch, like the
-AppView's Jetstream cursor). It adds no tables (ADR-0013).
-
-It also records each video's outcome in `video_media.screening` (migration
-`0011_video_screening`), the only columns of that table it writes, so the
-AppView can show authors that a post is in review or could not be checked:
-states Ozone knows but labels do not carry.
+It adds no tables (ADR-0013): the cursor lives in `sync_cursor`, and
+`video_media.screening`/`screened_at` are the only columns it writes, so the
+AppView can show authors states Ozone knows but labels do not carry.
 """
 
 from __future__ import annotations
@@ -108,7 +102,6 @@ class PostgresStore:
         return [Post(r[0], r[1]) for r in rows]
 
     def record_screening(self, media: ReadyMedia, outcome: str) -> None:
-        """Stores the outcome: 'safe', 'review', 'block', or 'failed'."""
         self._connection().execute(
             """
             update video_media set screening = %s, screened_at = now()

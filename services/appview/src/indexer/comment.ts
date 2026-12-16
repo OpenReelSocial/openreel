@@ -1,7 +1,7 @@
-import { jsonToLex } from '@atproto/lexicon'
-import { ids, lexicons, type SocialOpenreelVideoComment } from '@openreel/lexicons'
+import { ids, type SocialOpenreelVideoComment } from '@openreel/lexicons'
 
 import { isVideoSubject } from './bluesky-post.ts'
+import { parseDate, validRecord } from './validate.ts'
 
 /** The columns the indexer derives from a `social.openreel.video.comment` record. */
 export interface CommentFields {
@@ -19,19 +19,13 @@ export interface CommentFields {
  * whose subject is not a video post, or whose parent is not a comment.
  */
 export function readComment(json: Record<string, unknown>): CommentFields | undefined {
-  let record: SocialOpenreelVideoComment.Record
-  try {
-    record = lexicons.assertValidRecord(
-      ids.SocialOpenreelVideoComment,
-      jsonToLex(json),
-    ) as SocialOpenreelVideoComment.Record
-  } catch {
-    return undefined
-  }
-
-  const createdAt = new Date(record.createdAt)
-  if (Number.isNaN(createdAt.getTime())) return undefined
-  if (!isVideoSubject(record.subject.uri)) return undefined
+  const record = validRecord<SocialOpenreelVideoComment.Record>(
+    ids.SocialOpenreelVideoComment,
+    json,
+  )
+  if (record === undefined) return undefined
+  const createdAt = parseDate(record.createdAt)
+  if (createdAt === undefined || !isVideoSubject(record.subject.uri)) return undefined
   if (
     record.parent !== undefined &&
     record.parent.uri.split('/')[3] !== ids.SocialOpenreelVideoComment

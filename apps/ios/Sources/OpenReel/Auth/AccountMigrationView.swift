@@ -2,10 +2,7 @@ import OpenReelATProto
 import SwiftUI
 
 /// Moves the signed-in account to another PDS, one confirmed step at a time.
-/// Opened from Account. The checklist at the top shows where the move is;
-/// the section under it asks for whatever the next step needs.
 struct AccountMigrationView: View {
-    let auth: AuthController
     let session: OAuthSession
 
     @State private var controller: AccountMigrationController
@@ -19,7 +16,6 @@ struct AccountMigrationView: View {
     @State private var confirmingCancel = false
 
     init(auth: AuthController, session: OAuthSession) {
-        self.auth = auth
         self.session = session
         _controller = State(initialValue: AccountMigrationController(auth: auth))
     }

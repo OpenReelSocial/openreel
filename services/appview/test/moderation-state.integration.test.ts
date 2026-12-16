@@ -325,7 +325,7 @@ describe.skipIf(!hasDb)('moderation states against Postgres', () => {
       .get('/xrpc/social.openreel.video.getModerationStates')
       .query({ uris: [uri(ALICE, '3k1')] })
     expect(states.status).toBe(501)
-    // A token is ignored rather than refused, as before.
+    // Without screening configured, a token is ignored rather than refused.
     const feed = await request(plain)
       .get('/xrpc/social.openreel.feed.getAuthorFeed')
       .query({ actor: ALICE })

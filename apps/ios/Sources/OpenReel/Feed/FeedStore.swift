@@ -2,10 +2,8 @@ import Foundation
 import Observation
 import OpenReelATProto
 
-/// The feed's contents: which feeds the AppView offers, how the viewer
-/// arranged them (`FeedPreferences`, saved on the device), which is selected,
-/// the selected feed's first page, pull-to-refresh, and cursor paging as the
-/// viewer nears the end. Playback is separate (`FeedPlaybackController`).
+/// Which feeds the AppView offers, how the viewer arranged them, and the
+/// selected feed's reels. Playback is separate (`FeedPlaybackController`).
 @MainActor
 @Observable
 final class FeedStore {
@@ -13,7 +11,7 @@ final class FeedStore {
         case idle
         case loading
         case loaded
-        /// The first page failed; nothing to show.
+        /// The first page failed.
         case failed(String)
     }
 
@@ -21,44 +19,35 @@ final class FeedStore {
     /// `generator` is the DID of the service serving it, when the AppView
     /// listed it: the audience of the token that tells it who is asking.
     typealias PageLoader = @Sendable (_ feed: String?, _ generator: String?, _ cursor: String?) async throws -> VideoFeedPage
-    /// A service-auth token for `audience`, or `nil` when signed out or the
-    /// PDS would not issue one (the feed is then requested anonymously).
+    /// `nil` requests the feed anonymously.
     typealias ViewerToken = @Sendable (_ audience: String) async -> String?
     typealias FeedsLoader = @Sendable () async throws -> [FeedGeneratorView]
-    /// Finds the feeds another generator serves, from a domain the viewer typed.
     typealias FeedLookup = @Sendable (_ domain: String) async throws -> (host: String, feeds: [FeedGeneratorView])
 
     private(set) var phase: Phase = .idle
-    /// Feeds the AppView offers, default first. Empty until listed, or if the
-    /// AppView could not list them; the default feed still plays.
+    /// Default first. Empty if the AppView could not list them; the default
+    /// feed still plays.
     private(set) var feeds: [FeedGeneratorView] = []
-    /// The viewer's tab order, hidden feeds, and feeds added from elsewhere.
     private(set) var preferences: FeedPreferences
-    /// Personalized feeds the viewer agreed to be identified to (ADR-0014).
+    /// ADR-0014.
     private(set) var consents: FeedConsents
-    /// URI of the feed being shown; `nil` means the AppView's default.
+    /// `nil` means the AppView's default.
     private(set) var selectedFeedURI: String?
-    /// Everything loaded for the selected feed, including reels the
-    /// viewer's moderation preferences hide.
+    /// Including reels the viewer's moderation preferences hide.
     private(set) var loadedReels: [Reel] = []
-    /// Set when refreshing or paging fails while reels are already on screen.
     private(set) var pagingError: String?
-    /// Whether `pagingError` came from a refresh rather than the next page,
-    /// so retrying repeats the right request.
     @ObservationIgnored private var pagingErrorIsFromRefresh = false
-    /// A reel the view should scroll to, such as a video the viewer just
-    /// posted; cleared with `didReveal()`.
+    /// Cleared with `didReveal()`.
     private(set) var revealedReelID: String?
 
     @ObservationIgnored private var cursor: String?
     @ObservationIgnored private var isLoadingMore = false
-    /// Bumped by every refresh so a page requested before it is discarded.
     @ObservationIgnored private var generation = 0
 
     @ObservationIgnored private let loadPage: PageLoader
     @ObservationIgnored private let loadFeeds: FeedsLoader
     @ObservationIgnored private let lookUp: FeedLookup
-    /// Where `preferences` is saved; `nil` keeps them in memory (previews).
+    /// `nil` keeps preferences in memory (previews).
     @ObservationIgnored private let defaults: UserDefaults?
     let moderation: ModerationController
 
@@ -84,7 +73,6 @@ final class FeedStore {
         self.init(
             loadFeeds: { try await client.getSuggestedFeeds() },
             loadPage: { feed, generator, cursor in
-                // Feeds such as Following need to know who is asking.
                 var token: String?
                 if let generator { token = await viewerToken(generator) }
                 return try await client.getFeed(feed: feed, limit: FeedConfiguration.pageSize, cursor: cursor,
@@ -96,24 +84,16 @@ final class FeedStore {
         )
     }
 
-    /// The reels to show: what is loaded, minus what the viewer's moderation
-    /// preferences hide. Changing a preference updates it immediately.
     var reels: [Reel] {
         loadedReels.filter { !moderation.isHidden($0) }
     }
 
-    var selectedFeed: FeedGeneratorView? {
-        preferences.available(suggested: feeds).first { $0.uri == selectedFeedURI }
-    }
-
     // MARK: - Arranging feeds
 
-    /// The feeds shown as tabs over the video, in the viewer's order.
     var tabFeeds: [FeedGeneratorView] {
         preferences.tabs(suggested: feeds)
     }
 
-    /// Feeds the viewer hid from the tabs.
     var hiddenFeeds: [FeedGeneratorView] {
         preferences.hiddenFeeds(suggested: feeds)
     }
@@ -158,37 +138,30 @@ final class FeedStore {
         updatePreferences { $0.remove(feed.uri) }
     }
 
-    /// The feeds served at the domain the viewer typed.
     func lookUpFeeds(at domain: String) async throws -> (host: String, feeds: [FeedGeneratorView]) {
         try await lookUp(domain)
     }
 
     // MARK: - Consent (ADR-0014)
 
-    /// Whether the app would tell this feed who the viewer is: only the
-    /// AppView's own feeds, which name the generator's DID (ADR-0010, ADR-0012).
+    /// Only the AppView's own feeds, which name the generator's DID
+    /// (ADR-0010, ADR-0012).
     func identifiesViewer(to feed: FeedGeneratorView) -> Bool {
         feeds.contains { $0.uri == feed.uri && $0.did != nil }
     }
 
-    /// Whether picking `feed` must first show the confirmation sheet: it is
-    /// personalized, the app would identify the viewer to it, and they have
-    /// not agreed to what it reads.
     func needsConsent(_ feed: FeedGeneratorView) -> Bool {
         identifiesViewer(to: feed) && !consents.allows(feed)
     }
 
-    /// The viewer agreed on the confirmation sheet.
     func grantConsent(_ feed: FeedGeneratorView) {
         updateConsents { $0.grant(feed) }
     }
 
-    /// Stops identifying the viewer to `feed`. Picking it again asks again.
     func revokeConsent(_ feed: FeedGeneratorView) {
         updateConsents { $0.revoke(feed.uri) }
     }
 
-    /// The first tab the viewer can watch without being asked anything.
     var firstUsableTab: FeedGeneratorView? {
         tabFeeds.first { !needsConsent($0) }
     }
@@ -213,26 +186,19 @@ final class FeedStore {
         await refresh()
     }
 
-    /// Switches to `feed`, starting from its first page.
     func select(_ feed: FeedGeneratorView) async {
         guard feed.uri != selectedFeedURI else { return }
         selectedFeedURI = feed.uri
-        loadedReels = []
-        cursor = nil
-        pagingError = nil
-        phase = .loading
+        clearReels()
         await refresh()
     }
 
-    /// Switches to the default feed (Latest, newest first), reloads it, and
-    /// asks the view to scroll to `reelID` if it is there.
+    /// Reloads the default feed and asks the view to scroll to `reelID` if it
+    /// is there.
     func showDefaultFeed(revealing reelID: String) async {
         if let defaultFeed = feeds.first, defaultFeed.uri != selectedFeedURI {
             selectedFeedURI = defaultFeed.uri
-            loadedReels = []
-            cursor = nil
-            pagingError = nil
-            phase = .loading
+            clearReels()
         }
         await refresh()
         if reels.contains(where: { $0.id == reelID }) {
@@ -240,24 +206,25 @@ final class FeedStore {
         }
     }
 
-    /// Drops what was loaded for the previous viewer (a feed such as
-    /// Following is built for them) and loads the feed again for the new
-    /// one. Before the first load there is nothing to drop.
+    /// A feed such as Following is built for the previous viewer.
     func accountDidChange() async {
         guard phase != .idle else { return }
+        clearReels()
+        await refresh()
+    }
+
+    private func clearReels() {
         loadedReels = []
         cursor = nil
         pagingError = nil
         phase = .loading
-        await refresh()
     }
 
     func didReveal() {
         revealedReelID = nil
     }
 
-    /// Replaces the feed with its first page. On failure the current reels
-    /// stay on screen.
+    /// On failure the current reels stay on screen.
     func refresh() async {
         if feeds.isEmpty {
             await listFeeds()
@@ -284,7 +251,6 @@ final class FeedStore {
         }
     }
 
-    /// Fetches the next page once `index` is close enough to the end.
     func loadMoreIfNeeded(currentIndex index: Int) async {
         guard FeedPaging.shouldLoadMore(isLoaded: phase == .loaded, isLoadingMore: isLoadingMore, cursor: cursor,
                                         index: index, count: reels.count,
@@ -294,8 +260,6 @@ final class FeedStore {
         await loadMore()
     }
 
-    /// Repeats the request that set `pagingError`: the refresh, or the next
-    /// page. The reels on screen stay either way.
     func retryAfterPagingError() async {
         guard pagingError != nil else { return }
         if pagingErrorIsFromRefresh {
@@ -330,10 +294,8 @@ final class FeedStore {
         do {
             feeds = try await loadFeeds()
             if selectedFeedURI == nil {
-                // The first tab: the AppView lists its default first, but the
-                // viewer may have reordered or hidden it. A personalized feed
-                // they have not agreed to is skipped rather than asked about
-                // at launch.
+                // A personalized feed the viewer has not agreed to is skipped
+                // rather than asked about at launch.
                 selectedFeedURI = firstUsableTab?.uri ?? feeds.first?.uri
             }
         } catch {
@@ -359,8 +321,7 @@ final class FeedStore {
         return (follower.posts, follower.cursor)
     }
 
-    /// `ForEach` and the scroll position need unique IDs; a post can reappear
-    /// across pages if the feed changed between requests.
+    /// A post can reappear across pages if the feed changed between requests.
     private static func unique(_ reels: [Reel], excluding seen: Set<String>) -> [Reel] {
         FeedPaging.unique(reels, excluding: seen) { $0.id }
     }

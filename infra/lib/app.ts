@@ -9,10 +9,7 @@ export interface OpenReelStacks {
   readonly dev: DevStack
 }
 
-/**
- * Adds every stack for an environment to the app. Kept apart from
- * `bin/openreel.ts` so tests synthesize exactly what `cdk deploy` would.
- */
+/** Kept apart from `bin/openreel.ts` so tests synthesize exactly what `cdk deploy` would. */
 export function addStacks(app: App, config: EnvironmentConfig): OpenReelStacks {
   for (const [key, value] of Object.entries(standardTags(config))) {
     Tags.of(app).add(key, value)

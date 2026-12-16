@@ -21,11 +21,16 @@ export interface ConsumerStatus {
   lastEventAt?: string
 }
 
+export interface EventFilter {
+  did?: string
+  collection?: string
+  rkey?: string
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Parse only commit events needed by backend indexers; markers remain Jetstream's responsibility. */
 export function parseCommitEvent(payload: string): CommitEvent | undefined {
   let value: unknown
   try {
@@ -76,7 +81,7 @@ export class EventStore {
     this.#lastEventAt = new Date(Math.floor(event.time_us / 1000)).toISOString()
   }
 
-  find(filters: { did?: string; collection?: string; rkey?: string }): CommitEvent[] {
+  find(filters: EventFilter): CommitEvent[] {
     return this.#events.filter(
       (event) =>
         (filters.did === undefined || event.did === filters.did) &&

@@ -2,31 +2,22 @@ import Foundation
 import Observation
 import OpenReelATProto
 
-/// An account to open a profile for: its DID, and the handle already on
-/// screen so the profile has a title before the AppView answers.
 struct ProfileTarget: Identifiable, Hashable {
     let did: String
-    /// `@handle`, or the DID for an account without one.
+    /// The handle already on screen, so the profile has a title before the
+    /// AppView answers.
     let displayHandle: String
 
     var id: String { did }
+}
 
-    init(did: String, displayHandle: String) {
-        self.did = did
-        self.displayHandle = displayHandle
-    }
-
+extension ProfileTarget {
     init(author reel: Reel) {
         self.init(did: reel.authorDID, displayHandle: reel.authorHandle)
     }
 }
 
-/// One account's profile as the AppView has it: handle and follow counts from
-/// `social.openreel.actor.getProfile`, and its videos from
-/// `social.openreel.feed.getAuthorFeed`, paged as the viewer scrolls.
-///
-/// Used for the signed-in account's own profile and for anyone else's. Follow
-/// state is the viewer's and lives in `FollowStore`.
+/// Used for the signed-in account's own profile and for anyone else's.
 @MainActor
 @Observable
 final class ProfileStore: Identifiable {
@@ -34,7 +25,6 @@ final class ProfileStore: Identifiable {
         case idle
         case loading
         case loaded
-        /// The AppView does not know the account, or it was taken down.
         case notFound
         case failed(String)
     }
@@ -42,17 +32,12 @@ final class ProfileStore: Identifiable {
     let target: ProfileTarget
     private(set) var phase: Phase = .idle
     private(set) var profile: ActorProfileView?
-    /// The account's videos, newest first, including any the viewer's
-    /// moderation preferences hide; see `reels`.
+    /// Including any the viewer's moderation preferences hide; see `reels`.
     private(set) var loadedReels: [Reel] = []
-    /// More videos remain on the AppView.
     private(set) var hasMore = false
-    /// Why videos could not be loaded or paged in, for when there are none
-    /// to show; cleared by the next page that loads.
+    /// Cleared by the next page that loads.
     private(set) var pagingError: String?
 
-    /// The followers count the viewer last changed by following or
-    /// unfollowing from this profile, and whether they followed before.
     private var followAdjustment: FollowAdjustment?
 
     @ObservationIgnored private var cursor: String?
@@ -61,13 +46,12 @@ final class ProfileStore: Identifiable {
     @ObservationIgnored private var generation = 0
 
     static let pageSize = 30
-    /// Pages in more when this close to the end of what is loaded.
     static let loadMoreThreshold = 6
 
     private let appView: AppViewClient
     let moderation: ModerationController
-    /// Set for the signed-in account's own profile: its videos are read with
-    /// service auth, so each carries its screening state.
+    /// Set for the signed-in account's own profile, so its videos carry their
+    /// screening state.
     private let authorTokens: AuthorTokens?
 
     init(target: ProfileTarget, appView: AppViewClient, moderation: ModerationController,
@@ -81,27 +65,21 @@ final class ProfileStore: Identifiable {
     var did: String { target.did }
     nonisolated var id: String { target.did }
 
-    /// Posts the viewer deleted from this profile. The AppView keeps serving
-    /// a post for a moment after its deletion, so they are left out here.
+    /// The AppView keeps serving a post for a moment after its deletion.
     private(set) var deletedURIs: Set<String> = []
 
-    /// The videos to show: what is loaded, minus what the viewer's moderation
-    /// preferences hide and what the viewer deleted.
     var reels: [Reel] {
         loadedReels.filter { !moderation.isHidden($0) && !deletedURIs.contains($0.id) }
     }
 
-    /// Deletes one of the viewer's own posts from their repository.
     func deleteOwnPost(_ reel: Reel, using manager: ATProtoSessionManager) async throws {
         try await manager.deleteVideoPost(uri: reel.id)
         deletedURIs.insert(reel.id)
     }
 
-    /// Followers as the AppView counted them, plus the viewer's own follow
-    /// or unfollow until the count it was made against moves (the AppView
-    /// indexes a follow a moment after it is written). `isFollowing` is
-    /// `FollowStore`'s current answer, so a follow that fails and rolls back
-    /// rolls the count back too.
+    /// Adds the viewer's own follow or unfollow until the AppView's count
+    /// moves. `isFollowing` is `FollowStore`'s current answer, so a follow
+    /// that fails and rolls back rolls the count back too.
     func followersCount(isFollowing: Bool?) -> Int {
         let base = profile?.followersCount ?? 0
         guard let followAdjustment, followAdjustment.base == base, let isFollowing else { return base }
@@ -123,14 +101,12 @@ final class ProfileStore: Identifiable {
         let wasFollowing: Bool
     }
 
-    /// `@handle` as the AppView reports it, else what was on screen.
     var displayHandle: String {
         profile?.handle.map { "@\($0)" } ?? target.displayHandle
     }
 
-    /// Loads the profile and the first page of videos. Called on each visit,
-    /// since counts change as follows are indexed; what is on screen stays
-    /// until the new answer arrives.
+    /// Called on each visit, since counts change as follows are indexed; what
+    /// is on screen stays until the new answer arrives.
     func reload() async {
         generation += 1
         let current = generation
@@ -157,7 +133,6 @@ final class ProfileStore: Identifiable {
                 phase = .notFound
                 return
             }
-            // Keep what is on screen; the next visit tries again.
             print("[profile] could not load \(did): \(error)")
             profileError = error
         }
@@ -181,13 +156,12 @@ final class ProfileStore: Identifiable {
         }
     }
 
-    /// Pages in more videos when `index` is near the end of `reels`.
     func loadMoreIfNeeded(currentIndex index: Int) async {
         guard index >= reels.count - Self.loadMoreThreshold else { return }
         await loadMore()
     }
 
-    func loadMore() async {
+    private func loadMore() async {
         guard hasMore, !isPaging, let cursor else { return }
         isPaging = true
         defer { isPaging = false }

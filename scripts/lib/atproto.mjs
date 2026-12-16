@@ -1,10 +1,10 @@
-// Shared helpers for the scripts that talk to a running OpenReel deployment
-// (seed-videos, smoke, e2e-upload): endpoint defaults, PDS sessions, posting.
-
 import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 
-const trim = (url) => url.replace(/\/+$/, '')
+export const trim = (url) => url?.replace(/\/+$/, '')
+
+export const basicAuth = (password) =>
+  `Basic ${Buffer.from(`admin:${password}`).toString('base64')}`
 
 /**
  * Endpoints from the environment. A deployed host serves the PDS at the origin
@@ -59,10 +59,12 @@ export async function session(pdsUrl, env = process.env) {
 
   let inviteCode
   if (env.PDS_ADMIN_PASSWORD) {
-    const auth = Buffer.from(`admin:${env.PDS_ADMIN_PASSWORD}`).toString('base64')
     const invite = await jsonRequest(`${pdsUrl}/xrpc/com.atproto.server.createInviteCode`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Basic ${auth}` },
+      headers: {
+        'content-type': 'application/json',
+        authorization: basicAuth(env.PDS_ADMIN_PASSWORD),
+      },
       body: JSON.stringify({ useCount: 1 }),
     })
     inviteCode = invite.code
@@ -96,25 +98,24 @@ export async function uploadBlob(pdsUrl, { accessJwt }, bytes, mimeType) {
   return blob
 }
 
-/** Creates a social.openreel.video.post for an uploaded blob; returns its URI. */
-export async function createVideoPost(pdsUrl, { did, accessJwt }, { blob, caption, tags, probe }) {
-  const { uri } = await xrpcPost(
+export function createRecord(pdsUrl, { did, accessJwt }, collection, record) {
+  return xrpcPost(
     pdsUrl,
     'com.atproto.repo.createRecord',
-    {
-      repo: did,
-      collection: 'social.openreel.video.post',
-      record: {
-        $type: 'social.openreel.video.post',
-        video: blob,
-        caption,
-        ...(tags?.length ? { tags } : {}),
-        ...probe,
-        createdAt: new Date().toISOString(),
-      },
-    },
+    { repo: did, collection, record: { $type: collection, ...record } },
     accessJwt,
   )
+}
+
+/** Creates a social.openreel.video.post for an uploaded blob; returns its URI. */
+export async function createVideoPost(pdsUrl, account, { blob, caption, tags, probe }) {
+  const { uri } = await createRecord(pdsUrl, account, 'social.openreel.video.post', {
+    video: blob,
+    caption,
+    ...(tags?.length ? { tags } : {}),
+    ...probe,
+    createdAt: new Date().toISOString(),
+  })
   return uri
 }
 

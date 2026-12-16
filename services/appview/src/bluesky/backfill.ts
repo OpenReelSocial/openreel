@@ -4,22 +4,19 @@ import type { Kysely } from 'kysely'
 
 import { BLUESKY_POST_COLLECTION, readBlueskyVideoPost } from '../indexer/bluesky-post.ts'
 import type { IdentityResolver, Indexer } from '../indexer/indexer.ts'
+import { isRecord } from '../is-record.ts'
 import type { LabelerResolver } from '../labels/identity.ts'
 import { storeLabel } from '../labels/subscription.ts'
 import { LabelRejected, verifyLabel, type VerifiedLabel } from '../labels/verify.ts'
 import type { PublicJsonFetch } from '../public-http.ts'
 
 /** Records read from an author's repository when they enter the scope: one page, newest first. */
-export const BACKFILL_RECORDS = 100
+const BACKFILL_RECORDS = 100
 /** Pages of an author's labels read from Bluesky's labeler when they enter the scope. */
 const LABEL_PAGES = 4
 const LABEL_PAGE_SIZE = 250
 
 const RKEY = /^[a-zA-Z0-9._:~-]{1,512}$/
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /**
  * Indexes the video posts among an author's newest {@link BACKFILL_RECORDS}

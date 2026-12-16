@@ -26,7 +26,6 @@ export interface EnvironmentConfig {
    * dispatch). Pushes to main may always deploy.
    */
   readonly githubDeployEnvironment: string
-  /** EC2 instance type of the single Compose host. */
   readonly instanceType: string
   /**
    * Ubuntu 24.04 LTS amd64 AMI for the host. Pinned rather than resolved from
@@ -38,7 +37,6 @@ export interface EnvironmentConfig {
   readonly hostVolumeGiB: number
   /** Where alarm and budget notifications go. No subscriptions when undefined. */
   readonly alertEmail: string | undefined
-  /** Monthly AWS Budget, in USD, that triggers email alerts. */
   readonly monthlyBudgetUsd: number
 }
 

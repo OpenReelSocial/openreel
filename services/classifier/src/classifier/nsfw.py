@@ -1,9 +1,7 @@
 """Layer 3 frame classifier: NSFW probability per frame, CPU-only ONNX.
 
-The model is Marqo/nsfw-image-detection-384 (Apache-2.0), a ViT-Tiny
-fine-tuned for NSFW vs SFW. scripts/export_model.py converts it to ONNX at
-image build time and writes `nsfw.onnx` and `nsfw.json` to the model
-directory; nothing here downloads anything.
+scripts/export_model.py writes `nsfw.onnx` and `nsfw.json` at image build
+time; nothing here downloads anything.
 """
 
 from __future__ import annotations
@@ -27,12 +25,10 @@ class FrameScorer(Protocol):
 
 
 def square_crops(image: Image.Image) -> list[Image.Image]:
-    """Square crops that together cover the whole frame.
+    """Evenly spaced square crops that together cover the whole frame.
 
-    The model was evaluated on a center square crop (timm, crop_pct 1). A
-    vertical 9:16 frame's center square misses almost half the picture, so
-    score enough evenly spaced squares to cover it: two for 9:16, one for a
-    square frame.
+    The model was evaluated on a center square crop, which misses almost half
+    of a vertical 9:16 frame.
     """
     width, height = image.size
     side = min(width, height)
@@ -53,7 +49,7 @@ def square_crops(image: Image.Image) -> list[Image.Image]:
 def preprocess(
     image: Image.Image, size: int, mean: Sequence[float], std: Sequence[float]
 ) -> np.ndarray:
-    """A square crop resized to size x size (bicubic) and normalized, as timm does."""
+    """Bicubic resize and normalization, as timm does."""
     resized = image.convert("RGB").resize((size, size), Image.Resampling.BICUBIC)
     pixels = np.asarray(resized, dtype=np.float32) / 255.0
     pixels = (pixels - np.asarray(mean, dtype=np.float32)) / np.asarray(std, dtype=np.float32)
@@ -87,7 +83,6 @@ class OnnxNsfwScorer:
         )
 
     def score(self, frames: Sequence[Image.Image]) -> list[float]:
-        """Per frame, the highest P(NSFW) over its square crops."""
         scores = []
         for frame in frames:
             crops = square_crops(frame)

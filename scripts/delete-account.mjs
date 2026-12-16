@@ -24,10 +24,9 @@
 // APPVIEW_URL=https://dev.openreel.social/appview, and PDS_ADMIN_PASSWORD to
 // the PDS2_ADMIN_PASSWORD parameter. Locally the password is in .env.
 
-import { Buffer } from 'node:buffer'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-import { adminPassword, endpoints, jsonRequest } from './lib/atproto.mjs'
+import { adminPassword, basicAuth, endpoints, jsonRequest } from './lib/atproto.mjs'
 
 const did = (process.env.DID ?? '').trim()
 const confirm = (process.env.CONFIRM ?? '').trim()
@@ -43,7 +42,7 @@ if (confirm !== did) {
 if (!Number.isFinite(waitSeconds) || waitSeconds < 0)
   throw new Error('WAIT_SECONDS must be a number')
 
-const authorization = `Basic ${Buffer.from(`admin:${adminPassword()}`).toString('base64')}`
+const authorization = basicAuth(adminPassword())
 
 const info = await jsonRequest(
   `${pdsUrl}/xrpc/com.atproto.admin.getAccountInfo?${new URLSearchParams({ did })}`,

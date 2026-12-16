@@ -1,17 +1,14 @@
 import OpenReelATProto
 import SwiftUI
 
-/// Author, caption, and moderation labels in the bottom-left of a reel.
 struct ReelInfoView: View {
     let reel: Reel
     /// Labels to show without blurring, such as misinformation or spam.
     var badges: [ReelBadge] = []
-    /// Whether the viewer follows the author; `nil` hides the button (signed
-    /// out, the viewer's own reel, or not known yet).
+    /// `nil` hides the follow button.
     var isFollowing: Bool?
     var onToggleFollow: () -> Void = {}
-    /// Opens the author's profile when the handle is tapped; `nil` leaves
-    /// the handle as plain text.
+    /// `nil` leaves the handle as plain text.
     var onOpenAuthor: (() -> Void)?
 
     var body: some View {
@@ -78,7 +75,6 @@ struct ReelInfoView: View {
     }
 }
 
-/// A moderation label shown on a reel, and who applied it.
 struct ReelBadge: Hashable {
     let name: String
     let labeler: String
