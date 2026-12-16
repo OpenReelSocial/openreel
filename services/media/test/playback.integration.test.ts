@@ -65,7 +65,7 @@ function diskOrigin(root: string): RequestListener {
       }
       try {
         const body = await readFile(file)
-        res.writeHead(200, { 'content-type': type }).end(body)
+        res.writeHead(200, { 'content-type': type, 'content-length': body.length }).end(body)
       } catch {
         res.writeHead(404).end()
       }
@@ -94,11 +94,13 @@ class FakeBucket {
       res.writeHead(403).end() // what S3 answers for a missing key without ListBucket
       return
     }
+    const body = Buffer.from(object.Body as Uint8Array)
     res.writeHead(200, {
       'content-type': object.ContentType ?? 'binary/octet-stream',
+      'content-length': body.length,
       'cache-control': object.CacheControl ?? '',
     })
-    res.end(Buffer.from(object.Body as Uint8Array))
+    res.end(body)
   }
 }
 
