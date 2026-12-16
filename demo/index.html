@@ -581,51 +581,7 @@
         </div>
       </section>
 
-      <!-- 17. Infrastructure -->
-      <section class="slide" data-title="Infrastructure">
-        <h2 class="headline small">All of it runs on one server, for about $65 a month.</h2>
-        <div class="facts">
-          <div>
-            <h3>Defined in code</h3>
-            <p>
-              AWS CDK describes every resource. Each merge to main deploys through GitHub, with no
-              stored keys.
-            </p>
-          </div>
-          <div>
-            <h3>Video on a CDN</h3>
-            <p>
-              Streams live in S3 and play through CloudFront, so playback scales with the CDN, not
-              our server.
-            </p>
-          </div>
-          <div>
-            <h3>Capacity</h3>
-            <p>
-              About 500 to 3,000 people watching at once. The PDS disk holds roughly 3,000 to 4,000
-              uploads.
-            </p>
-          </div>
-          <div>
-            <h3>Testing</h3>
-            <p>
-              Vitest, XCTest, and pytest, with CI running against a real Postgres and ffmpeg on
-              every pull request.
-            </p>
-          </div>
-        </div>
-        <div class="pscreen stream">
-          <img class="frame" src="assets/frame-feed-estes.jpg" alt="" />
-          <p class="note segment">seg_003.m4s (720p)</p>
-          <p class="note buffered">buffered</p>
-          <div class="segments">
-            <i class="played"></i><i class="played"></i><i class="played"></i><i class="current"></i
-            ><i class="ahead"></i><i class="ahead"></i><i class=""></i><i class=""></i>
-          </div>
-        </div>
-      </section>
-
-      <!-- 18. Closing -->
+      <!-- 17. Closing -->
       <section class="slide center-y" data-title="Closing">
         <h2 class="headline" style="font-size: 92px">
           You own your account, your videos, and your feed.
@@ -643,7 +599,7 @@
         </div>
       </section>
 
-      <!-- 19. Thanks -->
+      <!-- 18. Thanks -->
       <section class="slide wide thanks" data-phone="off" data-title="Thank you">
         <div class="logo" style="--u: 0.8px" aria-hidden="true">
           <i class="card back-left"></i><i class="card back-right"></i><i class="card front"></i>
@@ -717,40 +673,6 @@
         addEventListener('resize', fit)
         fit()
 
-        /* ---------- Phone UI pieces used on several screens ---------- */
-        const icon = (d) =>
-          `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">${d}</svg>`
-        const tabs = [
-          ['home', 'Home', '<path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/>'],
-          [
-            'discover',
-            'Discover',
-            '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.5 4.5-4.5 2.5 2.5-4.5z"/>',
-          ],
-          [
-            'create',
-            'Create',
-            '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/>',
-          ],
-          ['inbox', 'Inbox', '<path d="M3 13 6 5h12l3 8v6H3zM3 13h5l1 2h6l1-2h5"/>'],
-          [
-            'profile',
-            'Profile',
-            '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4.5 4-6 8-6s8 1.5 8 6"/>',
-          ],
-        ]
-        document.querySelectorAll('.ps-tabbar').forEach((bar) => {
-          bar.innerHTML = tabs
-            .map(
-              ([id, label, d]) =>
-                `<span class="${bar.dataset.on === id ? 'on' : ''}">${icon(d)}${label}</span>`,
-            )
-            .join('')
-        })
-        document.querySelectorAll('.ps-rail').forEach((rail) => {
-          rail.innerHTML = `<svg viewBox="0 0 24 24" fill="white"><path d="M12 21s-7.6-4.7-9.7-9.4C.9 8.3 3 5 6.4 5c2.3 0 3.8 1.3 5.6 3.3C13.8 6.3 15.3 5 17.6 5 21 5 23.1 8.3 21.7 11.6 19.6 16.3 12 21 12 21z"/></svg>${rail.dataset.likes}`
-        })
-
         /* ---------- Move each slide's phone screen into the phone ---------- */
         slides.forEach((slide) => {
           let screen = slide.querySelector(':scope > .pscreen')
@@ -790,9 +712,6 @@
               .querySelectorAll('[data-at]')
               .forEach((el) => (max = Math.max(max, Number(el.dataset.at))))
             root
-              .querySelectorAll('[data-done]')
-              .forEach((el) => (max = Math.max(max, Number(el.dataset.done))))
-            root
               .querySelectorAll('[data-lit]')
               .forEach((el) => (max = Math.max(max, ...numbers(el, 'lit'))))
             root
@@ -812,9 +731,6 @@
               el.classList.toggle('shown', n >= at)
               el.classList.toggle('now', n === at)
             })
-            root
-              .querySelectorAll('[data-done]')
-              .forEach((el) => el.classList.toggle('done', n >= Number(el.dataset.done)))
             root
               .querySelectorAll('[data-lit]')
               .forEach((el) => el.classList.toggle('lit', numbers(el, 'lit').includes(n)))
