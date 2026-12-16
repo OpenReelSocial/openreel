@@ -194,69 +194,7 @@
           </p>
         </div>
         <div class="pscreen">
-          <span class="ps-status">9:41</span>
-          <div class="ps-page" style="align-items: center; text-align: center">
-            <span
-              style="
-                width: 104px;
-                height: 104px;
-                margin-top: 10px;
-                border-radius: 50%;
-                background: var(--chip);
-                display: grid;
-                place-items: center;
-              "
-              ><svg
-                width="52"
-                height="52"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="white"
-                stroke-width="1.5"
-              >
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 20c0-4.5 4-6 8-6s8 1.5 8 6" /></svg
-            ></span>
-            <h4 style="margin-top: 18px">@you.openreel.social</h4>
-            <p style="margin-top: 6px">did:plc:7xk3q2tb5nwd</p>
-            <p style="margin-top: 2px">Hosted on dev.openreel.social</p>
-            <div style="display: flex; gap: 28px; margin-top: 22px; font-size: 15px">
-              <span><b>12</b> videos</span><span><b>48</b> followers</span
-              ><span><b>31</b> following</span>
-            </div>
-            <div
-              style="
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                gap: 3px;
-                width: 100%;
-                margin-top: 26px;
-              "
-            >
-              <i
-                style="aspect-ratio: 9/16; background: url(assets/feed-alps.jpg) center / cover"
-              ></i>
-              <i
-                style="aspect-ratio: 9/16; background: url(assets/feed-swiss.jpg) center / cover"
-              ></i>
-              <i
-                style="aspect-ratio: 9/16; background: url(assets/feed-estes.jpg) center / cover"
-              ></i>
-              <i
-                style="aspect-ratio: 9/16; background: url(assets/feed-sunset.jpg) center / cover"
-              ></i>
-              <i
-                style="
-                  aspect-ratio: 9/16;
-                  background: url(assets/feed-waterfall.jpg) center / cover;
-                "
-              ></i>
-              <i
-                style="aspect-ratio: 9/16; background: url(assets/feed-unreal.jpg) center / cover"
-              ></i>
-            </div>
-          </div>
-          <div class="ps-tabbar" data-on="profile"></div>
+          <img class="frame" src="assets/frame-profile.jpg" alt="" />
         </div>
       </section>
 
@@ -265,12 +203,7 @@
         <h2>Demo</h2>
         <p>Recorded on an iPhone, running against our live server.</p>
         <div class="pscreen">
-          <div class="ps-center">
-            <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
-              <circle cx="60" cy="60" r="56" fill="none" stroke="white" stroke-width="3" />
-              <path d="M48 38 L86 60 L48 82 Z" fill="white" />
-            </svg>
-          </div>
+          <img class="frame" src="assets/frame-welcome.jpg" alt="" />
         </div>
       </section>
 
@@ -353,20 +286,20 @@
       <!-- 9. Chapter 4 -->
       <section class="slide demo center-y" data-title="Demo: post a video">
         <p class="chapter">Demo 4 of 8</p>
-        <h2 class="headline">Record and post a video</h2>
+        <h2 class="headline">Post a video</h2>
         <ol class="beats">
-          <li>Record in the Create tab, or pick a clip from your library.</li>
+          <li>In the Create tab, pick a clip from your library, or record one.</li>
           <li>Preview it, add a caption and tags, and choose public or unlisted.</li>
           <li>Post. The video is saved to your own PDS.</li>
-          <li>While it's screened, you see "being checked". Then it shows up in Latest.</li>
+          <li>It's processed and screened, then shows up on your profile and in Latest.</li>
         </ol>
         <div class="pscreen rec">
           <video data-src="media/04-post.mp4" muted playsinline></video>
           <div class="placeholder">
             <strong>Screen recording goes here</strong>
             <span
-              >Film in Create. Add a caption and tags, then post. Show the check on Profile and the
-              video in Latest.</span
+              >Pick a clip from the library in Create. Add a caption and tags, then post. Show it on
+              Profile and in Latest.</span
             >
             <code>media/04-post.mp4</code>
           </div>
@@ -457,48 +390,7 @@
           </ol>
         </div>
         <div class="pscreen">
-          <div
-            class="ps-video"
-            style="
-              background-image: url(assets/feed-discgolf.jpg);
-              filter: blur(26px) brightness(0.5);
-            "
-          ></div>
-          <span class="ps-status">9:41</span>
-          <div class="ps-tabs">
-            <b>Latest</b><span>Following</span><span>Popular</span><span>Trending</span>
-          </div>
-          <div class="ps-center">
-            <div style="display: grid; justify-items: center; gap: 12px">
-              <svg
-                width="44"
-                height="44"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="white"
-                stroke-width="1.6"
-                aria-hidden="true"
-              >
-                <path
-                  d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 5 9 7a11 11 0 0 1-2.6 3.6M6.3 6.4C4.1 7.8 3 10.6 3 12c0 2 4 7 9 7a9 9 0 0 0 4.2-1"
-                />
-              </svg>
-              <p style="font-size: 20px; font-weight: 600">Graphic media</p>
-              <p style="font-size: 14px; color: var(--inactive)">Labeled by OpenReel Moderation</p>
-              <span
-                style="
-                  margin-top: 8px;
-                  padding: 10px 22px;
-                  border-radius: 999px;
-                  background: var(--chip);
-                  font-size: 15px;
-                  font-weight: 600;
-                "
-                >Show video</span
-              >
-            </div>
-          </div>
-          <div class="ps-tabbar" data-on="home"></div>
+          <img class="frame" src="assets/frame-moderation-cover.jpg" alt="" />
         </div>
       </section>
 
@@ -786,71 +678,7 @@
         </div>
         <div class="pscreen">
           <img class="frame" data-only="0,3,4,5" src="assets/frame-feed-switzerland.jpg" alt="" />
-          <div class="layer" data-only="1,2">
-            <span class="ps-status">9:41</span>
-            <div class="ps-page" style="align-items: center; text-align: center">
-              <span
-                style="
-                  width: 104px;
-                  height: 104px;
-                  margin-top: 10px;
-                  border-radius: 50%;
-                  background: var(--chip);
-                  display: grid;
-                  place-items: center;
-                "
-                ><svg
-                  width="52"
-                  height="52"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="white"
-                  stroke-width="1.5"
-                >
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 20c0-4.5 4-6 8-6s8 1.5 8 6" /></svg
-              ></span>
-              <h4 style="margin-top: 18px">@you.openreel.social</h4>
-              <p style="margin-top: 6px">did:plc:7xk3q2tb5nwd</p>
-              <p style="margin-top: 2px">Hosted on dev.openreel.social</p>
-              <div style="display: flex; gap: 28px; margin-top: 22px; font-size: 15px">
-                <span><b>12</b> videos</span><span><b>48</b> followers</span
-                ><span><b>31</b> following</span>
-              </div>
-              <div
-                style="
-                  display: grid;
-                  grid-template-columns: repeat(3, 1fr);
-                  gap: 3px;
-                  width: 100%;
-                  margin-top: 26px;
-                "
-              >
-                <i
-                  style="aspect-ratio: 9/16; background: url(assets/feed-swiss.jpg) center / cover"
-                ></i>
-                <i
-                  style="aspect-ratio: 9/16; background: url(assets/feed-alps.jpg) center / cover"
-                ></i>
-                <i
-                  style="aspect-ratio: 9/16; background: url(assets/feed-estes.jpg) center / cover"
-                ></i>
-                <i
-                  style="aspect-ratio: 9/16; background: url(assets/feed-sunset.jpg) center / cover"
-                ></i>
-                <i
-                  style="
-                    aspect-ratio: 9/16;
-                    background: url(assets/feed-waterfall.jpg) center / cover;
-                  "
-                ></i>
-                <i
-                  style="aspect-ratio: 9/16; background: url(assets/feed-unreal.jpg) center / cover"
-                ></i>
-              </div>
-            </div>
-            <div class="ps-tabbar" data-on="profile"></div>
-          </div>
+          <img class="frame" data-only="1,2" src="assets/frame-profile.jpg" alt="" />
         </div>
       </section>
 
