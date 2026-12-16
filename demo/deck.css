@@ -920,7 +920,14 @@ body.clean .touch {
   line-height: 1.45;
 }
 
-/* The problem slide: each problem beside what OpenReel does instead. */
+/* A short line above a headline that sets it up. */
+.kicker {
+  margin-bottom: 22px;
+  font-size: 26px;
+  color: var(--secondary);
+}
+
+/* The intro slide: each problem beside what OpenReel does instead. */
 .versus {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -938,6 +945,14 @@ body.clean .touch {
 }
 
 .versus p:nth-child(odd) {
+  color: var(--secondary);
+}
+
+/* Column labels. */
+.versus p.col {
+  padding: 0 0 12px;
+  border-top: 0;
+  font-size: 19px;
   color: var(--secondary);
 }
 
@@ -1130,11 +1145,19 @@ body.clean .touch {
 
 .beats li {
   counter-increment: beat;
-  display: grid;
-  grid-template-columns: 62px 1fr;
+  position: relative;
+  padding-left: 62px;
   font-size: 26px;
   line-height: 1.45;
   color: var(--overlay-text);
+}
+
+/* A server address inside a step: kept on one line and set apart. */
+.beats .address {
+  white-space: nowrap;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--chip);
 }
 
 .beats li::before {
@@ -1147,7 +1170,9 @@ body.clean .touch {
   display: grid;
   place-items: center;
   background: var(--chip);
-  transform: translateY(-2px);
+  position: absolute;
+  left: 0;
+  top: -2px;
 }
 
 /* ---------- Controls ---------- */
@@ -1377,34 +1402,6 @@ body.clean .touch {
   font-size: 24px;
   font-weight: 600;
   color: var(--inactive);
-}
-
-.stack[data-step='1'] .plane {
-  animation: pass 700ms ease var(--d) both;
-}
-
-/* Each layer lights as the video passes through it. */
-@keyframes pass {
-  30% {
-    background: rgb(255 255 255 / 0.28);
-    border-color: var(--white);
-    color: var(--white);
-  }
-}
-
-.stack .clip {
-  position: absolute;
-  left: 182px;
-  top: -110px;
-  opacity: 0;
-  transition:
-    transform 1600ms var(--settle),
-    opacity 400ms ease;
-}
-
-.stack[data-step='1'] .clip {
-  opacity: 1;
-  transform: translateY(700px);
 }
 
 .layer-list {
