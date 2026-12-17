@@ -1,5 +1,10 @@
+
+
 # OpenReel
 Open-source short-form video on the AT Protocol. Own your account, pick your algorithm.
+
+https://github.com/user-attachments/assets/af2ff42e-293f-4920-b693-832fdd0975e1
+
 
 ## Local development
 
