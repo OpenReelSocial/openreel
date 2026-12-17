@@ -7,6 +7,8 @@ import type {
 } from '@openreel/lexicons'
 import { sql, type Kysely } from 'kysely'
 
+import { fillBlueskyUrl } from './hydrate.ts'
+
 /**
  * An actor the AppView does not know (a handle it has not seen, or a DID that
  * is neither an indexed account nor followed by one), or an account that was
@@ -42,7 +44,9 @@ async function resolveActor(db: Kysely<Database>, actor: string): Promise<string
 }
 
 /**
- * An account's handle and follow counts. Follows are counted when read, as
+ * An account's handle and follow counts, and for a Bluesky author the name
+ * and avatar from their Bluesky profile (the avatar on Bluesky's image CDN,
+ * so only while `bluesky` says where). Follows are counted when read, as
  * distinct accounts, so a second follow record of the same account does not
  * count twice.
  *
@@ -56,12 +60,23 @@ async function resolveActor(db: Kysely<Database>, actor: string): Promise<string
 export async function getProfile(
   db: Kysely<Database>,
   actor: string,
+  bluesky?: { avatarUrl: string },
 ): Promise<SocialOpenreelActorDefs.ProfileViewDetailed> {
   const did = await resolveActor(db, actor)
   const row = await purpose('Load profile and follow counts', () =>
     db
       .selectNoFrom((eb) => [
         eb.selectFrom('actor').select('handle').where('did', '=', did).as('handle'),
+        eb
+          .selectFrom('bluesky_author')
+          .select('display_name')
+          .where('did', '=', did)
+          .as('display_name'),
+        eb
+          .selectFrom('bluesky_author')
+          .select('avatar_cid')
+          .where('did', '=', did)
+          .as('avatar_cid'),
         eb
           .or([
             eb.exists(eb.selectFrom('actor').select('did').where('did', '=', did)),
@@ -89,6 +104,10 @@ export async function getProfile(
   return {
     did,
     ...(row.handle === null ? {} : { handle: row.handle }),
+    ...(row.display_name === null ? {} : { displayName: row.display_name }),
+    ...(row.avatar_cid === null || bluesky === undefined
+      ? {}
+      : { avatar: fillBlueskyUrl(bluesky.avatarUrl, did, row.avatar_cid) }),
     followersCount: row.followers_count ?? 0,
     followsCount: row.follows_count ?? 0,
   }

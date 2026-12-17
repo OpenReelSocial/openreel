@@ -33,6 +33,10 @@ export interface ActorTable {
   did: string
   /** Current handle, if resolved. Handles change; DIDs do not. */
   handle: string | null
+  /** `displayName` from its `app.bsky.actor.profile` record, if it set one. */
+  display_name: string | null
+  /** CID of the avatar blob in that record, served from Bluesky's image CDN. */
+  avatar_cid: string | null
   indexed_at: GeneratedTimestamp
 }
 
@@ -88,6 +92,10 @@ export interface BlueskyAuthorTable {
   added_at: GeneratedTimestamp
   /** When its recent posts were read from its PDS; null until then. */
   backfilled_at: Timestamp | null
+  /** `displayName` from its `app.bsky.actor.profile` record, if it set one. */
+  display_name: string | null
+  /** CID of the avatar blob in that record, served from Bluesky's image CDN. */
+  avatar_cid: string | null
 }
 
 /** Index of a `social.openreel.engagement.watchEvent` record. */

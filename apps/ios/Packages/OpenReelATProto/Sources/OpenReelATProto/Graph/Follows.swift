@@ -36,26 +36,45 @@ public struct FollowRecord: Encodable, Sendable, Equatable {
 public struct ActorProfileView: Decodable, Sendable, Equatable {
     public let did: String
     public let handle: String?
+    /// The account's chosen name, when the AppView has one (a Bluesky author's, say).
+    public let displayName: String?
+    /// Avatar image URL, when the AppView has one.
+    public let avatar: URL?
     /// Accounts that follow this one.
     public let followersCount: Int
     /// Accounts this one follows.
     public let followsCount: Int
 
-    public init(did: String, handle: String? = nil, followersCount: Int = 0, followsCount: Int = 0) {
+    public init(
+        did: String,
+        handle: String? = nil,
+        displayName: String? = nil,
+        avatar: URL? = nil,
+        followersCount: Int = 0,
+        followsCount: Int = 0
+    ) {
         self.did = did
         self.handle = handle
+        self.displayName = displayName
+        self.avatar = avatar
         self.followersCount = followersCount
         self.followsCount = followsCount
     }
 
     private enum CodingKeys: String, CodingKey {
-        case did, handle, followersCount, followsCount
+        case did, handle, displayName, avatar, followersCount, followsCount
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         did = try container.decode(String.self, forKey: .did)
         handle = try? container.decodeIfPresent(String.self, forKey: .handle)
+        let name = (try? container.decodeIfPresent(String.self, forKey: .displayName))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        displayName = name?.isEmpty == false ? name : nil
+        // Only https images are loaded; anything else falls back to the initial.
+        let avatarURL = (try? container.decodeIfPresent(String.self, forKey: .avatar)).flatMap(URL.init(string:))
+        avatar = avatarURL?.scheme == "https" ? avatarURL : nil
         // Optional in the Lexicon; an AppView that does not count shows zero.
         followersCount = (try? container.decodeIfPresent(Int.self, forKey: .followersCount)) ?? 0
         followsCount = (try? container.decodeIfPresent(Int.self, forKey: .followsCount)) ?? 0

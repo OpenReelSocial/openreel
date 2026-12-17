@@ -53,6 +53,7 @@ export const BLUESKY_MODERATION_DID = 'did:plc:ar7c4by46qjdydhdevvrndac'
 const DEFAULT_BLUESKY_JETSTREAM_URL = 'wss://jetstream2.us-east.bsky.network/subscribe'
 const DEFAULT_BLUESKY_PLAYLIST_URL = 'https://video.bsky.app/watch/{did}/{cid}/playlist.m3u8'
 const DEFAULT_BLUESKY_THUMBNAIL_URL = 'https://video.bsky.app/watch/{did}/{cid}/thumbnail.jpg'
+const DEFAULT_BLUESKY_AVATAR_URL = 'https://cdn.bsky.app/img/avatar/plain/{did}/{cid}@jpeg'
 /** Jetstream refuses more than this many `wantedDids`. */
 const JETSTREAM_MAX_DIDS = 10_000
 
@@ -74,6 +75,8 @@ export interface BlueskyConfig {
   /** Playlist and poster URL templates; `{did}` and `{cid}` are filled in. */
   playlistUrl: string
   thumbnailUrl: string
+  /** Avatar URL template on Bluesky's image CDN; `{did}` and `{cid}` are filled in. */
+  avatarUrl: string
 }
 
 const PLC_DID = /^did:plc:[a-z2-7]{24}$/
@@ -140,6 +143,7 @@ function readBlueskyConfig(env: NodeJS.ProcessEnv): BlueskyConfig | undefined {
     labeler: labelerRaw === 'off' ? undefined : labelerRaw,
     playlistUrl: urlTemplate(env, 'BLUESKY_PLAYLIST_URL', DEFAULT_BLUESKY_PLAYLIST_URL),
     thumbnailUrl: urlTemplate(env, 'BLUESKY_THUMBNAIL_URL', DEFAULT_BLUESKY_THUMBNAIL_URL),
+    avatarUrl: urlTemplate(env, 'BLUESKY_AVATAR_URL', DEFAULT_BLUESKY_AVATAR_URL),
   }
 }
 

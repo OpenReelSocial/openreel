@@ -125,6 +125,7 @@ serve(
           bluesky: {
             playlistUrl: config.bluesky.playlistUrl,
             thumbnailUrl: config.bluesky.thumbnailUrl,
+            avatarUrl: config.bluesky.avatarUrl,
             labeler: config.bluesky.labeler,
           },
         }),

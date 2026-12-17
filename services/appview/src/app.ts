@@ -323,7 +323,7 @@ export function createApp(deps: AppViewDeps): Express {
     if (params === undefined) return
 
     try {
-      res.status(200).json(await getProfile(deps.db, params.actor))
+      res.status(200).json(await getProfile(deps.db, params.actor, deps.bluesky))
     } catch (error) {
       if (error instanceof ProfileNotFoundError) {
         xrpcError(res, 404, 'NotFound', error.message)
