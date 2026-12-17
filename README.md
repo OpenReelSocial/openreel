@@ -1,6 +1,11 @@
 # OpenReel
 Open-source short-form video on the AT Protocol. Own your account, pick your algorithm.
 
+https://github.com/user-attachments/assets/af2ff42e-293f-4920-b693-832fdd0975e1
+
+**Team Morpheus:** Zack Murry, Gabe Edwards, Andrew Hellman, Hamza Farah, Jersey Schunk, and
+Hao Ouyang. Mentored by Dr. Alicia Esquivel Morel.
+
 ## Local development
 
 Prerequisites: Node 22 (see `.nvmrc`), Corepack (ships with Node), Docker with
