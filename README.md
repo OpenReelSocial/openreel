@@ -1,7 +1,7 @@
 # OpenReel
 Open-source short-form video on the AT Protocol. Own your account, pick your algorithm.
 
-https://github.com/user-attachments/assets/af2ff42e-293f-4920-b693-832fdd0975e1
+https://github.com/user-attachments/assets/bbb6b7eb-41ea-43a1-b2c8-3fa1b04969aa
 
 **Team Morpheus:** Zack Murry, Gabe Edwards, Andrew Hellman, Hamza Farah, Jersey Schunk, and
 Hao Ouyang. Mentored by Dr. Alicia Esquivel Morel.
