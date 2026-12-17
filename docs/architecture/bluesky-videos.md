@@ -66,7 +66,9 @@ through allow-listed accounts or other people's follows.
   `!takedown` and `!hide` remove them, and its other labels are attached for
   the app's content filters. Its stream starts live and keeps only labels
   about in-scope accounts. Earlier labels are fetched with `queryLabels`
-  when an account enters the scope. Every label is signature-checked.
+  when an account enters the scope, for the account and the posts just
+  backfilled, named exactly (Bluesky's labeler refuses wildcard patterns)
+  and 50 to a request. Every label is signature-checked.
 - Self-labels on the record (content warnings set in Bluesky) are honored
   by the app as for OpenReel posts.
 - Our baseline labeler and takedowns (`make takedown`, Ozone) work on

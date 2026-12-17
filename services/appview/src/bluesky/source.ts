@@ -159,13 +159,13 @@ export class BlueskySource {
         const labels =
           config.labeler === undefined
             ? 0
-            : await backfillLabels(did, {
+            : await backfillLabels(did, posts, {
                 db,
                 labeler: config.labeler,
                 resolver: this.#deps.labelerResolver,
                 fetchJson: this.#deps.fetchJson,
               })
-        console.log(`[bluesky] backfilled ${did}: ${posts} videos, ${labels} labels`)
+        console.log(`[bluesky] backfilled ${did}: ${posts.length} videos, ${labels} labels`)
         await purpose('Mark Bluesky author backfilled', () =>
           db
             .updateTable('bluesky_author')
