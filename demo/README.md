@@ -45,7 +45,7 @@ they play automatically, muted, once through, and hold on the last frame (R repl
 | `05-social.mp4`            | 10    | Like, comment, open a profile, follow, Following feed           |
 | `06-moderation.mp4`        | 11    | Moderation filters, a blurred video, report, takedown           |
 | `07-move-account.mp4`      | 13    | Move to Another Server, email code, sign back in                |
-| `08-bluesky.mp4`           | 15    | Sign in with Bluesky; Bluesky videos in Following               |
+| `08-bluesky.mp4`           | 15    | Follow a Bluesky account from Latest; open its profile          |
 
 iPhone screen recordings work as they are. Placeholder text on each slide
 says what to capture.
