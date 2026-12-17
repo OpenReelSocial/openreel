@@ -216,12 +216,12 @@ describe('backfilling a Bluesky author', () => {
     }
     const handled: JetstreamEvent[] = []
     const indexer = { handle: (event: JetstreamEvent) => Promise.resolve(void handled.push(event)) }
-    const count = await backfillPosts(DID, {
+    const indexed = await backfillPosts(DID, {
       identity: { resolve: (did) => Promise.resolve({ did, pds: 'https://pds.bsky.test' }) },
       fetchJson,
       indexer: indexer as unknown as Indexer,
     })
-    expect(count).toBe(1)
+    expect(indexed).toEqual([`at://${DID}/app.bsky.feed.post/3kvideo`])
     expect(requested).toEqual([
       `https://pds.bsky.test/xrpc/com.atproto.repo.listRecords?repo=${encodeURIComponent(DID)}&collection=app.bsky.feed.post&limit=100`,
     ])

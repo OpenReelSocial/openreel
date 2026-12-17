@@ -403,7 +403,7 @@ describe.skipIf(!hasDb)('Bluesky video posts against Postgres', () => {
           },
         }
       }
-      const stored = await backfillLabels(BSKY, {
+      const stored = await backfillLabels(BSKY, [uri(BSKY, 'a'), uri(STRANGER, 'x')], {
         db,
         labeler: LABELER,
         resolver: {
@@ -413,13 +413,36 @@ describe.skipIf(!hasDb)('Bluesky video posts against Postgres', () => {
         fetchJson,
       })
       expect(stored).toBe(2)
-      expect(requested[0]?.searchParams.getAll('uriPatterns')).toEqual([BSKY, `at://${BSKY}/*`])
+      // Exact subjects only: Bluesky's labeler refuses wildcard patterns.
+      expect(requested[0]?.searchParams.getAll('uriPatterns')).toEqual([BSKY, uri(BSKY, 'a')])
       expect(requested[0]?.searchParams.get('sources')).toBe(LABELER)
       const rows = await db.selectFrom('label').select(['uri', 'val']).orderBy('uri').execute()
       expect(rows).toEqual([
         { uri: uri(BSKY, 'a'), val: 'porn' },
         { uri: BSKY, val: '!hide' },
       ])
+    })
+
+    it('asks about many posts in batches of exact subjects', async () => {
+      const requested: URL[] = []
+      const fetchJson: PublicJsonFetch = (url) => {
+        requested.push(url)
+        return Promise.resolve({ status: 200, body: { labels: [] } })
+      }
+      const posts = Array.from({ length: 120 }, (_, i) => uri(BSKY, `p${i}`))
+      await backfillLabels(BSKY, posts, {
+        db,
+        labeler: LABELER,
+        resolver: {
+          resolve: (did) =>
+            Promise.resolve({ did, endpoint: 'https://mod.bsky.test', signingKey: 'did:key:z' }),
+        },
+        fetchJson,
+      })
+      const asked = requested.map((url) => url.searchParams.getAll('uriPatterns'))
+      expect(asked.map((subjects) => subjects.length)).toEqual([50, 50, 21])
+      expect(asked.flat()).toEqual([BSKY, ...posts])
+      expect(asked.flat().some((subject) => subject.includes('*'))).toBe(false)
     })
   })
 
