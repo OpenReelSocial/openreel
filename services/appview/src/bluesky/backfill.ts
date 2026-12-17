@@ -76,6 +76,80 @@ export async function backfillPosts(
   return indexed
 }
 
+/** Collection and key of an account's profile record. */
+const PROFILE_COLLECTION = 'app.bsky.actor.profile'
+const PROFILE_RKEY = 'self'
+/** `app.bsky.actor.profile#displayName` limits: 64 graphemes, 640 bytes. */
+const DISPLAY_NAME_GRAPHEMES = 64
+const DISPLAY_NAME_BYTES = 640
+const AVATAR_MIME = /^image\/(png|jpeg)$/
+const CID = /^b[a-z2-7]{20,}$/
+
+/** The name and avatar an author set in their Bluesky profile. */
+export interface BlueskyProfile {
+  displayName: string | undefined
+  avatarCid: string | undefined
+}
+
+/**
+ * Reads the parts of an `app.bsky.actor.profile` record the AppView shows: a
+ * display name within the Lexicon's limits (blank means none) and the CID of
+ * a PNG or JPEG avatar blob. Anything malformed is left out rather than
+ * failing the whole profile.
+ */
+export function readBlueskyProfile(value: unknown): BlueskyProfile {
+  if (!isRecord(value)) return { displayName: undefined, avatarCid: undefined }
+  const rawName = value['displayName']
+  const name = typeof rawName === 'string' ? rawName.trim() : ''
+  const graphemes = [...new Intl.Segmenter().segment(name)].length
+  const displayName =
+    name !== '' &&
+    graphemes <= DISPLAY_NAME_GRAPHEMES &&
+    Buffer.byteLength(name) <= DISPLAY_NAME_BYTES
+      ? name
+      : undefined
+
+  const avatar = value['avatar']
+  const ref = isRecord(avatar) ? avatar['ref'] : undefined
+  const link = isRecord(ref) ? ref['$link'] : undefined
+  const avatarCid =
+    isRecord(avatar) &&
+    avatar['$type'] === 'blob' &&
+    typeof avatar['mimeType'] === 'string' &&
+    AVATAR_MIME.test(avatar['mimeType']) &&
+    typeof link === 'string' &&
+    CID.test(link)
+      ? link
+      : undefined
+  return { displayName, avatarCid }
+}
+
+/**
+ * Reads an author's `app.bsky.actor.profile` record with
+ * `com.atproto.repo.getRecord` from the PDS their DID document names, through
+ * the public-only client like their posts. An author with no profile record
+ * has neither a name nor an avatar.
+ */
+export async function backfillProfile(
+  did: string,
+  deps: { identity: IdentityResolver; fetchJson: PublicJsonFetch },
+): Promise<BlueskyProfile> {
+  const identity = await deps.identity.resolve(did)
+  if (identity.pds === undefined) throw new Error(`${did} names no PDS`)
+  const url = new URL('/xrpc/com.atproto.repo.getRecord', identity.pds)
+  url.searchParams.set('repo', did)
+  url.searchParams.set('collection', PROFILE_COLLECTION)
+  url.searchParams.set('rkey', PROFILE_RKEY)
+  const res = await deps.fetchJson(url)
+  if (res.status === 400 && isRecord(res.body) && res.body['error'] === 'RecordNotFound') {
+    return { displayName: undefined, avatarCid: undefined }
+  }
+  if (res.status !== 200 || !isRecord(res.body)) {
+    throw new Error(`getRecord of ${did}'s profile answered HTTP ${res.status}`)
+  }
+  return readBlueskyProfile(res.body['value'])
+}
+
 /**
  * Stores the labels Bluesky's labeler has already issued on an author's
  * account and on the given posts of theirs (the ones just backfilled), read

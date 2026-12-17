@@ -58,6 +58,12 @@ through allow-listed accounts or other people's follows.
   whose record type it doesn't know says it isn't supported, and never plays.
 - **Likes, comments and views** are OpenReel records pointing at the Bluesky
   post's AT-URI. They count here and are invisible on Bluesky.
+- **The author's profile** (`social.openreel.actor.getProfile`) has the
+  `displayName` and avatar from their `app.bsky.actor.profile` record, read
+  from their PDS when they are backfilled. The avatar is a Bluesky CDN URL
+  built from the DID and the avatar blob CID (`BLUESKY_AVATAR_URL`). A
+  profile changed later on Bluesky shows here only after the author leaves
+  and re-enters the scope.
 
 ## Moderation
 
@@ -89,6 +95,7 @@ AppView (`services/appview`):
 | `BLUESKY_PLC_URL` | `https://plc.directory` | Where Bluesky DIDs (and its labeler) resolve |
 | `BLUESKY_PLAYLIST_URL` | `https://video.bsky.app/watch/{did}/{cid}/playlist.m3u8` | HLS playlist template |
 | `BLUESKY_THUMBNAIL_URL` | `https://video.bsky.app/watch/{did}/{cid}/thumbnail.jpg` | Poster template |
+| `BLUESKY_AVATAR_URL` | `https://cdn.bsky.app/img/avatar/plain/{did}/{cid}@jpeg` | Author avatar template |
 
 Feedgen (`services/feedgen`):
 

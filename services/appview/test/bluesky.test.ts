@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { backfillPosts } from '../src/bluesky/backfill.ts'
+import { backfillPosts, backfillProfile, readBlueskyProfile } from '../src/bluesky/backfill.ts'
 import { subjectDid } from '../src/bluesky/source.ts'
 import { BLUESKY_MODERATION_DID, readConfig } from '../src/config.ts'
 import { blueskyMediaUrls } from '../src/hydrate.ts'
@@ -115,6 +115,7 @@ describe('Bluesky configuration', () => {
       labeler: BLUESKY_MODERATION_DID,
       playlistUrl: 'https://video.bsky.app/watch/{did}/{cid}/playlist.m3u8',
       thumbnailUrl: 'https://video.bsky.app/watch/{did}/{cid}/thumbnail.jpg',
+      avatarUrl: 'https://cdn.bsky.app/img/avatar/plain/{did}/{cid}@jpeg',
     })
   })
 
@@ -142,6 +143,7 @@ describe('Bluesky configuration', () => {
       {
         playlistUrl: 'https://video.bsky.app/watch/{did}/{cid}/playlist.m3u8',
         thumbnailUrl: 'https://video.bsky.app/watch/{did}/{cid}/thumbnail.jpg',
+        avatarUrl: 'https://cdn.bsky.app/img/avatar/plain/{did}/{cid}@jpeg',
       },
       DID,
       BLOB,
@@ -255,5 +257,64 @@ describe('backfilling a Bluesky author', () => {
         indexer,
       }),
     ).rejects.toThrow(/HTTP 500/)
+  })
+})
+
+describe('reading a Bluesky profile', () => {
+  const AVATAR = 'bafkreia6u5whoe7hjodgs2umy6jcg2zlebfxejpptfpfuhlzxjsznnmyrq'
+  const avatar = (mimeType = 'image/jpeg', link: unknown = AVATAR) => ({
+    $type: 'blob',
+    ref: { $link: link },
+    mimeType,
+    size: 1,
+  })
+
+  it('reads the display name and avatar blob', () => {
+    expect(readBlueskyProfile({ displayName: ' Bluesky ', avatar: avatar() })).toEqual({
+      displayName: 'Bluesky',
+      avatarCid: AVATAR,
+    })
+  })
+
+  it('leaves out blank or overlong names and odd avatars', () => {
+    const none = { displayName: undefined, avatarCid: undefined }
+    expect(readBlueskyProfile(undefined)).toEqual(none)
+    expect(readBlueskyProfile({ displayName: '   ', avatar: avatar('image/gif') })).toEqual(none)
+    expect(
+      readBlueskyProfile({ displayName: 'x'.repeat(65), avatar: avatar(undefined, 42) }),
+    ).toEqual(none)
+    expect(readBlueskyProfile({ displayName: 7, avatar: { ref: { $link: AVATAR } } })).toEqual(none)
+    // 64 graphemes is fine even when each is several code points.
+    expect(readBlueskyProfile({ displayName: '👍🏽'.repeat(64) }).displayName).toBe('👍🏽'.repeat(64))
+  })
+
+  it('reads the self record from the PDS, and an author without one has none', async () => {
+    const requested: string[] = []
+    const identity = {
+      resolve: (did: string) => Promise.resolve({ did, pds: 'https://pds.bsky.test' }),
+    }
+    const profile = await backfillProfile(DID, {
+      identity,
+      fetchJson: (url) => {
+        requested.push(url.toString())
+        return Promise.resolve({ status: 200, body: { value: { displayName: 'Bluesky' } } })
+      },
+    })
+    expect(profile).toEqual({ displayName: 'Bluesky', avatarCid: undefined })
+    expect(requested).toEqual([
+      `https://pds.bsky.test/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(DID)}&collection=app.bsky.actor.profile&rkey=self`,
+    ])
+    await expect(
+      backfillProfile(DID, {
+        identity,
+        fetchJson: () => Promise.resolve({ status: 400, body: { error: 'RecordNotFound' } }),
+      }),
+    ).resolves.toEqual({ displayName: undefined, avatarCid: undefined })
+    await expect(
+      backfillProfile(DID, {
+        identity,
+        fetchJson: () => Promise.resolve({ status: 502, body: undefined }),
+      }),
+    ).rejects.toThrow(/HTTP 502/)
   })
 })

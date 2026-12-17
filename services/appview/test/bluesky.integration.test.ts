@@ -42,6 +42,7 @@ const CID = 'bafyreifjncnd3fhskz6ic6hmj2gilbrriqqlf5livvvbpeh34w5n63xjai'
 const BLUESKY_MEDIA = {
   playlistUrl: 'https://video.bsky.app/watch/{did}/{cid}/playlist.m3u8',
   thumbnailUrl: 'https://video.bsky.app/watch/{did}/{cid}/thumbnail.jpg',
+  avatarUrl: 'https://cdn.bsky.app/img/avatar/plain/{did}/{cid}@jpeg',
   labeler: LABELER,
 }
 
@@ -530,6 +531,7 @@ describe.skipIf(!hasDb)('Bluesky video posts against Postgres', () => {
         labeler: undefined,
         playlistUrl: BLUESKY_MEDIA.playlistUrl,
         thumbnailUrl: BLUESKY_MEDIA.thumbnailUrl,
+        avatarUrl: BLUESKY_MEDIA.avatarUrl,
       }
       const listed: string[] = []
       const source = new BlueskySource({
@@ -539,6 +541,18 @@ describe.skipIf(!hasDb)('Bluesky video posts against Postgres', () => {
         identity: { resolve: (did) => Promise.resolve({ did, pds: 'https://pds.bsky.test' }) },
         labelerResolver: { resolve: () => Promise.reject(new Error('no labeler')) },
         fetchJson: (url) => {
+          if (url.pathname === '/xrpc/com.atproto.repo.getRecord') {
+            return Promise.resolve({
+              status: 200,
+              body: {
+                value: {
+                  $type: 'app.bsky.actor.profile',
+                  displayName: 'Bluesky',
+                  avatar: { $type: 'blob', ref: { $link: BLOB2 }, mimeType: 'image/jpeg', size: 1 },
+                },
+              },
+            })
+          }
           listed.push(url.searchParams.get('repo') ?? '')
           return Promise.resolve({
             status: 200,
@@ -568,6 +582,14 @@ describe.skipIf(!hasDb)('Bluesky video posts against Postgres', () => {
         // The new author's recent videos were backfilled from their PDS.
         expect(listed).toEqual([BSKY])
         expect((await indexed()).map((row) => row.uri)).toEqual([uri(BSKY, 'old')])
+        // With the name and avatar from their Bluesky profile.
+        expect(
+          await db
+            .selectFrom('bluesky_author')
+            .select(['display_name', 'avatar_cid'])
+            .where('did', '=', BSKY)
+            .executeTakeFirst(),
+        ).toEqual({ display_name: 'Bluesky', avatar_cid: BLOB2 })
 
         const socket = sockets[0]
         const send = (event: JetstreamEvent) => socket?.send(JSON.stringify(event))

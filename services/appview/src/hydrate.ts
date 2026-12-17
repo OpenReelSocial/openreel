@@ -26,6 +26,8 @@ export interface BlueskyHydration {
   /** URL templates on Bluesky's video CDN; `{did}` and `{cid}` are filled in. */
   playlistUrl: string
   thumbnailUrl: string
+  /** Avatar URL template on Bluesky's image CDN, for Bluesky authors' profiles. */
+  avatarUrl: string
   /**
    * Bluesky's labeler. Its labels are applied to every Bluesky post as if
    * the client had asked for them with `;redact`: Bluesky's own `!takedown`
@@ -41,9 +43,15 @@ export function blueskyMediaUrls(
   did: string,
   videoCid: string,
 ): { playlist: string; thumbnail: string } {
-  const fill = (template: string) =>
-    template.replaceAll('{did}', encodeURIComponent(did)).replaceAll('{cid}', videoCid)
-  return { playlist: fill(bluesky.playlistUrl), thumbnail: fill(bluesky.thumbnailUrl) }
+  return {
+    playlist: fillBlueskyUrl(bluesky.playlistUrl, did, videoCid),
+    thumbnail: fillBlueskyUrl(bluesky.thumbnailUrl, did, videoCid),
+  }
+}
+
+/** A Bluesky CDN URL template with `{did}` and `{cid}` filled in. */
+export function fillBlueskyUrl(template: string, did: string, cid: string): string {
+  return template.replaceAll('{did}', encodeURIComponent(did)).replaceAll('{cid}', cid)
 }
 
 /**

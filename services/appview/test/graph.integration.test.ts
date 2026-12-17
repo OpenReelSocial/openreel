@@ -87,7 +87,7 @@ describe.skipIf(!hasDb)('follow graph against Postgres', () => {
   afterAll(() => drop())
 
   beforeEach(async () => {
-    await sql`truncate actor, follow, moderation_takedown cascade`.execute(db)
+    await sql`truncate actor, follow, moderation_takedown, bluesky_author cascade`.execute(db)
     // Alice follows Bob and Carol; Bob follows Alice; Carol follows Bob twice.
     await indexer.handle(follow(ALICE, '3kab', BOB))
     await indexer.handle(follow(ALICE, '3kac', CAROL))
@@ -168,6 +168,47 @@ describe.skipIf(!hasDb)('follow graph against Postgres', () => {
     // An indexed account stays known after deleting its last follow.
     await indexer.handle(unfollow(BOB, '3kba'))
     expect((await profile(BOB)).body).toMatchObject({ followersCount: 2, followsCount: 0 })
+  })
+
+  it('gives a Bluesky author the name and avatar from their Bluesky profile', async () => {
+    const AVATAR = 'bafkreia6u5whoe7hjodgs2umy6jcg2zlebfxejpptfpfuhlzxjsznnmyrq'
+    await indexer.handle(follow(BOB, '3kbs', STRANGER))
+    await db
+      .insertInto('bluesky_author')
+      .values({ did: STRANGER, display_name: 'Bluesky', avatar_cid: AVATAR })
+      .execute()
+    const withBluesky = createApp({
+      db,
+      skeleton: {
+        getFeedSkeleton: () => Promise.resolve({ feed: [] }),
+        describeFeeds: () => Promise.resolve([]),
+      },
+      defaultFeedUri: 'at://openreel.social/social.openreel.feed.generator/recent',
+      mediaPublicUrl: 'https://media.test',
+      bluesky: {
+        playlistUrl: 'https://video.bsky.app/watch/{did}/{cid}/playlist.m3u8',
+        thumbnailUrl: 'https://video.bsky.app/watch/{did}/{cid}/thumbnail.jpg',
+        avatarUrl: 'https://cdn.bsky.app/img/avatar/plain/{did}/{cid}@jpeg',
+      },
+    })
+    const res = await request(withBluesky)
+      .get('/xrpc/social.openreel.actor.getProfile')
+      .query({ actor: STRANGER })
+    lexicons.assertValidXrpcOutput(ids.SocialOpenreelActorGetProfile, res.body)
+    expect(res.body).toEqual({
+      did: STRANGER,
+      displayName: 'Bluesky',
+      avatar: `https://cdn.bsky.app/img/avatar/plain/${encodeURIComponent(STRANGER)}/${AVATAR}@jpeg`,
+      followersCount: 1,
+      followsCount: 0,
+    })
+    // Without the Bluesky CDN configured there is a name but no avatar.
+    expect((await profile(STRANGER)).body).toEqual({
+      did: STRANGER,
+      displayName: 'Bluesky',
+      followersCount: 1,
+      followsCount: 0,
+    })
   })
 
   it('forgets a never-indexed account once nothing follows it', async () => {

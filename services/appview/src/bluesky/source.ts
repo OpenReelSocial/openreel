@@ -9,7 +9,7 @@ import { JetstreamSubscription } from '../indexer/subscription.ts'
 import type { LabelerResolver } from '../labels/identity.ts'
 import { LabelSubscription } from '../labels/subscription.ts'
 import type { PublicJsonFetch } from '../public-http.ts'
-import { backfillLabels, backfillPosts } from './backfill.ts'
+import { backfillLabels, backfillPosts, backfillProfile, type BlueskyProfile } from './backfill.ts'
 import { loadScope } from './scope.ts'
 
 /** Saved Jetstream cursor of the Bluesky source. */
@@ -165,11 +165,22 @@ export class BlueskySource {
                 resolver: this.#deps.labelerResolver,
                 fetchJson: this.#deps.fetchJson,
               })
+        // The profile only decorates; without it the author still shows, named by handle.
+        let profile: BlueskyProfile = { displayName: undefined, avatarCid: undefined }
+        try {
+          profile = await backfillProfile(did, this.#deps)
+        } catch (error) {
+          console.warn(`[bluesky] could not read ${did}'s profile: ${(error as Error).message}`)
+        }
         console.log(`[bluesky] backfilled ${did}: ${posts.length} videos, ${labels} labels`)
         await purpose('Mark Bluesky author backfilled', () =>
           db
             .updateTable('bluesky_author')
-            .set({ backfilled_at: new Date() })
+            .set({
+              backfilled_at: new Date(),
+              display_name: profile.displayName ?? null,
+              avatar_cid: profile.avatarCid ?? null,
+            })
             .where('did', '=', did)
             .execute(),
         )

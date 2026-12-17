@@ -885,7 +885,7 @@ export const schemaDict = {
       profileViewDetailed: {
         type: 'object',
         description:
-          'An account as an AppView sees it, with follow counts. Mirrors the counts of app.bsky.actor.defs#profileViewDetailed; follows are app.bsky.graph.follow records, so follows written from any AT Protocol app count.',
+          'An account as an AppView sees it, with follow counts. Mirrors app.bsky.actor.defs#profileViewDetailed; follows are app.bsky.graph.follow records, so follows written from any AT Protocol app count.',
         required: ['did'],
         properties: {
           did: {
@@ -897,6 +897,19 @@ export const schemaDict = {
             description:
               "Handle claimed in the account's DID document, if the AppView has resolved one.",
             format: 'handle',
+          },
+          displayName: {
+            type: 'string',
+            description:
+              "The account's chosen name, from its app.bsky.actor.profile record, when the AppView has read one.",
+            maxGraphemes: 64,
+            maxLength: 640,
+          },
+          avatar: {
+            type: 'string',
+            description:
+              "URL of the account's avatar image, when the AppView has read one.",
+            format: 'uri',
           },
           followersCount: {
             type: 'integer',

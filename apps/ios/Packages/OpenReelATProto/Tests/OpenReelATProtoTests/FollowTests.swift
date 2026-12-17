@@ -102,6 +102,22 @@ final class FollowTests: XCTestCase {
         XCTAssertEqual(profile, ActorProfileView(did: "did:plc:bob"))
     }
 
+    func testGetProfileDecodesNameAndHTTPSAvatarOnly() async throws {
+        let avatar = "https://cdn.bsky.app/img/avatar/plain/did:plc:bob/bafkrei@jpeg"
+        let transport = StubTransport()
+        transport.json("GET", profileURL, ["did": "did:plc:bob", "displayName": " Bluesky ", "avatar": avatar])
+        let client = AppViewClient(serviceURL: appView, transport: transport)
+
+        let profile = try await client.getProfile(actor: "did:plc:bob")
+        XCTAssertEqual(profile.displayName, "Bluesky")
+        XCTAssertEqual(profile.avatar, URL(string: avatar))
+
+        transport.json("GET", profileURL, ["did": "did:plc:bob", "displayName": "  ", "avatar": "http://cdn.test/a.jpg"])
+        let plain = try await client.getProfile(actor: "did:plc:bob")
+        XCTAssertNil(plain.displayName)
+        XCTAssertNil(plain.avatar)
+    }
+
     func testGetRelationshipsRepeatsOthersAndKeepsOnlyRelationships() async throws {
         let transport = StubTransport()
         transport.json("GET", relationshipsURL, [

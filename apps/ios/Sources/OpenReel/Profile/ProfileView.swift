@@ -8,8 +8,9 @@ struct OwnProfile {
     let unavailability: ServerUnavailability?
 }
 
-/// Serves the signed-in account (`own` set) and anyone else. There is no
-/// profile record yet, so the name comes from the handle.
+/// Serves the signed-in account (`own` set) and anyone else. The name and
+/// avatar come from the AppView when it has them (a Bluesky author's); else
+/// the name comes from the handle.
 struct ProfileView: View {
     let store: ProfileStore
     let follows: FollowStore
@@ -213,6 +214,16 @@ struct ProfileView: View {
                     .font(.system(size: 40, weight: .semibold, design: .rounded))
                     .foregroundStyle(MonoTheme.primary)
             )
+            .overlay {
+                if let url = store.profile?.avatar {
+                    AsyncImage(url: url) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Color.clear
+                    }
+                    .clipShape(Circle())
+                }
+            }
             .overlay(Circle().stroke(MonoTheme.primary.opacity(0.9), lineWidth: 2))
             .frame(width: 96, height: 96)
             .accessibilityHidden(true)
@@ -404,6 +415,7 @@ struct ProfileView: View {
     // MARK: - Identity
 
     private var displayName: String {
+        if let name = store.profile?.displayName { return name }
         let handle = store.displayHandle
         guard handle.hasPrefix("@"), let first = handle.dropFirst().split(separator: ".").first
         else { return "OpenReel user" }
